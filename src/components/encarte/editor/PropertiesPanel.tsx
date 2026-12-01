@@ -740,73 +740,79 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                 </div>
               </div>
 
-              {/* Enquadramento (Fit Mode) */}
-              <div className="space-y-1">
-                <Label className="text-[11px] text-muted-foreground">Enquadramento da Imagem</Label>
-                <Select
-                  value={customStyle.photoFit || customStyle.imageFit || "contain"}
-                  onValueChange={(val: any) =>
-                    onUpdateStyle({ photoFit: val, imageFit: val })
-                  }
-                >
-                  <SelectTrigger className="h-7 text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="contain" className="text-xs">
-                      Conter (Proporcional, sem cortar o produto)
-                    </SelectItem>
-                    <SelectItem value="cover" className="text-xs">
-                      Preencher (Cover / Corte controlado)
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {/* Rotação & Opacidade */}
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <div className="space-y-1">
-                  <div className="flex justify-between items-center">
-                    <Label className="text-[10px] text-muted-foreground">Rotação</Label>
-                    <span className="text-[10px] font-mono">{customStyle.photoRotation || 0}°</span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <Slider
-                      value={[customStyle.photoRotation || 0]}
-                      min={-180}
-                      max={180}
-                      step={5}
-                      onValueChange={([val]) => onUpdateStyle({ photoRotation: val })}
-                      className="flex-1"
-                    />
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-6 w-6 p-0"
-                      title="Resetar rotação"
-                      onClick={() => onUpdateStyle({ photoRotation: 0 })}
+              {/* Ajustes avançados colapsáveis (Enquadramento, Rotação & Opacidade) */}
+              <details className="rounded-lg border border-border bg-muted/10 px-2.5 py-1.5">
+                <summary className="text-[11px] font-medium text-muted-foreground cursor-pointer select-none">
+                  Ajustes avançados (Enquadramento, Rotação, Opacidade)
+                </summary>
+                <div className="space-y-3 pt-2.5">
+                  <div className="space-y-1">
+                    <Label className="text-[11px] text-muted-foreground">Enquadramento da Imagem</Label>
+                    <Select
+                      value={customStyle.photoFit || customStyle.imageFit || "contain"}
+                      onValueChange={(val: any) =>
+                        onUpdateStyle({ photoFit: val, imageFit: val })
+                      }
                     >
-                      <RotateCw className="w-3 h-3" />
-                    </Button>
+                      <SelectTrigger className="h-7 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="contain" className="text-xs">
+                          Conter (Proporcional, sem cortar o produto)
+                        </SelectItem>
+                        <SelectItem value="cover" className="text-xs">
+                          Preencher (Cover / Corte controlado)
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
-                </div>
 
-                <div className="space-y-1">
-                  <div className="flex justify-between items-center">
-                    <Label className="text-[10px] text-muted-foreground">Opacidade</Label>
-                    <span className="text-[10px] font-mono">
-                      {Math.round((customStyle.photoOpacity ?? 1) * 100)}%
-                    </span>
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <div className="space-y-1">
+                      <div className="flex justify-between items-center">
+                        <Label className="text-[10px] text-muted-foreground">Rotação</Label>
+                        <span className="text-[10px] font-mono">{customStyle.photoRotation || 0}°</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <Slider
+                          value={[customStyle.photoRotation || 0]}
+                          min={-180}
+                          max={180}
+                          step={5}
+                          onValueChange={([val]) => onUpdateStyle({ photoRotation: val })}
+                          className="flex-1"
+                        />
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-6 w-6 p-0"
+                          title="Resetar rotação"
+                          onClick={() => onUpdateStyle({ photoRotation: 0 })}
+                        >
+                          <RotateCw className="w-3 h-3" />
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex justify-between items-center">
+                        <Label className="text-[10px] text-muted-foreground">Opacidade</Label>
+                        <span className="text-[10px] font-mono">
+                          {Math.round((customStyle.photoOpacity ?? 1) * 100)}%
+                        </span>
+                      </div>
+                      <Slider
+                        value={[(customStyle.photoOpacity ?? 1) * 100]}
+                        min={20}
+                        max={100}
+                        step={5}
+                        onValueChange={([val]) => onUpdateStyle({ photoOpacity: val / 100 })}
+                      />
+                    </div>
                   </div>
-                  <Slider
-                    value={[(customStyle.photoOpacity ?? 1) * 100]}
-                    min={20}
-                    max={100}
-                    step={5}
-                    onValueChange={([val]) => onUpdateStyle({ photoOpacity: val / 100 })}
-                  />
                 </div>
-              </div>
+              </details>
 
               {/* Botão Remover Fundo (API remove.bg / PhotoRoom) */}
               <div className="pt-2 border-t border-border space-y-2">

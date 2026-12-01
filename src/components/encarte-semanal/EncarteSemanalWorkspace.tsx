@@ -171,6 +171,8 @@ export const EncarteSemanalWorkspace: React.FC = () => {
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
   const [selectedSlotIndex, setSelectedSlotIndex] = useState<number | null>(null);
+  const [draggedSlotIndex, setDraggedSlotIndex] = useState<number | null>(null);
+  const [dragOverSlotIndex, setDragOverSlotIndex] = useState<number | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState<boolean>(false);
   const [inspectorFocusTick, setInspectorFocusTick] = useState<number>(0);
   const canvasViewportRef = useRef<HTMLDivElement>(null);
@@ -1804,12 +1806,69 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                   {gridCells.map((cell, idx) => {
                     const product = getProductAtSlot(idx);
                     const isSelected = selectedSlotIndex === idx;
+                    const isDragTarget = dragOverSlotIndex === idx && draggedSlotIndex !== null && draggedSlotIndex !== idx;
 
                     return (
                       <div
                         key={product?.id || `slot-${currentPage}-${idx}`}
-                        style={{ zIndex: isSelected ? 40 : 10 }}
+                        style={{ zIndex: isSelected || isDragTarget ? 40 : 10 }}
+                        className="group/slot relative"
+                        onDragOver={(e) => {
+                          if (draggedSlotIndex === null || draggedSlotIndex === idx) return;
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = "move";
+                          if (dragOverSlotIndex !== idx) setDragOverSlotIndex(idx);
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverSlotIndex === idx) setDragOverSlotIndex(null);
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          if (draggedSlotIndex !== null && draggedSlotIndex !== idx) {
+                            handleSwapSlots(draggedSlotIndex, idx);
+                            setSelectedSlotIndex(idx);
+                          }
+                          setDraggedSlotIndex(null);
+                          setDragOverSlotIndex(null);
+                        }}
                       >
+                        {product && (
+                          <div
+                            draggable
+                            onDragStart={(e) => {
+                              setDraggedSlotIndex(idx);
+                              e.dataTransfer.effectAllowed = "move";
+                              e.dataTransfer.setData("text/plain", String(idx));
+                            }}
+                            onDragEnd={() => {
+                              setDraggedSlotIndex(null);
+                              setDragOverSlotIndex(null);
+                            }}
+                            style={{
+                              position: "absolute",
+                              left: `${cell.x + 8}px`,
+                              top: `${cell.y + 8}px`,
+                              zIndex: 55,
+                            }}
+                            title="Arrastar para trocar este produto de box"
+                            className="opacity-0 group-hover/slot:opacity-100 transition-opacity bg-neutral-950/85 hover:bg-amber-400 text-amber-300 hover:text-neutral-950 border border-amber-400/60 rounded px-1.5 py-0.5 text-[10px] font-black cursor-grab active:cursor-grabbing select-none shadow-md"
+                          >
+                            ⋮⋮ Mover
+                          </div>
+                        )}
+                        {isDragTarget && (
+                          <div
+                            style={{
+                              position: "absolute",
+                              left: `${cell.x}px`,
+                              top: `${cell.y}px`,
+                              width: `${cell.width}px`,
+                              height: `${cell.height}px`,
+                              zIndex: 50,
+                            }}
+                            className="pointer-events-none rounded-lg border-2 border-dashed border-amber-400 bg-amber-400/15"
+                          />
+                        )}
                         <EncarteSemanalCell
                           product={product}
                           cell={cell}

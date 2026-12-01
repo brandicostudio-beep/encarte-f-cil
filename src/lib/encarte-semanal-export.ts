@@ -108,6 +108,15 @@ export async function renderEncarteSemanalPageToCanvas(
   const canvasHeight = gridConfig.canvasHeight || 1920;
   const exportScale = Math.max(1, config.exportScale || 2);
 
+  // Garante que as fontes web (Inter) estejam carregadas antes de medir e desenhar textos
+  if (typeof document !== "undefined" && (document as any).fonts?.ready) {
+    try {
+      await (document as any).fonts.ready;
+    } catch {
+      /* ignore */
+    }
+  }
+
   const canvas = targetCanvas || document.createElement("canvas");
   canvas.width = canvasWidth * exportScale;
   canvas.height = canvasHeight * exportScale;
@@ -314,7 +323,7 @@ export async function renderEncarteSemanalPageToCanvas(
           : [displayCode];
       const codeFontSize =
         codeLines.length > 1 ? 13 : displayCode.length > 6 ? 13 : 15;
-      ctx.font = `900 ${codeFontSize}px 'Segoe UI', Roboto, Arial, sans-serif`;
+      ctx.font = `900 ${codeFontSize}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
       const maxCodeWidth = Math.max(...codeLines.map((c) => ctx.measureText(c).width));
       const codeBoxW = Math.min(maxCodeWidth + 12, barW * 0.42);
 
@@ -430,7 +439,7 @@ export async function renderEncarteSemanalPageToCanvas(
         ]
       : [cleanFooter];
 
-    ctx.font = "800 16px 'Segoe UI', Roboto, Arial, sans-serif";
+    ctx.font = "900 16px 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
     if (rawLines.length >= 2) {
       ctx.fillText(rawLines[0], canvasWidth / 2, 1876, canvasWidth - 48);
       ctx.fillText(rawLines.slice(1).join(" "), canvasWidth / 2, 1898, canvasWidth - 48);

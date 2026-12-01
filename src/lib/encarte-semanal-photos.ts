@@ -676,13 +676,72 @@ export function saveBgRemovalConfig(config: BgRemovalConfig): void {
   }
 }
 
+const BG_REMOVED_CACHE_KEY = "encarte_bg_removed_cache_v1";
+const bgRemovedMemoryCache = new Map<string, string>();
+
+function computeImageCacheKey(imageSrc: string): string {
+  // Hash leve FNV-1a para evitar guardar data URLs enormes como chave
+  let hash = 2166136261;
+  const sample = imageSrc.length > 4096 ? `${imageSrc.slice(0, 2048)}|${imageSrc.slice(-2048)}|${imageSrc.length}` : imageSrc;
+  for (let i = 0; i < sample.length; i++) {
+    hash ^= sample.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `bg_${(hash >>> 0).toString(36)}`;
+}
+
+function getCachedBgRemovedImage(key: string): string | null {
+  const mem = bgRemovedMemoryCache.get(key);
+  if (mem) return mem;
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      const raw = localStorage.getItem(BG_REMOVED_CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Record<string, string>;
+        if (parsed[key]) {
+          bgRemovedMemoryCache.set(key, parsed[key]);
+          return parsed[key];
+        }
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+function setCachedBgRemovedImage(key: string, dataUrl: string): void {
+  bgRemovedMemoryCache.set(key, dataUrl);
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      const raw = localStorage.getItem(BG_REMOVED_CACHE_KEY);
+      const parsed: Record<string, string> = raw ? JSON.parse(raw) : {};
+      const keys = Object.keys(parsed);
+      if (keys.length >= 25) {
+        delete parsed[keys[0]];
+      }
+      parsed[key] = dataUrl;
+      localStorage.setItem(BG_REMOVED_CACHE_KEY, JSON.stringify(parsed));
+    }
+  } catch {
+    /* ignore quota errors */
+  }
+}
+
 export async function removePhotoBackgroundViaApi(
   imageSrc: string,
   override?: Partial<BgRemovalConfig>
-): Promise<{ ok: boolean; dataUrl?: string; error?: string; needsApiKey?: boolean }> {
+): Promise<{ ok: boolean; dataUrl?: string; error?: string; needsApiKey?: boolean; fromCache?: boolean }> {
   if (!imageSrc || !imageSrc.trim()) {
     return { ok: false, error: "Imagem não informada." };
   }
+
+  const cacheKey = computeImageCacheKey(imageSrc);
+  const cached = getCachedBgRemovedImage(cacheKey);
+  if (cached) {
+    return { ok: true, dataUrl: cached, fromCache: true };
+  }
+
   const stored = getBgRemovalConfig();
   const apiKey = (override?.apiKey ?? stored.apiKey).trim();
   const provider = inferBgProviderFromKey(apiKey, override?.provider ?? stored.provider);
@@ -706,6 +765,7 @@ export async function removePhotoBackgroundViaApi(
       };
     }
     const trimmed = await trimEmptyMarginsSafe(data.dataUrl);
+    setCachedBgRemovedImage(cacheKey, trimmed);
     return { ok: true, dataUrl: trimmed };
   } catch (err: any) {
     return { ok: false, error: err?.message || "Erro de conexão ao remover fundo." };
