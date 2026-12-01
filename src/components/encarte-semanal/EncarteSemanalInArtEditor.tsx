@@ -20,6 +20,7 @@ import {
   trimEmptyMarginsSafe,
   getBgRemovalConfig,
   saveBgRemovalConfig,
+  inferBgProviderFromKey,
   removePhotoBackgroundViaApi,
   type BgRemovalProvider,
 } from "@/lib/encarte-semanal-photos";
@@ -1382,12 +1383,31 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
                 value={bgApiKey}
                 onChange={(e) => {
                   const val = e.target.value;
+                  const nextProvider = inferBgProviderFromKey(val, bgProvider);
                   setBgApiKey(val);
-                  saveBgRemovalConfig({ provider: bgProvider, apiKey: val });
+                  setBgProvider(nextProvider);
+                  saveBgRemovalConfig({ provider: nextProvider, apiKey: val });
                 }}
                 placeholder={`Cole sua API Key do ${bgProvider === "removebg" ? "remove.bg" : "PhotoRoom"}...`}
-                className="h-7 bg-neutral-900 border-neutral-700 text-white text-[10px]"
+                className="h-7 bg-neutral-900 border-neutral-700 text-white text-[10px] flex-1"
               />
+              <Button
+                type="button"
+                size="sm"
+                disabled={!bgApiKey.trim()}
+                onClick={() => {
+                  const nextProvider = inferBgProviderFromKey(bgApiKey, bgProvider);
+                  setBgProvider(nextProvider);
+                  saveBgRemovalConfig({ provider: nextProvider, apiKey: bgApiKey });
+                  setShowBgConfig(false);
+                  setCopyToast(`✓ Chave ${nextProvider === "photoroom" ? "PhotoRoom" : "remove.bg"} ativada!`);
+                  if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
+                  copyToastTimerRef.current = setTimeout(() => setCopyToast(null), 3500);
+                }}
+                className="h-7 px-2.5 text-[10px] bg-purple-600 hover:bg-purple-700 text-white shrink-0 cursor-pointer"
+              >
+                Ativar
+              </Button>
             </div>
           </div>
         )}

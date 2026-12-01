@@ -40,6 +40,7 @@ import {
   type BgRemovalProvider,
   getBgRemovalConfig,
   saveBgRemovalConfig,
+  inferBgProviderFromKey,
   removePhotoBackgroundViaApi,
 } from "@/lib/encarte-semanal-photos";
 import { SALE_UNITS, evaluateStockExpression, previewStockCalculation } from "@/lib/parse-product";
@@ -848,17 +849,39 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                         </button>
                       ))}
                     </div>
-                    <Input
-                      type="password"
-                      value={bgApiKey}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setBgApiKey(val);
-                        saveBgRemovalConfig({ provider: bgProvider, apiKey: val });
-                      }}
-                      placeholder={`Cole sua API Key do ${bgProvider === "removebg" ? "remove.bg" : "PhotoRoom"}...`}
-                      className="h-7 text-[10px]"
-                    />
+                    <div className="flex gap-1">
+                      <Input
+                        type="password"
+                        value={bgApiKey}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          const nextProvider = inferBgProviderFromKey(val, bgProvider);
+                          setBgApiKey(val);
+                          setBgProvider(nextProvider);
+                          saveBgRemovalConfig({ provider: nextProvider, apiKey: val });
+                        }}
+                        placeholder={`Cole sua API Key do ${bgProvider === "removebg" ? "remove.bg" : "PhotoRoom"}...`}
+                        className="h-7 text-[10px] flex-1"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={!bgApiKey.trim()}
+                        onClick={() => {
+                          const nextProvider = inferBgProviderFromKey(bgApiKey, bgProvider);
+                          setBgProvider(nextProvider);
+                          saveBgRemovalConfig({ provider: nextProvider, apiKey: bgApiKey });
+                          setShowBgConfig(false);
+                          setBgStatusMsg({
+                            type: "success",
+                            text: `Chave ${nextProvider === "photoroom" ? "PhotoRoom" : "remove.bg"} ativada! Clique em Remover Fundo.`,
+                          });
+                        }}
+                        className="h-7 px-2.5 text-[10px] bg-purple-600 hover:bg-purple-700 text-white shrink-0"
+                      >
+                        Ativar
+                      </Button>
+                    </div>
                   </div>
                 )}
 
