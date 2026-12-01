@@ -235,9 +235,9 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
 
   const isCustomized = Boolean(cs.isCustomized || Object.keys(cs).length > 0);
 
-  // Dimensões dinâmicas do bloco da foto e altura do nome para acomodar 8 ou 10 por página com padding interno de 12 px
+  // Dimensões dinâmicas do bloco da foto e altura mínima do nome (sem altura fixa para nunca sobrepor a foto em 2 linhas)
   const photoSizePx = isCompact ? 115 : 160;
-  const nameBoxHeight = isCompact ? "h-[48px] min-h-[48px]" : "h-[60px] min-h-[60px]";
+  const nameBoxHeight = isCompact ? "min-h-[46px]" : "min-h-[58px]";
   const pricePillHeight = isCompact ? "h-[48px]" : "h-[58px]";
 
   // =========================================================================

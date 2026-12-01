@@ -34,6 +34,7 @@ import {
   Minus,
   Crosshair,
   Loader2,
+  Upload,
 } from "lucide-react";
 import { EncarteProduct, ProductCustomStyle, CampaignGlobalStyle } from "@/types/encarte";
 import {
@@ -365,8 +366,8 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
         </div>
       </div>
 
-      {/* 2. BARRA DE ALINHAMENTO E DISTRIBUIÇÃO */}
-      {onAlignElements && (
+      {/* 2. BARRA DE ALINHAMENTO E DISTRIBUIÇÃO (apenas para Card, Nome ou Cabeçalho) */}
+      {onAlignElements && (activeElement === "box" || activeElement === "name" || activeElement === "header") && (
         <div className="px-3 py-2 border-b border-border flex items-center justify-between gap-1 bg-muted/10">
           <div className="flex items-center gap-0.5">
             <Button
@@ -602,9 +603,6 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                 {activeElement === "stock" && "Barra de Estoque"}
               </span>
             </div>
-            <Badge variant="outline" className="text-[10px]">
-              Posição: {product.name?.slice(0, 15)}...
-            </Badge>
           </div>
 
           {/* ============================================================== */}
@@ -680,10 +678,6 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                     <span className="text-[10px] text-muted-foreground ml-1">%</span>
                   </div>
                 </div>
-
-                <p className="text-[10px] text-muted-foreground leading-tight pt-1">
-                  O tamanho do box do card permanece estritamente fixo. A foto é recortada com segurança dentro da área reservada.
-                </p>
               </div>
 
               {/* Ajuste de Posição / Centralização da Foto (Pan X / Pan Y) */}
@@ -1456,6 +1450,40 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
 
         {/* TAB 2: DADOS DO PRODUTO (Edição direta de valores) */}
         <TabsContent value="data" className="flex-1 overflow-y-auto p-3 space-y-3 m-0">
+          {/* Troca rápida da foto do produto */}
+          <div className="flex items-center gap-2.5 p-2 rounded-lg border border-border bg-muted/20">
+            <div className="h-11 w-11 rounded bg-white border border-border flex items-center justify-center overflow-hidden shrink-0">
+              {product.image ? (
+                <img src={product.image} alt={product.name} className="max-h-full max-w-full object-contain" />
+              ) : (
+                <ImageIcon className="w-4 h-4 text-muted-foreground" />
+              )}
+            </div>
+            <label className="flex-1 cursor-pointer">
+              <span className="inline-flex items-center justify-center w-full h-7 px-2.5 rounded-md border border-border bg-background hover:bg-muted text-xs font-medium transition-colors">
+                <Upload className="w-3.5 h-3.5 mr-1.5" />
+                {product.image ? "Trocar Foto" : "Enviar Foto"}
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    if (typeof reader.result === "string") {
+                      onUpdateProductData(product.id, { image: reader.result });
+                    }
+                  };
+                  reader.readAsDataURL(file);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+          </div>
+
           <div className="space-y-1">
             <Label className="text-[11px] text-muted-foreground">Nome do Produto</Label>
             <Input

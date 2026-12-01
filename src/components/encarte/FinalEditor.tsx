@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from "react";
 import type {
   EncarteProduct,
   StoreConfig,
@@ -483,15 +483,30 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
     recordChange(updated, campaign);
   };
 
-  // Calculate bounding box for active target in 1080x1920 coordinates
-  const currentBoundingBox = useMemo<BoundingBox | null>(() => {
-    if (!selectedProductId) return null;
-    if (typeof document === "undefined") return null;
+  // Calculate bounding box for active target in 1080x1920 coordinates AFTER DOM commit
+  const [currentBoundingBox, setCurrentBoundingBox] = useState<BoundingBox | null>(null);
+  const transformStartRef = useRef<{
+    box: BoundingBox;
+    photoScale: number;
+    photoOffsetX: number;
+    photoOffsetY: number;
+    nameFontSize: number;
+    boxOffsetX: number;
+    boxOffsetY: number;
+  } | null>(null);
 
-    // Find card DOM element
+  const measureCurrentBoundingBox = useCallback(() => {
+    if (!selectedProductId || typeof document === "undefined") {
+      setCurrentBoundingBox(null);
+      return;
+    }
+
     const cardEl = document.getElementById(`product-card-${selectedProductId}`);
     const storyPageEl = document.getElementById(`story-page-editor-${activePage}`);
-    if (!cardEl || !storyPageEl) return null;
+    if (!cardEl || !storyPageEl) {
+      setCurrentBoundingBox(null);
+      return;
+    }
 
     let targetEl: HTMLElement | null = cardEl;
     if (selectedElement && selectedElement !== "box") {
@@ -502,7 +517,10 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
     const pageRect = storyPageEl.getBoundingClientRect();
     const targetRect = targetEl.getBoundingClientRect();
 
-    if (pageRect.width === 0 || pageRect.height === 0) return null;
+    if (pageRect.width === 0 || pageRect.height === 0) {
+      setCurrentBoundingBox(null);
+      return;
+    }
 
     const scaleX = 1080 / pageRect.width;
     const scaleY = 1920 / pageRect.height;
@@ -512,37 +530,61 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
     const width = Math.round(targetRect.width * scaleX);
     const height = Math.round(targetRect.height * scaleY);
 
-    return {
+    setCurrentBoundingBox({
       x,
       y,
       width: Math.max(20, width),
       height: Math.max(16, height),
       rotation: currentCustom.photoRotation || 0,
-    };
-  }, [selectedProductId, selectedElement, activePage, currentCustom, zoom, panOffset]);
+    });
+  }, [selectedProductId, selectedElement, activePage, currentCustom.photoRotation]);
 
-  // Handle bounding box transformation
+  useLayoutEffect(() => {
+    measureCurrentBoundingBox();
+    const rafId = requestAnimationFrame(measureCurrentBoundingBox);
+    const timerId = setTimeout(measureCurrentBoundingBox, 90);
+    return () => {
+      cancelAnimationFrame(rafId);
+      clearTimeout(timerId);
+    };
+  }, [measureCurrentBoundingBox, currentCustom, zoom, panOffset, pageProducts]);
+
+  // Handle bounding box transformation without compounding scale on pointermove
   const handleTransformBox = (newBox: BoundingBox) => {
     if (!selectedProductId) return;
+    if (!transformStartRef.current && currentBoundingBox) {
+      transformStartRef.current = {
+        box: currentBoundingBox,
+        photoScale: currentCustom.photoScale ?? currentCustom.imageScale ?? 1.0,
+        photoOffsetX: currentCustom.photoOffsetX ?? currentCustom.imageOffsetX ?? 0,
+        photoOffsetY: currentCustom.photoOffsetY ?? currentCustom.imageOffsetY ?? 0,
+        nameFontSize: currentCustom.nameFontSize || 30,
+        boxOffsetX: currentCustom.boxOffsetX || 0,
+        boxOffsetY: currentCustom.boxOffsetY || 0,
+      };
+    }
+
+    const start = transformStartRef.current;
+    const baseBox = start?.box || currentBoundingBox;
 
     if (selectedElement === "image") {
-      const origW = currentBoundingBox?.width || 160;
+      const origW = baseBox?.width || 160;
       const ratio = origW > 0 ? newBox.width / origW : 1.0;
-      const currentScale = currentCustom.photoScale ?? currentCustom.imageScale ?? 1.0;
-      const newScale = Math.max(0.4, Math.min(2.5, Number((currentScale * ratio).toFixed(2))));
+      const baseScale = start?.photoScale ?? currentCustom.photoScale ?? currentCustom.imageScale ?? 1.0;
+      const newScale = Math.max(0.4, Math.min(2.5, Number((baseScale * ratio).toFixed(2))));
 
-      const dx = currentBoundingBox ? newBox.x - currentBoundingBox.x : 0;
-      const dy = currentBoundingBox ? newBox.y - currentBoundingBox.y : 0;
-      const currentOffX = currentCustom.photoOffsetX ?? currentCustom.imageOffsetX ?? 0;
-      const currentOffY = currentCustom.photoOffsetY ?? currentCustom.imageOffsetY ?? 0;
+      const dx = baseBox ? newBox.x - baseBox.x : 0;
+      const dy = baseBox ? newBox.y - baseBox.y : 0;
+      const baseOffX = start?.photoOffsetX ?? currentCustom.photoOffsetX ?? currentCustom.imageOffsetX ?? 0;
+      const baseOffY = start?.photoOffsetY ?? currentCustom.photoOffsetY ?? currentCustom.imageOffsetY ?? 0;
 
       updateCustomStyle({
         photoScale: newScale,
         imageScale: newScale,
-        photoOffsetX: Math.round(currentOffX + dx),
-        photoOffsetY: Math.round(currentOffY + dy),
-        imageOffsetX: Math.round(currentOffX + dx),
-        imageOffsetY: Math.round(currentOffY + dy),
+        photoOffsetX: Math.round(baseOffX + dx),
+        photoOffsetY: Math.round(baseOffY + dy),
+        imageOffsetX: Math.round(baseOffX + dx),
+        imageOffsetY: Math.round(baseOffY + dy),
         photoRotation: newBox.rotation,
       });
     } else if (selectedElement === "price") {
@@ -550,21 +592,20 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
         pillRadius: Math.min(9999, Math.round(newBox.height / 2)),
       });
     } else if (selectedElement === "name") {
-      const scale = newBox.height / (currentBoundingBox?.height || 50);
-      const currentSize = currentCustom.nameFontSize || 30;
+      const scale = newBox.height / (baseBox?.height || 50);
+      const baseSize = start?.nameFontSize ?? currentCustom.nameFontSize ?? 30;
       updateCustomStyle({
-        nameFontSize: Math.max(12, Math.min(60, Math.round(currentSize * scale))),
+        nameFontSize: Math.max(12, Math.min(60, Math.round(baseSize * scale))),
       });
-    } else {
-      // Moving the box
-      if (currentBoundingBox) {
-        const dx = newBox.x - currentBoundingBox.x;
-        const dy = newBox.y - currentBoundingBox.y;
-        updateCustomStyle({
-          boxOffsetX: (currentCustom.boxOffsetX || 0) + dx,
-          boxOffsetY: (currentCustom.boxOffsetY || 0) + dy,
-        });
-      }
+    } else if (baseBox) {
+      const dx = newBox.x - baseBox.x;
+      const dy = newBox.y - baseBox.y;
+      const baseX = start?.boxOffsetX ?? currentCustom.boxOffsetX ?? 0;
+      const baseY = start?.boxOffsetY ?? currentCustom.boxOffsetY ?? 0;
+      updateCustomStyle({
+        boxOffsetX: baseX + dx,
+        boxOffsetY: baseY + dy,
+      });
     }
   };
 
@@ -1301,6 +1342,7 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
                     snapGuides={smartGuides}
                     onTransform={handleTransformBox}
                     onTransformEnd={() => {
+                      transformStartRef.current = null;
                       setSmartGuides([]);
                     }}
                   />
