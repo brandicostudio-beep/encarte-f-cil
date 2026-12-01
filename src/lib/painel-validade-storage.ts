@@ -394,6 +394,26 @@ export function createSnapshotFromRaw(
 
   const uniqueProductCodes = new Set(rawLotes.map((l) => l.codprod));
 
+  let resumoComparativo: ValidadeSnapshot["resumoComparativo"];
+  if (previousSnapshot) {
+    const comparados = lotesCalculados.filter((l) => l.deltaEstoqueSnapshot !== undefined);
+    const unidadesVendidasNoPeriodo = comparados.reduce(
+      (acc, l) => acc + Math.max(0, l.vendasNoIntervalo ?? 0),
+      0
+    );
+    const lotesQueBaixaramEstoque = comparados.filter(
+      (l) => (l.deltaEstoqueSnapshot ?? 0) > 0
+    ).length;
+    const lotesAcelerados = comparados.filter((l) => Boolean(l.acelerouPosAcao)).length;
+    resumoComparativo = {
+      dataAnterior: previousSnapshot.referenceDate || previousSnapshot.criadoEm,
+      totalLotesComparados: comparados.length,
+      unidadesVendidasNoPeriodo,
+      lotesQueBaixaramEstoque,
+      lotesAcelerados,
+    };
+  }
+
   const newSnapshot: ValidadeSnapshot = {
     id: `snap_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
     criadoEm: new Date().toISOString(),
@@ -403,6 +423,7 @@ export function createSnapshotFromRaw(
     totalProdutosUnicos: uniqueProductCodes.size,
     lotes: lotesCalculados,
     referenceDate: referenceDate.toISOString(),
+    resumoComparativo,
   };
 
   // Insere no início do histórico e salva

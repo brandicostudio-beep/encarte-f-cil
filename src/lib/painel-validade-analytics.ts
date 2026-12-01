@@ -437,29 +437,41 @@ export function processarLote(
   const diasParaVencer = calcDaysToExpiry(dtval, referenceDate);
   const isVencido = diasParaVencer < 0;
 
-  // Estoque atual considerado: QEST_WINTHOR e QTDISP_WMS
-  // Regra do Winthor: Se QEST_WINTHOR for zerado (<= 0), o produto está SEM ESTOQUE.
+  // Estoque atual considerado: QTDISP_WMS, QTRESERV e QTEST_WINTHOR
+  // Regra da planilha Rotina 8230: QTDISP_WMS - QTRESERV = QTEST_WINTHOR (em lote único)
   const hasWinthor = raw.qtest_winthor !== undefined && raw.qtest_winthor !== null;
   const hasWms = raw.qtdisp_wms !== undefined && raw.qtdisp_wms !== null;
   const estoqueWinthor = hasWinthor ? raw.qtest_winthor! : null;
   const estoqueWms = hasWms ? raw.qtdisp_wms! : null;
+  const qtreserv = Math.max(0, raw.qtreserv ?? 0);
+  const estoqueFisico = hasWms
+    ? Math.max(0, estoqueWms!)
+    : hasWinthor
+    ? Math.max(0, estoqueWinthor!)
+    : 0;
+  const isTotalmenteReservado = estoqueFisico > 0 && qtreserv >= estoqueFisico;
 
   let estoque = 0;
   if (hasWinthor) {
-    // Se o Winthor está zerado (QEST_WINTHOR <= 0), o produto está SEM ESTOQUE
+    // Se o Winthor está zerado (QEST_WINTHOR <= 0), não há estoque livre para venda
     if (estoqueWinthor! <= 0) {
       estoque = 0;
     } else if (hasWms && estoqueWms! > 0) {
-      estoque = Math.min(estoqueWinthor!, estoqueWms!);
+      const livreWms = Math.max(0, estoqueWms! - qtreserv);
+      estoque = Math.min(estoqueWinthor!, livreWms);
     } else {
       estoque = Math.max(0, estoqueWinthor!);
     }
   } else if (hasWms) {
-    estoque = Math.max(0, estoqueWms!);
+    estoque = Math.max(0, estoqueWms! - qtreserv);
   }
 
-  const isSemEstoque = estoque === 0 || (hasWinthor && estoqueWinthor! <= 0);
+  const isSemEstoque = !isTotalmenteReservado && (estoque === 0 || (hasWinthor && estoqueWinthor! <= 0));
   const precoVenda = Math.max(0, raw.preco_venda || 0);
+  const precoTotalPlanilha =
+    raw.preco_total !== undefined
+      ? raw.preco_total
+      : Math.round(precoVenda * estoqueFisico * 100) / 100;
 
   // Vendas com preservação de ausência de dados (null) vs zero numérico (0)
   const vendaMesAtualRaw = raw.qtvendmes !== undefined ? raw.qtvendmes : null;
@@ -472,14 +484,26 @@ export function processarLote(
   const vendaM2 = Math.max(0, vendaM2Raw || 0);
   const vendaM3 = Math.max(0, vendaM3Raw || 0);
 
-  // Vendas dos 4 períodos: QTVENDMES (mês atual) entra na conta + QTVENDMES1, QTVENDMES2, QTVENDMES3
-  const somaTotalVendas = vendaMesAtual + vendaM1 + vendaM2 + vendaM3;
-  const periodosComDados = [vendaMesAtualRaw, vendaM1Raw, vendaM2Raw, vendaM3Raw].filter(
-    (v) => v !== null
-  );
-  const qtdPeriodos = Math.max(1, periodosComDados.length > 0 ? periodosComDados.length : 4);
-  const mediaMensalFechada = Math.round((somaTotalVendas / qtdPeriodos) * 10) / 10;
-  const isSemVenda = somaTotalVendas === 0;
+  // 1) Média dos 3 meses fechados (M1, M2, M3) — não sofre queda artificial quando QTVENDMES=0 no início do mês
+  const somaFechada = vendaM1 + vendaM2 + vendaM3;
+  const mesesFechadosComDados = [vendaM1Raw, vendaM2Raw, vendaM3Raw].filter((v) => v !== null);
+  let mediaMensalFechada = 0;
+  if (mesesFechadosComDados.length > 0) {
+    mediaMensalFechada = Math.round((somaFechada / mesesFechadosComDados.length) * 10) / 10;
+  } else if (vendaMesAtualRaw !== null) {
+    mediaMensalFechada = Math.round(vendaMesAtual * 10) / 10;
+  }
+
+  // 2) Média ponderada incluindo os dias corridos do mês atual (QTVENDMES)
+  const diaDaImportacao = Math.max(1, referenceDate.getDate());
+  const diasDoMes = new Date(referenceDate.getFullYear(), referenceDate.getMonth() + 1, 0).getDate();
+  const fracaoMesAtual = Math.min(1, diaDaImportacao / diasDoMes);
+  const qtdBasePonderada = mesesFechadosComDados.length > 0 ? mesesFechadosComDados.length : 3;
+  const mediaMensalPonderada =
+    Math.round(((somaFechada + vendaMesAtual) / (qtdBasePonderada + fracaoMesAtual)) * 10) / 10;
+  const ritmoAtualDiaPonderado = Math.round((mediaMensalPonderada / 30) * 100) / 100;
+
+  const isSemVenda = somaFechada === 0 && vendaMesAtual === 0;
 
   // Ritmo atual de vendas (unidades / dia)
   const ritmoAtualDia = Math.round((mediaMensalFechada / 30) * 100) / 100;
@@ -626,9 +650,21 @@ export function processarLote(
   }
 
   // Proporcional esperado do mês em curso (QTVENDMES)
-  const diaDaImportacao = referenceDate.getDate();
-  const diasDoMes = new Date(referenceDate.getFullYear(), referenceDate.getMonth() + 1, 0).getDate();
   const vendaEsperadaMesAtual = Math.round(mediaMensalFechada * (diaDaImportacao / diasDoMes) * 10) / 10;
+
+  // Tolerância de validade exigida pelo cliente (%TOLERANCIA vs PRAZOVAL)
+  let percentValidadeRestante: number | null = null;
+  let abaixoTolerancia = false;
+  if (raw.prazoval !== undefined && raw.prazoval > 0) {
+    percentValidadeRestante = isVencido
+      ? 0
+      : Math.min(100, Math.round((diasParaVencer / raw.prazoval) * 1000) / 10);
+    if (raw.percentTolerancia !== undefined && raw.percentTolerancia > 0) {
+      abaixoTolerancia = percentValidadeRestante < raw.percentTolerancia;
+    }
+  }
+
+  const deltaEstoqueSnapshot = previousLote ? previousLote.estoque - estoque : undefined;
 
   // Faixas
   const faixaVencimento = classifyFaixaVencimento(diasParaVencer);
@@ -658,11 +694,14 @@ export function processarLote(
     diasParaVencer,
     isVencido,
     estoque,
+    estoqueFisico,
+    qtreserv,
+    isTotalmenteReservado,
     isSemEstoque,
     qtdisp_wms: estoqueWms !== null ? estoqueWms : undefined,
     qtest_winthor: estoqueWinthor !== null ? estoqueWinthor : undefined,
     precoVenda,
-    precoTotalPlanilha: raw.preco_total,
+    precoTotalPlanilha,
     valorEmRisco,
     vendaMesAtual,
     vendaM1,
@@ -673,6 +712,8 @@ export function processarLote(
     vendaM2Raw,
     vendaM3Raw,
     mediaMensalFechada,
+    mediaMensalPonderada,
+    ritmoAtualDiaPonderado,
     isSemVenda,
     ritmoAtualDia,
     ritmoNecessarioDia,
@@ -691,6 +732,8 @@ export function processarLote(
     nomeComprador: raw.nomeComprador || "Não informado",
     prazoval: raw.prazoval,
     percentTolerancia: raw.percentTolerancia,
+    percentValidadeRestante,
+    abaixoTolerancia,
     foto,
     multiplicadorEsforco,
     nivelEsforco,
@@ -704,11 +747,12 @@ export function processarLote(
     diasIntervaloSnapshots,
     acelerouPosAcao,
     diasParaZerarRitmoRecente,
+    deltaEstoqueSnapshot,
   };
 }
 
 /**
- * Processa uma lista de lotes brutos
+ * Processa uma lista de lotes brutos com fila FEFO para múltiplos lotes do mesmo produto
  */
 export function processarListaLotes(
   rawList: ValidadeLoteRaw[],
@@ -738,7 +782,7 @@ export function processarListaLotes(
     }
   }
 
-  return rawList.map((raw) => {
+  const lotes = rawList.map((raw) => {
     const codprod = String(raw.codprod).trim();
     const loteId = `${codprod}_${raw.dtval}_${raw.loteNumero || "0"}`;
     const prodValKey = `${normalizeProductCode(codprod)}_${raw.dtval}`;
@@ -755,6 +799,66 @@ export function processarListaLotes(
       prevRefDate
     );
   });
+
+  // Fila FEFO: quando o mesmo produto tem múltiplos lotes ativos, o lote seguinte só gira após zerar o anterior
+  const gruposPorProduto = new Map<string, number[]>();
+  lotes.forEach((lote, idx) => {
+    if (lote.estoque > 0 && !lote.isVencido && lote.diasParaVencer > 0 && lote.ritmoAtualDia > 0) {
+      const chave = normalizeProductCode(lote.codprod);
+      const arr = gruposPorProduto.get(chave) ?? [];
+      arr.push(idx);
+      gruposPorProduto.set(chave, arr);
+    }
+  });
+
+  for (const indices of gruposPorProduto.values()) {
+    if (indices.length <= 1) continue;
+    indices.sort((a, b) => lotes[a]!.diasParaVencer - lotes[b]!.diasParaVencer);
+
+    let diasAcumulados = 0;
+    for (const idx of indices) {
+      const lote = lotes[idx]!;
+      const diasAtrasoFefo = Math.round(diasAcumulados * 10) / 10;
+      const diasUteisVendaFefo = Math.max(
+        0,
+        Math.round((lote.diasParaVencer - diasAcumulados) * 10) / 10
+      );
+
+      if (diasAtrasoFefo > 0) {
+        const vendaProjetada = lote.ritmoAtualDia * diasUteisVendaFefo;
+        const escoaTempoPercent = Math.min(
+          100,
+          Math.round((vendaProjetada / lote.estoque) * 100 * 10) / 10
+        );
+        const sobraPrevistaUnidades = Math.max(
+          0,
+          Math.round((lote.estoque - vendaProjetada) * 10) / 10
+        );
+        const valorEmRisco = Math.round(lote.precoVenda * sobraPrevistaUnidades * 100) / 100;
+
+        lotes[idx] = {
+          ...lote,
+          diasAtrasoFefo,
+          diasUteisVendaFefo,
+          escoaTempoPercent,
+          sobraPrevistaUnidades,
+          valorEmRisco,
+          prejuizoPrevistoSobra: valorEmRisco,
+          faixaEscoaTempo: classifyFaixaEscoaTempo(escoaTempoPercent, lote.estoque),
+        };
+      } else {
+        lotes[idx] = {
+          ...lote,
+          diasAtrasoFefo: 0,
+          diasUteisVendaFefo: lote.diasParaVencer,
+        };
+      }
+
+      diasAcumulados += lote.estoque / lote.ritmoAtualDia;
+    }
+  }
+
+  return lotes;
 }
 
 /**
@@ -1222,5 +1326,70 @@ export function gerarDiagnosticoSobraCompleto(
     diasIntervaloSnapshots: lote.diasIntervaloSnapshots,
     acelerouPosAcao: lote.acelerouPosAcao,
     diasParaZerarRitmoRecente: lote.diasParaZerarRitmoRecente,
+  };
+}
+
+/**
+ * Formata valor monetário em R$ 0,00
+ */
+export function formatarPrecoBR(valor: number): string {
+  return valor.toLocaleString("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+/**
+ * Retorna métricas de giro/escoamento conforme o modo de média selecionado:
+ * - "fechada_3m": média estável dos 3 meses fechados (M1, M2, M3)
+ * - "ponderada_atual": média ponderada incluindo dias corridos de QTVENDMES
+ */
+export function getMetricasPorModo(
+  lote: ValidadeLoteCalculado,
+  modoMedia: "fechada_3m" | "ponderada_atual" = "fechada_3m"
+): {
+  mediaMensal: number;
+  ritmoAtualDia: number;
+  escoaTempoPercent: number;
+  sobraPrevistaUnidades: number;
+} {
+  if (
+    modoMedia === "ponderada_atual" &&
+    lote.mediaMensalPonderada !== undefined &&
+    lote.ritmoAtualDiaPonderado !== undefined
+  ) {
+    const diasUteis = lote.diasUteisVendaFefo ?? lote.diasParaVencer;
+    if (lote.estoque <= 0 || diasUteis <= 0) {
+      return {
+        mediaMensal: lote.mediaMensalPonderada,
+        ritmoAtualDia: lote.ritmoAtualDiaPonderado,
+        escoaTempoPercent: 0,
+        sobraPrevistaUnidades: lote.estoque,
+      };
+    }
+    const vendaProjetada = lote.ritmoAtualDiaPonderado * diasUteis;
+    const escoaTempoPercent = Math.min(
+      100,
+      Math.round((vendaProjetada / lote.estoque) * 100 * 10) / 10
+    );
+    const sobraPrevistaUnidades = Math.max(
+      0,
+      Math.round((lote.estoque - vendaProjetada) * 10) / 10
+    );
+    return {
+      mediaMensal: lote.mediaMensalPonderada,
+      ritmoAtualDia: lote.ritmoAtualDiaPonderado,
+      escoaTempoPercent,
+      sobraPrevistaUnidades,
+    };
+  }
+
+  return {
+    mediaMensal: lote.mediaMensalFechada,
+    ritmoAtualDia: lote.ritmoAtualDia,
+    escoaTempoPercent: lote.escoaTempoPercent,
+    sobraPrevistaUnidades: lote.sobraPrevistaUnidades,
   };
 }

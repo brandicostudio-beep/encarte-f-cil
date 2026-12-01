@@ -55,6 +55,7 @@ const DEFAULT_FILTERS: ValidadeFilterParams = {
   comprador: "todos",
   ordenacao: "critico_primeiro",
   ocultarSemEstoque: true,
+  modoMedia: "fechada_3m",
 };
 
 export function PainelValidadeWorkspace({
@@ -409,23 +410,14 @@ export function PainelValidadeWorkspace({
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
+            <div className="flex items-center justify-center pt-4">
               <button
                 type="button"
                 onClick={() => setImportModalOpen(true)}
-                className="w-full sm:w-auto min-h-[56px] px-8 text-lg font-bold rounded-2xl bg-blue-600 hover:bg-blue-700 text-white shadow-md active:scale-95 transition-all flex items-center justify-center gap-2"
+                className="w-full sm:w-auto min-h-[56px] px-8 text-lg font-bold rounded-2xl bg-blue-600 hover:bg-blue-700 text-white shadow-md active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
                 <UploadCloud className="w-6 h-6" />
                 Importar Planilha Winthor
-              </button>
-
-              <button
-                type="button"
-                onClick={handleLoadDemoData}
-                className="w-full sm:w-auto min-h-[56px] px-6 text-base font-semibold rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 transition-all flex items-center justify-center gap-2"
-              >
-                <Sparkles className="w-5 h-5 text-amber-500" />
-                Carregar Exemplo de Teste
               </button>
             </div>
           </div>
@@ -442,9 +434,39 @@ export function PainelValidadeWorkspace({
               compradores={compradoresDisponiveis}
             />
 
+            {/* Resumo Comparativo entre Importações */}
+            {snapshot.resumoComparativo && (
+              <div className="rounded-2xl border border-blue-200 dark:border-blue-900/50 bg-blue-50/80 dark:bg-blue-950/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
+                <div className="flex items-center gap-2 font-bold text-blue-950 dark:text-blue-200">
+                  <Sparkles className="h-4 w-4 text-blue-600 shrink-0" />
+                  <span>
+                    Evolução desde{" "}
+                    {new Date(snapshot.resumoComparativo.dataAnterior).toLocaleDateString("pt-BR")}:
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-3 text-blue-900 dark:text-blue-200 font-semibold">
+                  <span>
+                    {snapshot.resumoComparativo.unidadesVendidasNoPeriodo} un vendidas no período
+                  </span>
+                  <span>•</span>
+                  <span>
+                    {snapshot.resumoComparativo.lotesQueBaixaramEstoque} lotes baixaram estoque
+                  </span>
+                  {snapshot.resumoComparativo.lotesAcelerados > 0 && (
+                    <>
+                      <span>•</span>
+                      <span className="text-emerald-700 dark:text-emerald-300 font-bold">
+                        {snapshot.resumoComparativo.lotesAcelerados} lotes aceleraram
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Products / Lots Grid */}
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <span className="text-base sm:text-lg font-bold text-slate-700 dark:text-slate-300">
                   Mostrando {lotesFiltrados.length} {lotesFiltrados.length === 1 ? "lote" : "lotes"}
                   {lotesFiltrados.length < lotes.length && (
@@ -454,11 +476,38 @@ export function PainelValidadeWorkspace({
                   )}
                 </span>
 
-                {lotesFiltrados.length > 0 && (
-                  <span className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-                    Toque em um lote para abrir análise detalhada
-                  </span>
-                )}
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div
+                    className="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-0.5 text-xs"
+                    role="group"
+                    aria-label="Modo de cálculo da média mensal"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleUpdateFilters({ ...filters, modoMedia: "fechada_3m" })}
+                      className={`px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer ${
+                        (filters.modoMedia ?? "fechada_3m") === "fechada_3m"
+                          ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                          : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+                      }`}
+                    >
+                      Média 3M Fechados
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleUpdateFilters({ ...filters, modoMedia: "ponderada_atual" })
+                      }
+                      className={`px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer ${
+                        filters.modoMedia === "ponderada_atual"
+                          ? "bg-blue-600 text-white"
+                          : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+                      }`}
+                    >
+                      Ponderada c/ Mês Atual
+                    </button>
+                  </div>
+                </div>
               </div>
 
               {lotesFiltrados.length === 0 ? (
@@ -487,6 +536,7 @@ export function PainelValidadeWorkspace({
                     <PainelValidadeCard
                       key={lote.id}
                       lote={lote}
+                      modoMedia={filters.modoMedia ?? "fechada_3m"}
                       onClick={() => setSelectedLote(lote)}
                       onToggleEncarte={handleToggleEncarte}
                     />
@@ -498,44 +548,10 @@ export function PainelValidadeWorkspace({
         )}
       </main>
 
-      {/* Rodapé Informativo: Sincronização com Rotina 8230 */}
-      <footer className="mt-12 border-t border-slate-200 dark:border-neutral-800 bg-white/80 dark:bg-neutral-900/60 py-6 px-4 sm:px-6">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-neutral-500 dark:text-neutral-400">
-          <div className="flex items-center gap-2.5 flex-wrap justify-center md:justify-start">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0 animate-pulse" />
-            <span className="font-bold text-neutral-800 dark:text-neutral-200">
-              Dados sincronizados com a Rotina 8230 (Winthor)
-            </span>
-            <span className="text-neutral-300 dark:text-neutral-700">•</span>
-            <span>
-              {snapshot ? (
-                <>
-                  Última atualização:{" "}
-                  <strong className="text-neutral-700 dark:text-neutral-200">
-                    {new Date(snapshot.criadoEm).toLocaleDateString("pt-BR", {
-                      day: "2-digit",
-                      month: "2-digit",
-                      year: "numeric",
-                    })}{" "}
-                    às{" "}
-                    {new Date(snapshot.criadoEm).toLocaleTimeString("pt-BR", {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </strong>
-                  {snapshot.nomeArquivo && (
-                    <span className="text-neutral-400 ml-1">({snapshot.nomeArquivo})</span>
-                  )}
-                </>
-              ) : (
-                "Aguardando importação da planilha da Rotina 8230"
-              )}
-            </span>
-          </div>
-
-          <div className="text-[11px] text-neutral-400 dark:text-neutral-500 text-center md:text-right">
-            Gestão Interna de Distribuição & Compras • Escoamento e Risco de Lotes • Confidencial
-          </div>
+      {/* Rodapé discreto */}
+      <footer className="mt-10 border-t border-slate-200 dark:border-neutral-800 bg-white/70 dark:bg-neutral-900/50 py-4 px-4 sm:px-6">
+        <div className="max-w-7xl mx-auto text-center text-xs text-neutral-500 dark:text-neutral-400">
+          Uso Interno • Rotina 8230 (Winthor) • Cescom Distribuidor
         </div>
       </footer>
 

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type { ValidadePreviewImport, ValidadeSnapshot } from "@/types/painel-validade";
 import { parseWinthorCsv, parseWinthorXlsx, OBRIGATORIAS } from "@/lib/painel-validade-parser";
+import { parseDateBR } from "@/lib/painel-validade-analytics";
 import {
   createSnapshotFromRaw,
   getActiveSnapshot,
@@ -122,11 +123,12 @@ export function PainelValidadeImportModal({
     if (!preview || preview.lotesValidos.length === 0) return;
 
     try {
+      const refFromSheet = parseDateBR(preview.lotesValidos[0]?.datainicial);
       const snapshot = createSnapshotFromRaw(
         preview.lotesValidos,
         preview.nomeArquivo,
         "Gestor Interno",
-        new Date()
+        refFromSheet ?? new Date()
       );
       onImportSuccess(snapshot);
       onClose();

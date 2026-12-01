@@ -30,6 +30,7 @@ import {
 import {
   gerarDiagnosticoSobraCompleto,
   formatRitmoBR,
+  formatarPrecoBR,
 } from "@/lib/painel-validade-analytics";
 import { PainelValidadeProductImage } from "./PainelValidadeProductImage";
 
@@ -76,10 +77,19 @@ export const PainelValidadeItemDetailContent: React.FC<PainelValidadeItemDetailC
                   {lote.codprod}
                 </span>
                 {lote.noEncarte ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-black bg-yellow-400 text-yellow-950 uppercase">
-                    <Sparkles className="h-3.5 w-3.5" />
-                    NO ENCARTE
-                  </span>
+                  <div className="inline-flex items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-black bg-yellow-400 text-yellow-950 uppercase">
+                      <Sparkles className="h-3.5 w-3.5" />
+                      NO ENCARTE
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onToggleEncarte?.(lote)}
+                      className="px-2 py-0.5 rounded-md text-xs font-semibold border border-neutral-300 text-neutral-600 hover:text-red-700 hover:border-red-300 cursor-pointer"
+                    >
+                      Remover
+                    </button>
+                  </div>
                 ) : (
                   <button
                     type="button"
@@ -114,70 +124,48 @@ export const PainelValidadeItemDetailContent: React.FC<PainelValidadeItemDetailC
             </h3>
             <p className="text-xs text-neutral-500 mt-1">
               Embalagem: <strong className="text-neutral-700">{lote.embalagem}</strong> • Data de Validade: <strong className="text-neutral-800 font-mono">{lote.dtval}</strong>
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* CARD DE AÇÃO 1-CLIQUE: ENVIAR PARA O ENCARTE MAIS RECENTE */}
-      <div className="p-4 rounded-2xl bg-neutral-100/90 border border-neutral-200/90 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs">
-        <div className="flex items-center gap-3">
-          <div
-            className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 shadow-2xs ${
-              lote.noEncarte ? "bg-yellow-400 text-yellow-950" : "bg-neutral-900 text-yellow-400"
-            }`}
-          >
-            {lote.noEncarte ? <Sparkles className="h-5 w-5" /> : <Zap className="h-5 w-5" />}
-          </div>
-          <div>
-            <div className="text-xs font-bold text-neutral-900 flex items-center gap-2">
-              <span>{lote.noEncarte ? "Produto no Encarte Mais Recente" : "Ação Comercial Rápida"}</span>
-              {lote.noEncarte && (
-                <span className="px-1.5 py-0.5 rounded text-[10px] font-black bg-yellow-300 text-yellow-900 uppercase">
-                  Ativo
-                </span>
+              {lote.precoVenda > 0 && (
+                <>
+                  {" "}• Preço de Venda:{" "}
+                  <strong className="text-emerald-700 font-mono">
+                    {formatarPrecoBR(lote.precoVenda)}
+                  </strong>
+                </>
               )}
-            </div>
-            <p className="text-xs text-neutral-600 mt-0.5">
-              {lote.noEncarte
-                ? "Este produto já está incluído no editor de encartes ativo."
-                : "Adicione ao encarte com 1 clique para acelerar o giro e escoar a tempo."}
+              {lote.precoTotalPlanilha !== undefined && lote.precoTotalPlanilha > 0 && (
+                <>
+                  {" "}• Total Lote WMS:{" "}
+                  <strong className="text-neutral-800 font-mono">
+                    {formatarPrecoBR(lote.precoTotalPlanilha)}
+                  </strong>
+                </>
+              )}
             </p>
+            {((lote.qtreserv ?? 0) > 0 ||
+              lote.abaixoTolerancia ||
+              (lote.diasAtrasoFefo ?? 0) > 0) && (
+              <div className="flex flex-wrap items-center gap-2 mt-2 text-[11px] font-bold">
+                {(lote.qtreserv ?? 0) > 0 && (
+                  <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-900 border border-indigo-200">
+                    🔒 Reservado: {lote.qtreserv} un (Físico WMS: {lote.estoqueFisico ?? lote.qtdisp_wms ?? 0} un)
+                  </span>
+                )}
+                {lote.abaixoTolerancia &&
+                  lote.percentValidadeRestante !== null &&
+                  lote.percentValidadeRestante !== undefined && (
+                    <span className="px-2 py-0.5 rounded bg-red-100 text-red-900 border border-red-200">
+                      ⚠️ Validade restante: {lote.percentValidadeRestante}% (mín. exigido:{" "}
+                      {lote.percentTolerancia}%)
+                    </span>
+                  )}
+                {(lote.diasAtrasoFefo ?? 0) > 0 && (
+                  <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-200">
+                    ⏳ Fila FEFO: aguarda ~{lote.diasAtrasoFefo}d ({lote.diasUteisVendaFefo}d úteis)
+                  </span>
+                )}
+              </div>
+            )}
           </div>
-        </div>
-
-        <div className="flex items-center gap-2 w-full sm:w-auto justify-end shrink-0">
-          {lote.noEncarte ? (
-            <>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => onToggleEncarte?.(lote)}
-                className="text-xs font-semibold text-neutral-600 hover:text-red-700 hover:border-red-300"
-              >
-                Remover
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => {
-                  if (onOpenEncarteEditor) onOpenEncarteEditor();
-                  else if (typeof window !== "undefined") window.location.href = "/";
-                }}
-                className="text-xs font-bold bg-yellow-400 hover:bg-yellow-500 text-yellow-950 shadow-2xs"
-              >
-                Abrir no Encarte
-              </Button>
-            </>
-          ) : (
-            <Button
-              size="sm"
-              onClick={() => onToggleEncarte?.(lote)}
-              className="w-full sm:w-auto text-xs font-black bg-neutral-900 hover:bg-red-700 text-white shadow-xs cursor-pointer"
-            >
-              <Zap className="h-4 w-4 mr-1 text-yellow-400" />
-              Enviar para o Encarte Agora
-            </Button>
-          )}
         </div>
       </div>
 

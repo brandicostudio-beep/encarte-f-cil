@@ -127,8 +127,13 @@ export const PainelValidadeHeader: React.FC<PainelValidadeHeaderProps> = ({
             <p className="text-xs text-neutral-300 mt-1 flex items-center gap-1.5 flex-wrap">
               <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 shrink-0 animate-pulse" />
               <span>
-                Dados sincronizados com a Rotina 8230 •{" "}
-                {updateTimestamp ? updateTimestamp : "Aguardando importação"}
+                Dados sincronizados com a Rotina 8230 (Winthor) •{" "}
+                {formattedUpdateDate ? `${formattedUpdateDate}` : "Aguardando importação"}
+                {activeSnapshot && (
+                  <span className="text-neutral-400">
+                    {" "}• {activeSnapshot.totalLotes} lotes ({activeSnapshot.totalProdutosUnicos} produtos)
+                  </span>
+                )}
               </span>
             </p>
           </div>
@@ -204,24 +209,6 @@ export const PainelValidadeHeader: React.FC<PainelValidadeHeaderProps> = ({
           </Button>
         </div>
       </div>
-
-      {/* Faixa inferior discreta com data de atualização */}
-      {formattedUpdateDate && (
-        <div className="bg-neutral-950/70 border-t border-neutral-800/60 px-4 sm:px-6 py-1.5 text-[11px] text-neutral-400 flex items-center justify-between">
-          <div className="flex items-center gap-1.5">
-            <Calendar className="h-3 w-3 text-emerald-400" />
-            <span>Rotina 8230 sincronizada em {formattedUpdateDate}</span>
-            {activeSnapshot && (
-              <span className="text-neutral-500">
-                • {activeSnapshot.totalLotes} lotes cadastrados ({activeSnapshot.totalProdutosUnicos} produtos)
-              </span>
-            )}
-          </div>
-          <span className="text-[10.5px] text-neutral-400">
-            🔒 Visualização estritamente interna • Nunca é exposto ao cliente final
-          </span>
-        </div>
-      )}
     </header>
   );
 };

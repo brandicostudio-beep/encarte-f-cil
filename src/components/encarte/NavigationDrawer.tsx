@@ -285,34 +285,6 @@ export const NavigationDrawerContent: React.FC<NavigationDrawerContentProps> = (
               </div>
               <ChevronRight className="w-4 h-4 text-neutral-500 group-hover:text-neutral-300 shrink-0" />
             </button>
-
-            <button
-              type="button"
-              data-testid="admin-turnover-top-btn"
-              onClick={() => handleItemClick(onOpenStockTurnover)}
-              className="w-full flex items-center justify-between p-3 rounded-xl hover:bg-neutral-800/60 text-neutral-200 border border-transparent hover:border-neutral-700/60 text-left transition-all group cursor-pointer"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-8 h-8 rounded-lg bg-neutral-800 text-amber-400 flex items-center justify-center shrink-0">
-                  <ShieldAlert className="w-4 h-4" />
-                </div>
-                <div className="truncate">
-                  <div className="text-sm font-semibold text-neutral-200 group-hover:text-white truncate">
-                    Área Administrativa: Giro & Validade
-                  </div>
-                  <div className="text-[11px] text-neutral-400 truncate">
-                    Auditoria interna de produtos críticos
-                  </div>
-                </div>
-              </div>
-              {turnoverAlertCount > 0 ? (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-red-600 text-white shrink-0 animate-pulse">
-                  {turnoverAlertCount}
-                </span>
-              ) : (
-                <ChevronRight className="w-4 h-4 text-neutral-500 group-hover:text-neutral-300 shrink-0" />
-              )}
-            </button>
           </div>
         </div>
 

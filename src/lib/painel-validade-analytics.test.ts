@@ -13,6 +13,8 @@ import {
   calcularAlertCounts,
   filtrarLotes,
   formatRitmoBR,
+  formatarPrecoBR,
+  getMetricasPorModo,
   gerarExplicacaoSobraLinha,
   gerarDiagnosticoSobraCompleto,
 } from "./painel-validade-analytics";
@@ -700,6 +702,114 @@ describe("Painel de Validade - Motor de Análise e Métricas", () => {
       expect(lotesSnap2[0].acelerouPosAcao).toBe(false);
       expect(lotesSnap2[0].recomendacaoComercial).toContain("Mesmo após a ação/rebaixa");
       expect(lotesSnap2[0].recomendacaoComercial).toContain("corte de preço mais agressivo");
+    });
+  });
+
+  describe("Regras fiéis à planilha Rotina 8230", () => {
+    it("não derruba média mensal quando QTVENDMES=0 no início do mês e suporta modo ponderado", () => {
+      const refDia1 = new Date("2026-12-01T10:00:00");
+      const raw: ValidadeLoteRaw = {
+        codprod: "26380",
+        descricao: "BATATA PALHA NA MESA EXTRA FINA",
+        embalagem: "1X90 GR",
+        dtval: "21/12/2026",
+        prazoval: 180,
+        percentTolerancia: 80,
+        qtreserv: 12,
+        qtdisp_wms: 605,
+        qtest_winthor: 593,
+        qtvendmes: 0,
+        qtvendmes1: 238,
+        qtvendmes2: 63,
+        qtvendmes3: 84,
+        preco_venda: 4.73,
+        preco_total: 2861.65,
+      };
+
+      const lote = processarLote(raw, refDia1);
+      // (238 + 63 + 84) / 3 = 128.3
+      expect(lote.mediaMensalFechada).toBe(128.3);
+      expect(lote.estoqueFisico).toBe(605);
+      expect(lote.qtreserv).toBe(12);
+      expect(lote.estoque).toBe(593);
+      expect(lote.isTotalmenteReservado).toBe(false);
+      expect(lote.precoTotalPlanilha).toBe(2861.65);
+      expect(formatarPrecoBR(lote.precoVenda)).toContain("4,73");
+
+      // Tolerância: 20 / 180 = 11.1% < 80%
+      expect(lote.percentValidadeRestante).toBe(11.1);
+      expect(lote.abaixoTolerancia).toBe(true);
+
+      // Modo ponderado no dia 15 com aceleração (180 un vendidas no mês)
+      const refDia15 = new Date("2026-12-15T10:00:00");
+      const loteDia15 = processarLote({ ...raw, qtvendmes: 180 }, refDia15);
+      const modoPonderado = getMetricasPorModo(loteDia15, "ponderada_atual");
+      expect(modoPonderado.mediaMensal).toBeGreaterThan(loteDia15.mediaMensalFechada);
+    });
+
+    it("marca lote como totalmente reservado quando QTDISP_WMS === QTRESERV e QTEST_WINTHOR === 0", () => {
+      const ref = new Date("2026-12-01T10:00:00");
+      const lote = processarLote(
+        {
+          codprod: "26264",
+          descricao: "BEB.VEG.ALMOND B.15GR CARAMELO",
+          embalagem: "1X250 ML",
+          dtval: "16/12/2026",
+          qtreserv: 11,
+          qtdisp_wms: 11,
+          qtest_winthor: 0,
+          preco_venda: 4.73,
+          preco_total: 52.03,
+        },
+        ref
+      );
+
+      expect(lote.isTotalmenteReservado).toBe(true);
+      expect(lote.isSemEstoque).toBe(false);
+      expect(lote.estoque).toBe(0);
+      expect(lote.qtreserv).toBe(11);
+    });
+
+    it("aplica fila FEFO para múltiplos lotes do mesmo código (ex: 20615)", () => {
+      const ref = new Date("2026-12-01T10:00:00");
+      const lotes = processarListaLotes(
+        [
+          {
+            codprod: "20615",
+            descricao: "SALGADINHO YOKITOS LUA QUEIJO",
+            embalagem: "1X45 GR",
+            dtval: "15/12/2026",
+            qtreserv: 0,
+            qtdisp_wms: 87,
+            qtest_winthor: 231,
+            qtvendmes: 0,
+            qtvendmes1: 91,
+            qtvendmes2: 38,
+            qtvendmes3: 0,
+            preco_venda: 1.42,
+          },
+          {
+            codprod: "20615",
+            descricao: "SALGADINHO YOKITOS LUA QUEIJO",
+            embalagem: "1X45 GR",
+            dtval: "20/01/2027",
+            qtreserv: 0,
+            qtdisp_wms: 144,
+            qtest_winthor: 231,
+            qtvendmes: 0,
+            qtvendmes1: 91,
+            qtvendmes2: 38,
+            qtvendmes3: 0,
+            preco_venda: 1.42,
+          },
+        ],
+        ref
+      );
+
+      expect(lotes).toHaveLength(2);
+      expect(lotes[0].diasAtrasoFefo).toBe(0);
+      expect(lotes[1].diasAtrasoFefo).toBeGreaterThan(0);
+      expect(lotes[1].diasUteisVendaFefo).toBeLessThan(lotes[1].diasParaVencer);
     });
   });
 });

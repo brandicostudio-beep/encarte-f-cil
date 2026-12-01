@@ -77,10 +77,9 @@ describe("UI/UX Redesign: WelcomeHubModal & NavigationDrawer (Estilo Apple)", ()
     expect(html).not.toContain("Coleções");
     expect(html).toContain("Tela de Boas-Vindas");
 
-    // Seção de configurações e administração
+    // Seção de configurações (sem o antigo modal duplicado de Giro & Validade)
     expect(html).toContain("Configurar Loja &amp; Cores");
-    expect(html).toContain("Área Administrativa: Giro &amp; Validade");
-    expect(html).toContain("3"); // Badge de alertas
+    expect(html).not.toContain("Área Administrativa: Giro &amp; Validade");
 
     // Seção de ajuda
     expect(html).toContain("Como funciona");

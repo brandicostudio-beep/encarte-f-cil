@@ -706,52 +706,7 @@ export const PainelValidadeFilters: React.FC<PainelValidadeFiltersProps> = ({
               </select>
             </div>
 
-            {/* 4. Rótulo sem jargão: Vai dar tempo de vender? (Sem opção duplicada 'Vai Sobrar') */}
-            <div>
-              <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">
-                Vai dar tempo de vender?
-              </label>
-              <select
-                value={filters.faixaEscoaTempo || "todas"}
-                onChange={(e) =>
-                  updateFilters({
-                    ...filters,
-                    faixaEscoaTempo: e.target.value as FaixaEscoaTempo | "todas",
-                  })
-                }
-                className="w-full min-h-[44px] px-3 text-xs font-semibold rounded-xl border border-neutral-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-neutral-900 dark:text-white"
-              >
-                <option value="todas">Todas as situações</option>
-                <option value="no_limite">⚠️ No limite (60% a 99%)</option>
-                <option value="escoa_tempo">✓ 100% no prazo</option>
-                <option value="sem_estoque">📦 Sem estoque</option>
-              </select>
-            </div>
-
-            {/* 5. Cobertura de Estoque (Meses) */}
-            <div>
-              <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">
-                Cobertura de Estoque
-              </label>
-              <select
-                value={filters.faixaCobertura || "todas"}
-                onChange={(e) =>
-                  updateFilters({
-                    ...filters,
-                    faixaCobertura: e.target.value as FaixaCobertura | "todas",
-                  })
-                }
-                className="w-full min-h-[44px] px-3 text-xs font-semibold rounded-xl border border-neutral-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-neutral-900 dark:text-white"
-              >
-                <option value="todas">Todas as coberturas</option>
-                <option value="sem_venda">Sem venda (Zero saída)</option>
-                <option value="ate_2_meses">Até 2 meses de estoque</option>
-                <option value="2_a_6_meses">2 a 6 meses de estoque</option>
-                <option value="acima_6_meses">Acima de 6 meses (Excesso)</option>
-              </select>
-            </div>
-
-            {/* 6. Ordenação da Lista */}
+            {/* 4. Ordenação da Lista */}
             <div>
               <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">
                 Ordenar Produtos

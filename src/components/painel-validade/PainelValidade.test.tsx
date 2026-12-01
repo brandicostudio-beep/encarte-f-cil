@@ -39,7 +39,7 @@ describe("Painel de Validade (Visualização Interna do Gestor e Comprador)", ()
 
     expect(clean).toContain("Nenhuma planilha de validade carregada");
     expect(clean).toContain("Importar Planilha Winthor");
-    expect(clean).toContain("Carregar Exemplo de Teste");
+    expect(clean).not.toContain("Carregar Exemplo de Teste");
     expect(clean).toContain("Interno");
   });
 
@@ -88,8 +88,8 @@ describe("Painel de Validade (Visualização Interna do Gestor e Comprador)", ()
     // Selo NO ENCARTE visível e amarelo
     expect(clean).toContain("NO ENCARTE");
 
-    // Texto de dias para vencer
-    expect(clean).toContain("Vence em 20 dias");
+    // Texto de dias para vencer (sem duplicação no topo)
+    expect(clean).toContain("20 dias");
 
     // Estoque
     expect(clean).toContain("36");
@@ -1183,10 +1183,9 @@ describe("Painel de Validade (Visualização Interna do Gestor e Comprador)", ()
     expect(cardForaHtml).toContain("+ ENCARTE");
 
     const modalForaHtml = renderToString(<PainelValidadeItemDetailContent lote={loteFora} />);
-    expect(modalForaHtml).toContain("Enviar para o Encarte Agora");
-    expect(modalForaHtml).toContain("Ação Comercial Rápida");
+    expect(modalForaHtml).toContain("+ Adicionar ao Encarte");
 
-    // 2. Lote já no encarte: exibe 'NO ENCARTE' no card e opções de 'Abrir no Encarte' / 'Remover' no modal
+    // 2. Lote já no encarte: exibe 'NO ENCARTE' no card e 'Remover' no modal
     const loteNoEncarte: ValidadeLoteCalculado = {
       ...loteFora,
       noEncarte: true,
@@ -1196,9 +1195,8 @@ describe("Painel de Validade (Visualização Interna do Gestor e Comprador)", ()
     expect(cardNoEncarteHtml).toContain("NO ENCARTE");
 
     const modalNoEncarteHtml = renderToString(<PainelValidadeItemDetailContent lote={loteNoEncarte} />);
-    expect(modalNoEncarteHtml).toContain("Abrir no Encarte");
+    expect(modalNoEncarteHtml).toContain("NO ENCARTE");
     expect(modalNoEncarteHtml).toContain("Remover");
-    expect(modalNoEncarteHtml).toContain("Produto no Encarte Mais Recente");
   });
 
   it("PainelValidade: exibe sincronização com Rotina 8230 no Header, Modal de Importação e Rodapé com data e horário", () => {
@@ -1304,8 +1302,8 @@ describe("Painel de Validade (Visualização Interna do Gestor e Comprador)", ()
     expect(html).toContain("28 dias");
     expect(html).toContain("15/12/2026");
 
-    // 3. Botão com olhinho / lupa para ver análise e detalhes
-    expect(html).toContain("Ver Análise &amp; Detalhes");
+    // 3. Botão com olhinho para ver detalhes
+    expect(html).toContain("Ver detalhes");
 
     // 4. Ação direta de encarte
     expect(html).toContain("+ ENCARTE");

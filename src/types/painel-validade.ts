@@ -114,6 +114,9 @@ export interface ValidadeLoteCalculado {
 
   // Estoque & Preços
   estoque: number;
+  estoqueFisico?: number;         // QTDISP_WMS bruto
+  qtreserv?: number;              // QTRESERV (reservado em pedido)
+  isTotalmenteReservado?: boolean;// QTDISP_WMS > 0 e QTRESERV >= QTDISP_WMS
   isSemEstoque: boolean;
   qtdisp_wms?: number;
   qtest_winthor?: number;
@@ -131,6 +134,8 @@ export interface ValidadeLoteCalculado {
   vendaM2Raw?: number | null;
   vendaM3Raw?: number | null;
   mediaMensalFechada: number; // Média (M1 + M2 + M3) / 3
+  mediaMensalPonderada?: number; // Média ponderada pelos dias corridos de QTVENDMES
+  ritmoAtualDiaPonderado?: number;
   isSemVenda: boolean;        // Se M1 = M2 = M3 = 0
 
   // Ritmos & Escoamento
@@ -164,7 +169,13 @@ export interface ValidadeLoteCalculado {
   nomeComprador: string;
   prazoval?: number;
   percentTolerancia?: number;
+  percentValidadeRestante?: number | null;
+  abaixoTolerancia?: boolean;
   foto?: string;
+
+  // Fila FEFO (múltiplos lotes do mesmo código)
+  diasAtrasoFefo?: number;
+  diasUteisVendaFefo?: number;
 
   // Status de Snapshot
   isNovoLote?: boolean;
@@ -176,6 +187,15 @@ export interface ValidadeLoteCalculado {
   diasIntervaloSnapshots?: number;
   acelerouPosAcao?: boolean;
   diasParaZerarRitmoRecente?: number;
+  deltaEstoqueSnapshot?: number;
+}
+
+export interface ValidadeResumoComparativo {
+  dataAnterior: string;
+  totalLotesComparados: number;
+  unidadesVendidasNoPeriodo: number;
+  lotesQueBaixaramEstoque: number;
+  lotesAcelerados: number;
 }
 
 export interface ValidadeSnapshot {
@@ -187,6 +207,7 @@ export interface ValidadeSnapshot {
   totalProdutosUnicos: number;
   lotes: ValidadeLoteCalculado[];
   referenceDate: string;      // ISO date usado no cálculo
+  resumoComparativo?: ValidadeResumoComparativo;
 }
 
 export interface ValidadePreviewImport {
@@ -213,6 +234,7 @@ export interface ValidadeFilterParams {
   comprador?: string;
   ordenacao?: "critico_primeiro" | "escoa_tempo_asc" | "vencimento_asc" | "estoque_desc" | "nome_asc";
   ocultarSemEstoque?: boolean; // Oculta produtos com estoque zerado no Winthor / WMS
+  modoMedia?: "fechada_3m" | "ponderada_atual";
 }
 
 export interface ValidadeAlertCounts {
