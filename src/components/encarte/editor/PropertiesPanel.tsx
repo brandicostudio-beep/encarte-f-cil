@@ -813,24 +813,8 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                 </div>
               </div>
 
-              {/* Botão Remover Fundo com IA (remove.bg / PhotoRoom) */}
+              {/* Botão Remover Fundo (API remove.bg / PhotoRoom) */}
               <div className="pt-2 border-t border-border space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-semibold text-muted-foreground">Recorte com IA</span>
-                  <button
-                    type="button"
-                    onClick={() => setShowBgConfig((v) => !v)}
-                    className={`text-[10px] px-1.5 py-0.5 rounded border cursor-pointer transition-colors ${
-                      bgApiKey
-                        ? "bg-purple-500/15 text-purple-600 dark:text-purple-300 border-purple-500/40"
-                        : "bg-muted text-muted-foreground border-border hover:text-foreground"
-                    }`}
-                    title="Configurar API remove.bg ou PhotoRoom"
-                  >
-                    ✂️ API Recorte
-                  </button>
-                </div>
-
                 {showBgConfig && (
                   <div className="bg-muted/60 border border-purple-500/30 rounded-md p-2 space-y-1.5 text-[10px]">
                     <div className="flex items-center justify-between">
@@ -894,7 +878,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                   ) : (
                     <>
                       <Sparkles className="w-3.5 h-3.5 mr-1.5" />
-                      Recortar Fundo da Foto (IA)
+                      Remover Fundo
                     </>
                   )}
                 </Button>
