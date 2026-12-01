@@ -647,14 +647,27 @@ export function getBgRemovalConfig(): BgRemovalConfig {
   return { provider: "removebg", apiKey: "" };
 }
 
+export function inferBgProviderFromKey(apiKey: string, fallback: BgRemovalProvider): BgRemovalProvider {
+  const trimmed = (apiKey || "").trim();
+  if (trimmed.startsWith("sandbox_sk_pr_") || trimmed.startsWith("sk_pr_")) {
+    return "photoroom";
+  }
+  return fallback;
+}
+
 export function saveBgRemovalConfig(config: BgRemovalConfig): void {
   try {
     if (typeof window !== "undefined" && window.localStorage) {
+      const apiKey = (config.apiKey || "").trim();
+      const provider = inferBgProviderFromKey(
+        apiKey,
+        config.provider === "photoroom" ? "photoroom" : "removebg"
+      );
       localStorage.setItem(
         BG_REMOVAL_STORAGE_KEY,
         JSON.stringify({
-          provider: config.provider === "photoroom" ? "photoroom" : "removebg",
-          apiKey: (config.apiKey || "").trim(),
+          provider,
+          apiKey,
         })
       );
     }
@@ -671,8 +684,8 @@ export async function removePhotoBackgroundViaApi(
     return { ok: false, error: "Imagem não informada." };
   }
   const stored = getBgRemovalConfig();
-  const provider = override?.provider ?? stored.provider;
   const apiKey = (override?.apiKey ?? stored.apiKey).trim();
+  const provider = inferBgProviderFromKey(apiKey, override?.provider ?? stored.provider);
 
   try {
     const res = await fetch("/api/remove-bg", {

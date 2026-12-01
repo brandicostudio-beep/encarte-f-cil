@@ -95,9 +95,14 @@ export default {
             apiKey?: string;
           };
           const imageDataUrl = (body?.imageDataUrl || "").trim();
-          const provider = body?.provider === "photoroom" ? "photoroom" : "removebg";
+          const rawKey = (body?.apiKey || "").trim();
+          const requestedProvider = body?.provider === "photoroom" ? "photoroom" : "removebg";
+          const provider =
+            rawKey.startsWith("sandbox_sk_pr_") || rawKey.startsWith("sk_pr_")
+              ? "photoroom"
+              : requestedProvider;
           const apiKey = (
-            body?.apiKey ||
+            rawKey ||
             (provider === "photoroom" ? process.env.PHOTOROOM_API_KEY : process.env.REMOVE_BG_API_KEY) ||
             ""
           ).trim();
