@@ -153,9 +153,21 @@ export async function renderEncarteSemanalPageToCanvas(
   // 2. CALCULAR CÉLULAS DA GRADE
   const cells = calculateEncarteSemanalGridCells(gridConfig);
 
-  // 3. RENDERIZAR CADA CÉLULA (FOTO + BARRA COM COD E DESCRIÇÃO)
+  // 3. RENDERIZAR CADA CÉLULA (FUNDO OPCIONAL + FOTO + BARRA COM COD E DESCRIÇÃO)
+  const descFontFamily =
+    gridConfig.barFontFamily ||
+    "'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
+
   for (let i = 0; i < cells.length; i++) {
     const cell = cells[i];
+    if (gridConfig.boxBgColor) {
+      ctx.save();
+      ctx.fillStyle = gridConfig.boxBgColor;
+      roundRect(ctx, cell.x + 2, cell.y + 2, cell.width - 4, cell.height - 4, 8);
+      ctx.fill();
+      ctx.restore();
+    }
+
     const product = products[i];
     if (!product) continue;
 
@@ -358,13 +370,13 @@ export async function renderEncarteSemanalPageToCanvas(
       let chosenFontSize = 13.5;
       let wrapped = { lines: [desc], overflowed: false };
       for (const candidateSize of [13.5, 12.5, 11.5, 10.5, 9.5]) {
-        ctx.font = `800 ${candidateSize}px 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif`;
+        ctx.font = `800 ${candidateSize}px ${descFontFamily}`;
         wrapped = wrapText(ctx, desc, availableDescWidth, 2);
         chosenFontSize = candidateSize;
         if (!wrapped.overflowed) break;
       }
 
-      ctx.font = `800 ${chosenFontSize}px 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif`;
+      ctx.font = `800 ${chosenFontSize}px ${descFontFamily}`;
       const descCenterX = textStartX + availableDescWidth / 2;
       const lineOffset = chosenFontSize >= 13 ? 8.5 : 7.5;
 

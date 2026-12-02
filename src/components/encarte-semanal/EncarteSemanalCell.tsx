@@ -1,5 +1,9 @@
 import React, { useState, useEffect, useRef } from "react";
-import type { EncarteSemanalProduct, EncarteSemanalCellPosition } from "@/types/encarte-semanal";
+import type {
+  EncarteSemanalProduct,
+  EncarteSemanalCellPosition,
+  EncarteSemanalGridConfig,
+} from "@/types/encarte-semanal";
 import { Edit2, ImageOff, Plus, Move, Maximize2 } from "lucide-react";
 import { resolveSemanalCellPhotos } from "@/lib/encarte-semanal-layout";
 import { computeSemanalTwoPhotoLayout } from "@/lib/encarte-semanal-editing";
@@ -7,6 +11,10 @@ import { computeSemanalTwoPhotoLayout } from "@/lib/encarte-semanal-editing";
 export interface EncarteSemanalCellProps {
   product?: EncarteSemanalProduct | null;
   cell: EncarteSemanalCellPosition;
+  gridConfig?: Pick<
+    EncarteSemanalGridConfig,
+    "boxBgColor" | "barColor" | "barTextColor" | "barFontFamily"
+  >;
   interactive?: boolean;
   isSelected?: boolean;
   previewZoom?: number;
@@ -19,6 +27,7 @@ export interface EncarteSemanalCellProps {
 export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
   product,
   cell,
+  gridConfig,
   interactive = true,
   isSelected = false,
   previewZoom = 0.38,
@@ -28,6 +37,10 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
   onDoubleClickSlot,
 }) => {
   const { width, height, photoAreaHeight, barHeight } = cell;
+  const effectiveBoxBg = gridConfig?.boxBgColor;
+  const effectiveBarColor = gridConfig?.barColor || "#F6E0A6";
+  const effectiveBarTextColor = gridConfig?.barTextColor || "#7A0D12";
+  const effectiveFontFamily = gridConfig?.barFontFamily;
   const cellRef = useRef<HTMLDivElement>(null);
 
   const [cleanPhoto1, setCleanPhoto1] = useState<string>("");
@@ -127,6 +140,8 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
           top: `${cell.y}px`,
           width: `${width}px`,
           height: `${height}px`,
+          backgroundColor: effectiveBoxBg || undefined,
+          borderRadius: effectiveBoxBg ? "8px" : undefined,
         }}
         data-testid="semanal-cell-empty"
         data-cell-index={cell.index}
@@ -168,10 +183,18 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
           style={{ zIndex: 5 }}
         >
           <div
-            className="w-full flex items-center justify-center gap-1.5 bg-[#F6E0A6] px-2 text-center font-extrabold uppercase leading-tight text-[#7A0D12] shadow-sm rounded-md group-hover:bg-[#FFF3CC] transition-colors"
-            style={{ height: `${barHeight}px` }}
+            className="w-full flex items-center justify-center gap-1.5 px-2 text-center font-extrabold uppercase leading-tight shadow-sm rounded-md transition-colors"
+            style={{
+              height: `${barHeight}px`,
+              backgroundColor: effectiveBarColor,
+              color: effectiveBarTextColor,
+              fontFamily: effectiveFontFamily || undefined,
+            }}
           >
-            <span className="text-[11px] font-black font-mono tracking-wider text-[#7A0D12]">
+            <span
+              className="text-[11px] font-black font-mono tracking-wider"
+              style={{ color: effectiveBarTextColor }}
+            >
               + DIGITAR CÓDIGO
             </span>
           </div>
@@ -398,6 +421,8 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
         top: `${cell.y}px`,
         width: `${width}px`,
         height: `${height}px`,
+        backgroundColor: effectiveBoxBg || undefined,
+        borderRadius: effectiveBoxBg ? "8px" : undefined,
       }}
       data-testid="semanal-cell"
       data-product-code={product.code}
@@ -653,15 +678,21 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
         })()}
 
         <div
-          className={`w-full flex items-center gap-1.5 bg-[#F6E0A6] px-2 text-center font-extrabold uppercase leading-tight text-[#7A0D12] shadow-sm overflow-hidden ${
+          className={`w-full flex items-center gap-1.5 px-2 text-center font-extrabold uppercase leading-tight shadow-sm overflow-hidden ${
             product.limit ? "rounded-b-md rounded-t-xs" : "rounded-md"
           }`}
-          style={{ height: `${barHeight}px` }}
+          style={{
+            height: `${barHeight}px`,
+            backgroundColor: effectiveBarColor,
+            color: effectiveBarTextColor,
+            fontFamily: effectiveFontFamily || undefined,
+          }}
         >
           {!product.isPrincipal && displayCode && (
             <span
-              className="shrink-0 font-black font-mono border-r border-[#7A0D12]/30 pr-1.5 flex flex-col items-center justify-center leading-[1.08]"
+              className="shrink-0 font-black font-mono border-r pr-1.5 flex flex-col items-center justify-center leading-[1.08]"
               style={{
+                borderColor: `${effectiveBarTextColor}4D`,
                 fontSize: product.secondaryCode
                   ? "13px"
                   : displayCode.length > 6
@@ -682,6 +713,7 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
           )}
           <span
             className="line-clamp-2 flex-1 text-[13.5px] font-black leading-tight"
+            style={{ fontFamily: effectiveFontFamily || undefined }}
             data-testid="semanal-cell-desc"
             title={product.description}
           >

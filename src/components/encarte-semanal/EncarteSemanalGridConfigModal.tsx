@@ -222,6 +222,107 @@ export const EncarteSemanalGridConfigModal: React.FC<EncarteSemanalGridConfigMod
             </span>
           </div>
 
+          {/* Cores e Fonte (mantém configuração atual como padrão e permite personalizar) */}
+          <div className="p-3 bg-neutral-950/60 rounded-lg border border-neutral-800 space-y-3">
+            <div className="flex items-center justify-between">
+              <Label className="text-neutral-200 font-bold">Cores do Box, Barra e Fonte</Label>
+              <button
+                type="button"
+                onClick={() =>
+                  setForm({
+                    ...form,
+                    boxBgColor: undefined,
+                    barColor: "#F6E0A6",
+                    barTextColor: "#7A0D12",
+                    barFontFamily: undefined,
+                  })
+                }
+                className="text-[10px] text-amber-300 hover:underline cursor-pointer"
+              >
+                Restaurar cores e fonte padrão
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="space-y-1">
+                <Label className="text-[11px] text-neutral-300">Fundo do Box</Label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="color"
+                    aria-label="Cor de fundo do box"
+                    value={form.boxBgColor || "#42050A"}
+                    onChange={(e) => setForm({ ...form, boxBgColor: e.target.value })}
+                    className="h-8 w-10 rounded border border-neutral-700 bg-neutral-900 cursor-pointer p-0.5"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, boxBgColor: undefined })}
+                    className={`text-[10px] px-1.5 py-1 rounded border cursor-pointer ${
+                      !form.boxBgColor
+                        ? "bg-amber-500/20 border-amber-500/50 text-amber-300 font-bold"
+                        : "bg-neutral-800 border-neutral-700 text-neutral-400 hover:text-white"
+                    }`}
+                  >
+                    {form.boxBgColor ? "Resetar" : "Padrão"}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-[11px] text-neutral-300">Barra Descrição</Label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="color"
+                    aria-label="Cor da barra de descrição"
+                    value={form.barColor || "#F6E0A6"}
+                    onChange={(e) => setForm({ ...form, barColor: e.target.value })}
+                    className="h-8 w-10 rounded border border-neutral-700 bg-neutral-900 cursor-pointer p-0.5"
+                  />
+                  <span className="text-[10px] font-mono text-neutral-400 uppercase">
+                    {form.barColor || "#F6E0A6"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-[11px] text-neutral-300">Cor da Fonte</Label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="color"
+                    aria-label="Cor do texto da descrição"
+                    value={form.barTextColor || "#7A0D12"}
+                    onChange={(e) => setForm({ ...form, barTextColor: e.target.value })}
+                    className="h-8 w-10 rounded border border-neutral-700 bg-neutral-900 cursor-pointer p-0.5"
+                  />
+                  <span className="text-[10px] font-mono text-neutral-400 uppercase">
+                    {form.barTextColor || "#7A0D12"}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <Label htmlFor="semanal-font-family" className="text-[11px] text-neutral-300">
+                Fonte da Descrição (Padrão: Inter)
+              </Label>
+              <select
+                id="semanal-font-family"
+                value={form.barFontFamily || ""}
+                onChange={(e) =>
+                  setForm({ ...form, barFontFamily: e.target.value || undefined })
+                }
+                className="w-full h-8 rounded-md bg-neutral-900 border border-neutral-700 text-white text-xs px-2 cursor-pointer"
+              >
+                <option value="">Inter (Padrão Atual)</option>
+                <option value="Montserrat, sans-serif">Montserrat</option>
+                <option value="Roboto, sans-serif">Roboto</option>
+                <option value="Oswald, sans-serif">Oswald</option>
+                <option value="Poppins, sans-serif">Poppins</option>
+                <option value="Arial, sans-serif">Arial</option>
+              </select>
+            </div>
+          </div>
+
           <div className="p-3 bg-neutral-950/60 rounded-lg border border-neutral-800 text-[11px] text-neutral-400">
             <strong>Resumo:</strong> {form.columnsCount} colunas × {form.rowsCount} linhas ={" "}
             <span className="text-amber-300 font-bold">

@@ -1878,6 +1878,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                         <EncarteSemanalCell
                           product={product}
                           cell={cell}
+                          gridConfig={currentPageGridConfig}
                           interactive={true}
                           isSelected={isSelected}
                           previewZoom={previewZoom}

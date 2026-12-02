@@ -62,6 +62,8 @@ export interface EncarteSemanalGridConfig {
   barHeight: number;             // 54
   barColor: string;              // "#F6E0A6"
   barTextColor: string;          // "#7A0D12"
+  boxBgColor?: string;           // Cor personalizada do box de fundo (undefined = padrão bordô da arte)
+  barFontFamily?: string;        // Fonte personalizada da descrição (undefined = padrão Inter)
 }
 
 export const DEFAULT_ENCARTE_SEMANAL_GRID: EncarteSemanalGridConfig = {
