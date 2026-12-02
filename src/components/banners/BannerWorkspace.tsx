@@ -9,13 +9,14 @@ import { bannerBlob, bannerFileDataUrl, detectPodiumZoneFromImage, downloadBanne
 import { loadEncarteSemanalProducts, loadStoredCatalog, listRecentSemanalFlyers, type RecentSemanalFlyer } from '@/lib/encarte-semanal-storage';
 import type { EncarteSemanalProduct } from '@/types/encarte-semanal';
 
-type ProductPhoto = { code: string; name: string; src: string; page: number };
+type ProductPhoto = { code: string; name: string; sizeHint?: string; src: string; page: number };
 function photosFrom(products: EncarteSemanalProduct[]): ProductPhoto[] {
   return products.flatMap((p, i) => {
     const page = p.pageIndex ?? Math.floor((p.slotIndex ?? i) / 20) + 1;
-    const photos: ProductPhoto[] = [{ code: p.code || p.originalCode || p.id, name: p.description, src: p.image || '', page }];
-    if (p.secondaryImage) photos.push({ code: p.secondaryCode || `${p.code}-2`, name: `${p.description} · Foto 2`, src: p.secondaryImage, page });
-    p.additionalProducts?.forEach(item => photos.push({ code: item.code, name: `${p.description} · ${item.code}`, src: item.image || '', page }));
+    const sizeHint = p.originalDescription || p.description;
+    const photos: ProductPhoto[] = [{ code: p.code || p.originalCode || p.id, name: p.description, sizeHint, src: p.image || '', page }];
+    if (p.secondaryImage) photos.push({ code: p.secondaryCode || `${p.code}-2`, name: `${p.description} · Foto 2`, sizeHint, src: p.secondaryImage, page });
+    p.additionalProducts?.forEach(item => photos.push({ code: item.code, name: `${p.description} · ${item.code}`, sizeHint, src: item.image || '', page }));
     return photos;
   });
 }
@@ -128,7 +129,7 @@ export function BannerWorkspace({ initialPage = 1 }: { initialPage?: number }) {
         const src = autoCutout ? await removeBannerBackground(product.src, setBusy) : await trimBannerPhoto(product.src);
         const image = await loadBannerImage(src);
         const item = bannerPhotoLayer(crypto.randomUUID(), product.name, src, image.naturalWidth / image.naturalHeight, doc.format, doc.layers.filter(l => l.kind === 'photo').length + next.length);
-        next.push({ ...item, originalSrc: product.src });
+        next.push({ ...item, originalSrc: product.src, sizeHint: product.sizeHint });
       }
       const positioned = layoutPodiumLayers([...doc.layers, ...next], doc.format, doc.podiumPreset ?? 'stairs', {
         spacing: doc.podiumSpacing ?? 1,

@@ -19,7 +19,7 @@ export const NEON_TONES: NeonTone[] = ['red', 'cyan', 'gold', 'green', 'pink'];
 export interface BannerLayer {
   id: string; kind: 'photo' | 'neon'; name: string; x: number; y: number; width: number; height: number;
   src: string; originalSrc: string; text: string; subtitle: string; tone: NeonTone; visible: boolean; flip: boolean;
-  hasManualNudge?: boolean; aspect?: number; slotZ?: number;
+  hasManualNudge?: boolean; aspect?: number; slotZ?: number; sizeHint?: string;
 }
 export interface PodiumZonePct {
   centerXPct: number;
@@ -110,8 +110,8 @@ const PODIUM_ZONES: Record<BannerFormat, PodiumZonePct> = {
 };
 
 /**
- * Estima o fator de tamanho físico real do produto (0.55 a 1.25) a partir da descrição/gramatura.
- * Garante que um sachê de 25g (ex: Tang) nunca fique maior que uma garrafa de 500ml ou 1L.
+ * Estima o fator de tamanho físico real do produto (0.42 a 1.28) a partir da descrição/gramatura.
+ * Garante proporção fiel entre sachês (18g-25g), potes pequenos (45g-100g), médios (300g-500ml) e garrafas (1L-2L).
  */
 export function parseBannerProductSizeFactor(description: string): number {
   const text = (description || '')
@@ -119,7 +119,7 @@ export function parseBannerProductSizeFactor(description: string): number {
     .replace(/[\u0300-\u036f]/g, '')
     .toUpperCase();
 
-  // Procura padrões de volume/peso (ex: 500ML, 1L, 1,5L, 25G, 1KG, 5KG)
+  // Procura padrões de volume/peso (ex: 500ML, 1L, 1,5L, 25G, 45G, 100G, 1KG, 5KG)
   const volMatch = text.match(/(\d+(?:[.,]\d+)?)\s*(ML|L|LT|LITRO|LITROS|G|GR|GRAMA|GRAMAS|KG)\b/);
   if (volMatch) {
     const num = parseFloat(volMatch[1].replace(',', '.'));
@@ -128,20 +128,24 @@ export function parseBannerProductSizeFactor(description: string): number {
     if (unit === 'L' || unit === 'LT' || unit === 'LITRO' || unit === 'LITROS' || unit === 'KG') {
       gramsOrMl = num * 1000;
     }
-    if (gramsOrMl <= 60) return 0.58;       // Sachês, refrescos, temperos (15g-60g)
-    if (gramsOrMl <= 220) return 0.76;      // Biscoitos, snacks, molhos pequenos (80g-220g)
-    if (gramsOrMl <= 600) return 0.96;      // Maionese, azeite 500ml, leite condensado (250g-600g)
-    if (gramsOrMl <= 1500) return 1.12;     // Garrafas 1L, pacotes 1kg
-    return 1.24;                            // Garrafas 2L+, pacotes 2kg-5kg
+    if (gramsOrMl <= 35) return 0.42;       // Sachês minúsculos (Tang 18g-25g, gelatina 25g)
+    if (gramsOrMl <= 115) return 0.56;      // Potes/pacotes pequenos (Yokitos 45g, Fermento 100g, Sabonete 85g)
+    if (gramsOrMl <= 250) return 0.72;      // Caixas/pacotes médios-pequenos (Cacau 200g, Creme de leite 200g)
+    if (gramsOrMl <= 400) return 0.84;      // Sachê molho 300g, Leite condensado 395g
+    if (gramsOrMl <= 750) return 1.00;      // Maionese 500g, Azeite 500ml, Detergente 500ml
+    if (gramsOrMl <= 1500) return 1.14;     // Garrafas 1L, pacotes 1kg
+    return 1.28;                            // Garrafas 2L+, pacotes 2kg-5kg
   }
 
   // Fallback por palavras-chave comuns quando a descrição foi encurtada sem gramatura
-  if (/\b(REFRESCO|TANG|SACHE|GELATINA|TEMPERO|CALDO|FERMENTO)\b/.test(text)) return 0.60;
-  if (/\b(SNACK|BISCOITO|BOLACHA|SALGADINHO|TORRADA|MOLHO|CREME DE LEITE|ACHOCOLATADO|SABONETE)\b/.test(text)) return 0.78;
-  if (/\b(MAIONESE|AZEITE|OLEO|DETERGENTE|SHAMPOO|CONDICIONADOR|HIDRATANTE|LEITE CONDENSADO)\b/.test(text)) return 0.98;
-  if (/\b(AGUA SANITARIA|AMACIANTE|DESINFETANTE|REFRIGERANTE|FARDO|ARROZ|FEIJAO|ACUCAR)\b/.test(text)) return 1.15;
+  if (/\b(REFRESCO|TANG|GELATINA|TEMPERO|CALDO)\b/.test(text)) return 0.44;
+  if (/\b(FERMENTO|SALGADINHO|YOKITOS|SABONETE|SNACK|BISCOITO|BOLACHA|TORRADA)\b/.test(text)) return 0.58;
+  if (/\b(CACAU|CREME DE LEITE|ACHOCOLATADO)\b/.test(text)) return 0.72;
+  if (/\b(MOLHO|EXTRATO|LEITE CONDENSADO|SACHE)\b/.test(text)) return 0.84;
+  if (/\b(MAIONESE|AZEITE|OLEO|DETERGENTE|SHAMPOO|CONDICIONADOR|HIDRATANTE)\b/.test(text)) return 1.00;
+  if (/\b(AGUA SANITARIA|AMACIANTE|DESINFETANTE|REFRIGERANTE|FARDO|ARROZ|FEIJAO|ACUCAR)\b/.test(text)) return 1.16;
 
-  return 0.95;
+  return 0.90;
 }
 
 export function getPodiumSlots(
@@ -250,7 +254,9 @@ export function layoutPodiumLayers(
   const autoLayers =
     preset === 'stairs' || preset === 'pyramid'
       ? [...autoLayersRaw].sort(
-          (a, b) => parseBannerProductSizeFactor(b.name) - parseBannerProductSizeFactor(a.name)
+          (a, b) =>
+            parseBannerProductSizeFactor(b.sizeHint || b.name) -
+            parseBannerProductSizeFactor(a.sizeHint || a.name)
         )
       : autoLayersRaw;
 
@@ -279,10 +285,10 @@ export function layoutPodiumLayers(
   autoLayers.forEach((layer, autoIdx) => {
     const slot = freeSlots[autoIdx] ?? slots[autoIdx % slots.length];
     const aspect = Math.max(.05, layer.aspect || (layer.width / Math.max(1, layer.height)));
-    const sizeFactor = parseBannerProductSizeFactor(layer.name);
+    const sizeFactor = parseBannerProductSizeFactor(layer.sizeHint || layer.name);
 
-    // Combina tamanho real pela gramatura + compensação leve de aspect ratio para garrafas finas não parecerem pequenas
-    const aspectBoost = aspect < 0.65 ? 1.12 : aspect > 1.25 ? 0.90 : 1.0;
+    // Só aplica leve boost vertical em garrafas altas/médias, nunca em itens pequenos (sachês/potes 100g)
+    const aspectBoost = sizeFactor >= 0.85 && aspect < 0.60 ? 1.08 : aspect > 1.30 ? 0.92 : 1.0;
     let targetH = size.height * zone.baseHeightPct * slot.scale * sizeFactor * aspectBoost;
     let targetW = targetH * aspect;
 
