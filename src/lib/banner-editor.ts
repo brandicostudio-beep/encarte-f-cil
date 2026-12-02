@@ -21,11 +21,22 @@ export interface BannerLayer {
   src: string; originalSrc: string; text: string; subtitle: string; tone: NeonTone; visible: boolean; flip: boolean;
   hasManualNudge?: boolean; aspect?: number; slotZ?: number;
 }
+export interface PodiumZonePct {
+  centerXPct: number;
+  spanXPct: number;
+  floorLowPct: number;
+  floorMidPct: number;
+  floorHighPct: number;
+  baseHeightPct: number;
+  maxWidthPct: number;
+}
+
 export interface BannerDocument {
   version: 1; format: BannerFormat; group: BannerGroup; background: string; layers: BannerLayer[];
   plateEnabled: boolean; plateTitle: string; plateSubtitle: string; plateTone: NeonTone;
   footerEnabled: boolean; start: string; end: string; replaceTemplateText: boolean;
   podiumPreset?: PodiumPresetId; podiumSpacing?: number; podiumEqualized?: boolean;
+  customPodium?: PodiumZonePct;
 }
 export function createBannerDocument(format: BannerFormat, group: BannerGroup): BannerDocument {
   return { version: 1, format, group, background: BANNER_FORMATS[format].background, layers: [],
@@ -63,14 +74,32 @@ export interface PodiumSlotSpec {
   zIndex: number;
 }
 
-interface PodiumZonePct {
-  centerXPct: number;
-  spanXPct: number;
-  floorLowPct: number;
-  floorMidPct: number;
-  floorHighPct: number;
-  baseHeightPct: number;
-  maxWidthPct: number;
+export function podiumZoneFromRect(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  canvasWidth: number,
+  canvasHeight: number
+): PodiumZonePct {
+  const safeW = Math.max(40, width);
+  const safeH = Math.max(24, height);
+  const centerXPct = Math.max(0.1, Math.min(0.9, (x + safeW / 2) / canvasWidth));
+  const spanXPct = Math.max(0.12, Math.min(0.85, (safeW * 0.85) / canvasWidth));
+  const topPct = Math.max(0.15, Math.min(0.90, y / canvasHeight));
+  const bottomPct = Math.max(topPct + 0.05, Math.min(0.96, (y + safeH) / canvasHeight));
+  const midPct = (topPct + bottomPct) / 2;
+  const baseHeightPct = Math.max(0.16, Math.min(0.45, topPct * 0.68));
+  const maxWidthPct = Math.max(0.10, Math.min(0.32, (safeW / canvasWidth) * 0.42));
+  return {
+    centerXPct,
+    spanXPct,
+    floorHighPct: topPct,
+    floorMidPct: midPct,
+    floorLowPct: bottomPct,
+    baseHeightPct,
+    maxWidthPct,
+  };
 }
 
 const PODIUM_ZONES: Record<BannerFormat, PodiumZonePct> = {
@@ -119,9 +148,10 @@ export function getPodiumSlots(
   format: BannerFormat,
   preset: PodiumPresetId,
   count: number,
-  spacing = 1.0
+  spacing = 1.0,
+  customZone?: PodiumZonePct
 ): PodiumSlotSpec[] {
-  const zone = PODIUM_ZONES[format];
+  const zone = customZone ?? PODIUM_ZONES[format];
   const n = Math.max(1, count);
   const clampedSpacing = Math.max(0.5, Math.min(1.6, spacing));
   const halfSpan = (zone.spanXPct * clampedSpacing) / 2;
@@ -202,10 +232,10 @@ export function layoutPodiumLayers(
   layers: BannerLayer[],
   format: BannerFormat,
   preset: PodiumPresetId = 'stairs',
-  options?: { spacing?: number; equalizeHeights?: boolean; forceAll?: boolean }
+  options?: { spacing?: number; equalizeHeights?: boolean; forceAll?: boolean; customZone?: PodiumZonePct }
 ): BannerLayer[] {
   const size = BANNER_FORMATS[format];
-  const zone = PODIUM_ZONES[format];
+  const zone = options?.customZone ?? PODIUM_ZONES[format];
   const spacing = options?.spacing ?? 1.0;
   const equalize = options?.equalizeHeights ?? true;
   const forceAll = options?.forceAll ?? false;
@@ -224,7 +254,7 @@ export function layoutPodiumLayers(
         )
       : autoLayersRaw;
 
-  const slots = getPodiumSlots(format, preset, photoLayers.length, spacing);
+  const slots = getPodiumSlots(format, preset, photoLayers.length, spacing, zone);
 
   // Aloca os itens automáticos nos primeiros slots livres (evitando colisão com itens manuais)
   const usedSlotIndices = new Set<number>();

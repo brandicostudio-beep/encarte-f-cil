@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BANNER_FORMATS, PODIUM_SAFE_TOP_PX, bannerChange, bannerFooter, bannerNeonLayer, bannerPhotoLayer, bannerRedo, bannerUndo, createBannerDocument, layoutPodiumLayers, moveBannerLayer, type BannerFormat, type PodiumPresetId } from './banner-editor';
+import { BANNER_FORMATS, PODIUM_SAFE_TOP_PX, bannerChange, bannerFooter, bannerNeonLayer, bannerPhotoLayer, bannerRedo, bannerUndo, createBannerDocument, layoutPodiumLayers, moveBannerLayer, podiumZoneFromRect, type BannerFormat, type PodiumPresetId } from './banner-editor';
 describe('Banner formats and isolated editing', () => {
   it('exports Home at exactly 1920 by 480', () => expect([BANNER_FORMATS.home.width, BANNER_FORMATS.home.height]).toEqual([1920,480]));
   it('exports Mobile at exactly 600 by 400', () => expect([BANNER_FORMATS.mobile.width, BANNER_FORMATS.mobile.height]).toEqual([600,400]));
@@ -84,5 +84,21 @@ describe('Banner formats and isolated editing', () => {
     expect(a.height).toBeLessThanOrEqual(w.height);
     // Produtos maiores ficam atrás/em cima (slotZ menor) e sachê menor na frente (slotZ maior)
     expect(w.slotZ).toBeLessThan(t.slotZ!);
+  });
+
+  it('positions products onto a custom podium zone marked on a new KV (e.g. center-bottom podium)', () => {
+    const customZone = podiumZoneFromRect(740, 340, 720, 100, 1920, 480);
+    const layers = [
+      bannerPhotoLayer('p1', 'MAIONESE LIZA 500G', 'm', 0.65, 'home', 0),
+      bannerPhotoLayer('p2', 'REFRESCO TANG 25G', 't', 0.85, 'home', 1),
+    ];
+    const laidOut = layoutPodiumLayers(layers, 'home', 'stairs', { customZone });
+    for (const item of laidOut) {
+      const center = item.x + item.width / 2;
+      expect(center).toBeGreaterThan(700);
+      expect(center).toBeLessThan(1500);
+      expect(item.y + item.height).toBeGreaterThanOrEqual(335);
+      expect(item.y).toBeGreaterThanOrEqual(PODIUM_SAFE_TOP_PX);
+    }
   });
 });

@@ -1,4 +1,4 @@
-import { BANNER_FORMATS, bannerFooter, type BannerDocument, type BannerLayer, type NeonTone } from './banner-editor';
+import { BANNER_FORMATS, bannerFooter, podiumZoneFromRect, type BannerDocument, type BannerLayer, type NeonTone, type PodiumZonePct } from './banner-editor';
 const imageCache = new Map<string, Promise<HTMLImageElement>>();
 const cutoutCache = new Map<string, string>();
 export function loadBannerImage(src: string): Promise<HTMLImageElement> {
@@ -123,4 +123,65 @@ export async function renderNeonFile(text: string, subtitle: string, tone: NeonT
 export function downloadBanner(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = filename;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+/**
+ * Lê os espaços da arte de fundo (KV) procurando a superfície horizontal do pódio
+ * na metade inferior do banner (linhas com maior concentração de bordas horizontais).
+ */
+export async function detectPodiumZoneFromImage(src: string): Promise<PodiumZonePct | null> {
+  try {
+    const img = await loadBannerImage(src);
+    const w = 240;
+    const h = Math.max(60, Math.round((w * img.naturalHeight) / Math.max(1, img.naturalWidth)));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, w, h);
+    const data = ctx.getImageData(0, 0, w, h).data;
+
+    const startY = Math.floor(h * 0.40);
+    const endY = Math.floor(h * 0.94);
+    const startX = Math.floor(w * 0.25);
+    const endX = Math.floor(w * 0.95);
+
+    let bestRow = Math.floor(h * 0.72);
+    let bestRowScore = -1;
+    let bestSpanStart = startX;
+    let bestSpanEnd = endX;
+
+    for (let y = startY; y < endY - 1; y++) {
+      let rowScore = 0;
+      let minActiveX = w;
+      let maxActiveX = 0;
+      for (let x = startX; x < endX; x++) {
+        const idxTop = (y * w + x) * 4;
+        const idxBot = ((y + 1) * w + x) * 4;
+        const diff =
+          Math.abs(data[idxTop] - data[idxBot]) +
+          Math.abs(data[idxTop + 1] - data[idxBot + 1]) +
+          Math.abs(data[idxTop + 2] - data[idxBot + 2]);
+        if (diff > 32) {
+          rowScore += diff;
+          minActiveX = Math.min(minActiveX, x);
+          maxActiveX = Math.max(maxActiveX, x);
+        }
+      }
+      if (rowScore > bestRowScore && maxActiveX - minActiveX > w * 0.16) {
+        bestRowScore = rowScore;
+        bestRow = y;
+        bestSpanStart = minActiveX;
+        bestSpanEnd = maxActiveX;
+      }
+    }
+
+    if (bestRowScore <= 0) return null;
+    const rectY = Math.max(h * 0.40, bestRow - h * 0.08);
+    const rectH = Math.min(h * 0.22, h - rectY - 2);
+    return podiumZoneFromRect(bestSpanStart, rectY, bestSpanEnd - bestSpanStart, rectH, w, h);
+  } catch {
+    return null;
+  }
 }

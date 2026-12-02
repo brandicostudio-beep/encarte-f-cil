@@ -4,8 +4,8 @@ import { ArrowLeft, Check, Download, Eye, EyeOff, FlipHorizontal2, ImagePlus, La
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { BANNER_FORMATS, NEON_TONES, bannerChange, bannerUndo, bannerRedo, bannerPhotoLayer, bannerNeonLayer, createBannerDocument, layoutPodiumLayers, moveBannerLayer, readBannerDraft, saveBannerDraft, type BannerDocument, type BannerFormat, type BannerGroup, type BannerHistory, type BannerLayer, type PodiumPresetId } from '@/lib/banner-editor';
-import { bannerBlob, bannerFileDataUrl, downloadBanner, loadBannerImage, removeBannerBackground, renderBanner, renderNeonFile, trimBannerPhoto } from '@/lib/banner-render';
+import { BANNER_FORMATS, NEON_TONES, bannerChange, bannerUndo, bannerRedo, bannerPhotoLayer, bannerNeonLayer, createBannerDocument, layoutPodiumLayers, moveBannerLayer, podiumZoneFromRect, readBannerDraft, saveBannerDraft, type BannerDocument, type BannerFormat, type BannerGroup, type BannerHistory, type BannerLayer, type PodiumPresetId, type PodiumZonePct } from '@/lib/banner-editor';
+import { bannerBlob, bannerFileDataUrl, detectPodiumZoneFromImage, downloadBanner, loadBannerImage, removeBannerBackground, renderBanner, renderNeonFile, trimBannerPhoto } from '@/lib/banner-render';
 import { loadEncarteSemanalProducts, loadStoredCatalog, listRecentSemanalFlyers, type RecentSemanalFlyer } from '@/lib/encarte-semanal-storage';
 import type { EncarteSemanalProduct } from '@/types/encarte-semanal';
 
@@ -30,6 +30,9 @@ export function BannerWorkspace({ initialPage = 1 }: { initialPage?: number }) {
   const [pageFilter, setPageFilter] = useState(String(initialPage)); const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<string[]>([]); const [busy, setBusy] = useState(''); const [error, setError] = useState('');
   const [autoCutout, setAutoCutout] = useState(true);
+  const [markingPodium, setMarkingPodium] = useState(false);
+  const [podiumDrawRect, setPodiumDrawRect] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+  const podiumDrawOrigin = useRef<{ x: number; y: number } | null>(null);
   const [readyPng, setReadyPng] = useState<Blob | null>(null); const [readySeal, setReadySeal] = useState<Blob | null>(null);
   const [rendering, setRendering] = useState(true);
   const canvas = useRef<HTMLCanvasElement>(null); const backgroundInput = useRef<HTMLInputElement>(null);
@@ -49,19 +52,22 @@ export function BannerWorkspace({ initialPage = 1 }: { initialPage?: number }) {
       ),
     });
   };
-  const applyPodiumPreset = (preset: PodiumPresetId, forceAll = false, spacingOverride?: number, equalizeOverride?: boolean) => {
+  const applyPodiumPreset = (preset: PodiumPresetId, forceAll = false, spacingOverride?: number, equalizeOverride?: boolean, customZoneOverride?: PodiumZonePct) => {
     const nextSpacing = spacingOverride ?? doc.podiumSpacing ?? 1;
     const nextEqualized = equalizeOverride ?? doc.podiumEqualized ?? true;
+    const nextCustomZone = customZoneOverride ?? doc.customPodium;
     const nextLayers = layoutPodiumLayers(doc.layers, doc.format, preset, {
       spacing: nextSpacing,
       equalizeHeights: nextEqualized,
       forceAll,
+      customZone: nextCustomZone,
     });
     commit({
       ...doc,
       podiumPreset: preset,
       podiumSpacing: nextSpacing,
       podiumEqualized: nextEqualized,
+      customPodium: nextCustomZone,
       layers: nextLayers,
     });
   };
@@ -127,6 +133,7 @@ export function BannerWorkspace({ initialPage = 1 }: { initialPage?: number }) {
       const positioned = layoutPodiumLayers([...doc.layers, ...next], doc.format, doc.podiumPreset ?? 'stairs', {
         spacing: doc.podiumSpacing ?? 1,
         equalizeHeights: doc.podiumEqualized ?? true,
+        customZone: doc.customPodium,
       });
       commit({ ...doc, layers: positioned }); setSelected(next.at(-1)?.id ?? null); setPicked([]);
     } catch (err) { setError(`${err instanceof Error ? err.message : 'Não foi possível adicionar as fotos.'} Tente novamente ou envie um PNG transparente.`); }
@@ -138,23 +145,51 @@ export function BannerWorkspace({ initialPage = 1 }: { initialPage?: number }) {
   }
   function startGesture(event: PointerEvent<HTMLElement>, resize = false) {
     if (busy || rendering) return; const p = point(event);
+    if (markingPodium && !resize) {
+      event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId);
+      podiumDrawOrigin.current = p;
+      setPodiumDrawRect({ x: p.x, y: p.y, width: 0, height: 0 });
+      return;
+    }
     const item = resize ? layer : [...doc.layers].reverse().find(l => l.visible && p.x >= l.x && p.x <= l.x + l.width && p.y >= l.y && p.y <= l.y + l.height);
     setSelected(item?.id ?? null); if (!item) return;
     event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); canvas.current?.focus({ preventScroll: true });
     gesture.current = { ...p, layer: item, original: doc, current: doc, resize };
   }
   function moveGesture(event: PointerEvent<HTMLElement>) {
+    if (podiumDrawOrigin.current) {
+      const p = point(event); const o = podiumDrawOrigin.current;
+      setPodiumDrawRect({ x: Math.min(o.x, p.x), y: Math.min(o.y, p.y), width: Math.abs(p.x - o.x), height: Math.abs(p.y - o.y) });
+      return;
+    }
     const g = gesture.current; if (!g) return; const p = point(event); const dx = p.x - g.x; const dy = p.y - g.y;
     const scale = Math.max(.1, Math.min(8, 1 + dx / Math.max(1, g.layer.width)));
     const changed = g.resize ? { ...g.layer, width: g.layer.width * scale, height: g.layer.height * scale, hasManualNudge: true } : { ...g.layer, x: g.layer.x + dx, y: g.layer.y + dy, hasManualNudge: true };
     g.current = { ...g.original, layers: g.original.layers.map(l => l.id === changed.id ? changed : l) }; setLive(g.current);
   }
-  function finishGesture(cancel = false) { const g = gesture.current; gesture.current = null; setLive(null); if (g && !cancel) commit(g.current); }
+  function finishGesture(cancel = false) {
+    if (podiumDrawOrigin.current) {
+      const rect = podiumDrawRect;
+      podiumDrawOrigin.current = null;
+      setPodiumDrawRect(null);
+      setMarkingPodium(false);
+      if (!cancel && rect && rect.width > 30 && rect.height > 15) {
+        const zone = podiumZoneFromRect(rect.x, rect.y, rect.width, rect.height, size.width, size.height);
+        applyPodiumPreset(doc.podiumPreset ?? 'stairs', true, undefined, undefined, zone);
+      }
+      return;
+    }
+    const g = gesture.current; gesture.current = null; setLive(null); if (g && !cancel) commit(g.current);
+  }
   async function uploadBackground(file: File) {
-    setBusy('Abrindo arte…'); setError('');
+    setBusy('Abrindo arte e lendo pódio…'); setError('');
     try { const src = await bannerFileDataUrl(file); const image = await loadBannerImage(src);
       if (Math.abs(image.naturalWidth / image.naturalHeight - size.width / size.height) > .02 && !window.confirm(`A arte tem ${image.naturalWidth}×${image.naturalHeight}. Ajustar para ${size.width}×${size.height}?`)) return;
-      commit({ ...doc, background: src, replaceTemplateText: false, plateEnabled: false, footerEnabled: false });
+      const detectedZone = await detectPodiumZoneFromImage(src);
+      const nextLayers = detectedZone
+        ? layoutPodiumLayers(doc.layers, doc.format, doc.podiumPreset ?? 'stairs', { spacing: doc.podiumSpacing ?? 1, equalizeHeights: doc.podiumEqualized ?? true, forceAll: true, customZone: detectedZone })
+        : doc.layers;
+      commit({ ...doc, background: src, replaceTemplateText: false, plateEnabled: false, footerEnabled: false, customPodium: detectedZone ?? undefined, layers: nextLayers });
     } catch (err) { setError(err instanceof Error ? err.message : 'Arte inválida.'); } finally { setBusy(''); }
   }
   async function importProject(file: File) {
@@ -244,6 +279,17 @@ export function BannerWorkspace({ initialPage = 1 }: { initialPage?: number }) {
             <Button
               type="button"
               size="sm"
+              variant={markingPodium ? 'default' : 'outline'}
+              disabled={!!busy}
+              onClick={() => setMarkingPodium(v => !v)}
+              className="h-7 px-2.5 text-xs"
+              title="Arraste sobre o pódio da nova arte para definir onde os produtos devem ficar"
+            >
+              {markingPodium ? 'Desenhe sobre o pódio…' : '📍 Marcar Pódio'}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
               variant="outline"
               disabled={!!busy || !doc.layers.some(l => l.kind === 'photo')}
               onClick={() => applyPodiumPreset(doc.podiumPreset ?? 'stairs', true)}
@@ -282,8 +328,9 @@ export function BannerWorkspace({ initialPage = 1 }: { initialPage?: number }) {
           </div>
         </div>
         <div className="banner-stage-area"><div className={`banner-stage banner-stage-${doc.format}`} style={{ aspectRatio: `${size.width}/${size.height}` }}>
-          <canvas ref={canvas} aria-label="Arte do banner" tabIndex={0} className="block h-full w-full touch-none" onPointerDown={e => startGesture(e)} onPointerMove={moveGesture} onPointerUp={() => finishGesture()} onPointerCancel={() => finishGesture(true)} />
+          <canvas ref={canvas} aria-label="Arte do banner" tabIndex={0} className={`block h-full w-full touch-none ${markingPodium ? 'cursor-crosshair' : ''}`} onPointerDown={e => startGesture(e)} onPointerMove={moveGesture} onPointerUp={() => finishGesture()} onPointerCancel={() => finishGesture(true)} />
           {rendering && <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-background/60"><Loader2 className="size-6 animate-spin" /></div>}
+          {podiumDrawRect && <div className="pointer-events-none absolute border-2 border-dashed border-amber-400 bg-amber-400/20" style={{ left: `${podiumDrawRect.x / size.width * 100}%`, top: `${podiumDrawRect.y / size.height * 100}%`, width: `${podiumDrawRect.width / size.width * 100}%`, height: `${podiumDrawRect.height / size.height * 100}%` }} />}
           {selectedLive?.visible && <div className="banner-selection" style={{ left: `${selectedLive.x / size.width * 100}%`, top: `${selectedLive.y / size.height * 100}%`, width: `${selectedLive.width / size.width * 100}%`, height: `${selectedLive.height / size.height * 100}%` }}><Button variant="outline" size="icon" aria-label="Redimensionar camada" title="Redimensionar camada" className="banner-resize-handle" onPointerDown={e => startGesture(e, true)} onPointerMove={moveGesture} onPointerUp={() => finishGesture()} onPointerCancel={() => finishGesture(true)} /></div>}
         </div></div>
       </main>
