@@ -43,6 +43,64 @@ export const OFFICIAL_PALM_CESCOM_DRIVE_FOLDER_ID = "1E-MmRqMVnbm6LsOyV7Tc9E1crO
 export const OFFICIAL_PALM_CESCOM_DRIVE_FOLDER_URL =
   "https://drive.google.com/drive/folders/1E-MmRqMVnbm6LsOyV7Tc9E1crOhZTF5T";
 
+const PHOTO_SETTINGS_STORAGE_KEY = "encarte_semanal_photo_settings_v1";
+
+export interface EncarteSemanalPhotoSourceSettings {
+  driveFolderUrl: string;
+  allowBackgroundDriveFallback: boolean;
+  allowBackgroundCescomFallback: boolean;
+}
+
+export const DEFAULT_SEMANAL_PHOTO_SETTINGS: EncarteSemanalPhotoSourceSettings = {
+  driveFolderUrl: OFFICIAL_PALM_CESCOM_DRIVE_FOLDER_URL,
+  allowBackgroundDriveFallback: true,
+  allowBackgroundCescomFallback: true,
+};
+
+export function getSemanalPhotoSettings(): EncarteSemanalPhotoSourceSettings {
+  if (typeof window === "undefined" || !window.localStorage) {
+    return { ...DEFAULT_SEMANAL_PHOTO_SETTINGS };
+  }
+  try {
+    const raw = window.localStorage.getItem(PHOTO_SETTINGS_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_SEMANAL_PHOTO_SETTINGS };
+    const parsed = JSON.parse(raw) as Partial<EncarteSemanalPhotoSourceSettings>;
+    return {
+      driveFolderUrl:
+        typeof parsed.driveFolderUrl === "string" && parsed.driveFolderUrl.trim()
+          ? parsed.driveFolderUrl.trim()
+          : OFFICIAL_PALM_CESCOM_DRIVE_FOLDER_URL,
+      allowBackgroundDriveFallback:
+        typeof parsed.allowBackgroundDriveFallback === "boolean"
+          ? parsed.allowBackgroundDriveFallback
+          : true,
+      allowBackgroundCescomFallback:
+        typeof parsed.allowBackgroundCescomFallback === "boolean"
+          ? parsed.allowBackgroundCescomFallback
+          : true,
+    };
+  } catch {
+    return { ...DEFAULT_SEMANAL_PHOTO_SETTINGS };
+  }
+}
+
+export function saveSemanalPhotoSettings(
+  next: Partial<EncarteSemanalPhotoSourceSettings>
+): EncarteSemanalPhotoSourceSettings {
+  const merged: EncarteSemanalPhotoSourceSettings = {
+    ...getSemanalPhotoSettings(),
+    ...next,
+  };
+  if (typeof window !== "undefined" && window.localStorage) {
+    try {
+      window.localStorage.setItem(PHOTO_SETTINGS_STORAGE_KEY, JSON.stringify(merged));
+    } catch {
+      /* ignore quota */
+    }
+  }
+  return merged;
+}
+
 export interface LocalFolderPhotoStatus {
   connected: boolean;
   folderName: string;
@@ -326,11 +384,13 @@ export function findKnownPhotoForCode(code: string): string | undefined {
   if (!code) return undefined;
   const cleanCode = code.trim();
 
-  // 4. Último recurso: Fallback direto do AgileCDN Cescom
-  try {
-    const cdnUrl = getThumbnailFallbackUrl(cleanCode);
-    if (cdnUrl) return cdnUrl;
-  } catch {}
+  // 4. Último recurso (se habilitado nas configurações): Fallback direto do AgileCDN Cescom
+  if (getSemanalPhotoSettings().allowBackgroundCescomFallback) {
+    try {
+      const cdnUrl = getThumbnailFallbackUrl(cleanCode);
+      if (cdnUrl) return cdnUrl;
+    } catch {}
+  }
 
   return undefined;
 }

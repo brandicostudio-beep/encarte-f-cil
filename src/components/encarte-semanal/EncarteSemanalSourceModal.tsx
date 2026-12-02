@@ -30,6 +30,7 @@ import {
   Star,
   X,
   Search,
+  Settings,
 } from "lucide-react";
 import { parseEncarteSemanalSpreadsheet } from "@/lib/encarte-semanal-parser";
 import { cleanPrincipalDescription } from "@/lib/encarte-semanal-catalog";
@@ -42,6 +43,9 @@ import {
   getLocalFolderStatus,
   OFFICIAL_PALM_CESCOM_DRIVE_FOLDER_URL,
   syncSemanalPhotosFromDriveFolder,
+  getSemanalPhotoSettings,
+  saveSemanalPhotoSettings,
+  type EncarteSemanalPhotoSourceSettings,
 } from "@/lib/encarte-semanal-photos";
 import { processPhotoBankUpload } from "@/lib/photo-bank";
 import {
@@ -57,27 +61,33 @@ export interface EncarteSemanalSourceModalProps {
   onOpenChange: (open: boolean) => void;
   existingProducts: EncarteSemanalProduct[];
   onApply: (products: EncarteSemanalProduct[], mode?: "auto" | "manual") => void;
+  initialTab?: "planilha" | "config";
 }
 
 export interface EncarteSemanalSourceModalContentProps {
   onClose: () => void;
   existingProducts: EncarteSemanalProduct[];
   onApply: (products: EncarteSemanalProduct[], mode?: "auto" | "manual") => void;
+  initialTab?: "planilha" | "config";
 }
 
 export const EncarteSemanalSourceModalContent: React.FC<EncarteSemanalSourceModalContentProps> = ({
   onClose,
   existingProducts,
   onApply,
+  initialTab = "planilha",
 }) => {
-  const [activeTab, setActiveTab] = useState<"planilha" | "fotos">("planilha");
+  const [activeTab, setActiveTab] = useState<"planilha" | "config">(initialTab);
   const [stagedProducts, setStagedProducts] = useState<EncarteSemanalProduct[]>(existingProducts);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [spreadsheetFileName, setSpreadsheetFileName] = useState<string | null>(null);
   const [isParsing, setIsParsing] = useState(false);
   const [isMatchingPhotos, setIsMatchingPhotos] = useState(false);
   const [photoMatchMessage, setPhotoMatchMessage] = useState<string | null>(null);
-  const [driveUrl, setDriveUrl] = useState<string>(OFFICIAL_PALM_CESCOM_DRIVE_FOLDER_URL);
+  const [photoSettings, setPhotoSettings] = useState<EncarteSemanalPhotoSourceSettings>(() =>
+    getSemanalPhotoSettings()
+  );
+  const [driveUrl, setDriveUrl] = useState<string>(() => getSemanalPhotoSettings().driveFolderUrl);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<{
@@ -96,6 +106,10 @@ export const EncarteSemanalSourceModalContent: React.FC<EncarteSemanalSourceModa
     setEditingId(null);
     setFilterQuery("");
   }, [existingProducts]);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   // Classificar / desmarcar como Principal
   const handleTogglePrincipal = (productId: string) => {
@@ -172,65 +186,72 @@ export const EncarteSemanalSourceModalContent: React.FC<EncarteSemanalSourceModa
       const result = await parseEncarteSemanalSpreadsheet(file);
       setWarnings(result.warnings);
 
-      // Puxa fotos automaticamente usando o mesmo sistema do acompanhamento de validade interno
+      // Puxa fotos automaticamente usando a origem única padrão (Pasta Palm / Acompanhamento / Cache)
       const { updatedProducts, resolvedCount } = autoResolvePhotosForSemanalProducts(result.products);
       setStagedProducts(updatedProducts);
 
-      // Avança para a aba de fotos se houver produtos
-      if (updatedProducts.length > 0) {
-        setActiveTab("fotos");
-      }
-
-      // Tenta buscar fotos pendentes (ou em fallback CDN) na pasta oficial do Google Drive FOTOS PALM CESCOM
-      const codesToSync = Array.from(
-        new Set(
-          updatedProducts.flatMap((p) => {
-            const list: string[] = [];
-            const primary = (p.code || p.originalCode || "").trim();
-            if (primary && (!p.image || p.image.includes("agilecdn.com.br"))) list.push(primary);
-            const sec = (p.secondaryCode || "").trim();
-            if (sec && (!p.secondaryImage || p.secondaryImage.includes("agilecdn.com.br"))) list.push(sec);
-            return list;
-          })
-        )
-      );
-
-      let driveDownloaded = 0;
-      if (codesToSync.length > 0) {
-        const driveRes = await syncSemanalPhotosFromDriveFolder({
-          url: driveUrl,
-          codes: codesToSync,
-        });
-        if (driveRes.ok && driveRes.photoByCode.size > 0) {
-          setStagedProducts((prev) =>
-            prev.map((p) => {
-              const primary = (p.code || p.originalCode || "").trim().toLowerCase();
-              const sec = (p.secondaryCode || "").trim().toLowerCase();
-              const drivePhoto = primary ? driveRes.photoByCode.get(primary) : undefined;
-              const driveSecPhoto = sec ? driveRes.photoByCode.get(sec) : undefined;
-              if (drivePhoto || driveSecPhoto) {
-                if (drivePhoto) driveDownloaded++;
-                if (driveSecPhoto) driveDownloaded++;
-                return {
-                  ...p,
-                  image: drivePhoto || p.image,
-                  secondaryImage: driveSecPhoto || p.secondaryImage,
-                  duplicatePhoto: driveSecPhoto ? false : p.duplicatePhoto,
-                };
-              }
-              return p;
-            })
-          );
-        }
-      }
-
-      const totalFound = resolvedCount + driveDownloaded;
-      if (totalFound > 0) {
+      const linkedCount = updatedProducts.filter((p) => Boolean(p.image && p.image.trim())).length;
+      if (linkedCount > 0) {
         setPhotoMatchMessage(
-          `✓ ${totalFound} foto(s) puxadas automaticamente (Pasta Local / Drive / Validade).`
+          `✓ ${linkedCount} de ${updatedProducts.length} foto(s) vinculada(s) automaticamente pela origem Palm.`
         );
       } else {
         setPhotoMatchMessage(null);
+      }
+
+      // Em segundo plano (sem travar a tela), busca no Drive Palm apenas o que ainda faltou ou está em fallback CDN
+      if (photoSettings.allowBackgroundDriveFallback) {
+        const codesToSync = Array.from(
+          new Set(
+            updatedProducts.flatMap((p) => {
+              const list: string[] = [];
+              const primary = (p.code || p.originalCode || "").trim();
+              if (primary && (!p.image || p.image.includes("agilecdn.com.br"))) list.push(primary);
+              const sec = (p.secondaryCode || "").trim();
+              if (sec && (!p.secondaryImage || p.secondaryImage.includes("agilecdn.com.br"))) list.push(sec);
+              return list;
+            })
+          )
+        );
+
+        if (codesToSync.length > 0) {
+          void syncSemanalPhotosFromDriveFolder({
+            url: photoSettings.driveFolderUrl || driveUrl,
+            codes: codesToSync,
+          })
+            .then((driveRes) => {
+              if (driveRes.ok && driveRes.photoByCode.size > 0) {
+                let driveDownloaded = 0;
+                setStagedProducts((prev) =>
+                  prev.map((p) => {
+                    const primary = (p.code || p.originalCode || "").trim().toLowerCase();
+                    const sec = (p.secondaryCode || "").trim().toLowerCase();
+                    const drivePhoto = primary ? driveRes.photoByCode.get(primary) : undefined;
+                    const driveSecPhoto = sec ? driveRes.photoByCode.get(sec) : undefined;
+                    if (drivePhoto || driveSecPhoto) {
+                      if (drivePhoto) driveDownloaded++;
+                      if (driveSecPhoto) driveDownloaded++;
+                      return {
+                        ...p,
+                        image: drivePhoto || p.image,
+                        secondaryImage: driveSecPhoto || p.secondaryImage,
+                        duplicatePhoto: driveSecPhoto ? false : p.duplicatePhoto,
+                      };
+                    }
+                    return p;
+                  })
+                );
+                if (driveDownloaded > 0 || resolvedCount > 0) {
+                  setPhotoMatchMessage(
+                    `✓ ${resolvedCount + driveDownloaded} foto(s) vinculada(s) automaticamente (Origem Palm + Drive em 2º plano).`
+                  );
+                }
+              }
+            })
+            .catch(() => {
+              /* fallback silencioso em segundo plano */
+            });
+        }
       }
     } catch (err: any) {
       setWarnings([`Erro ao ler arquivo: ${err?.message || "Formato inválido"}`]);
@@ -493,7 +514,7 @@ export const EncarteSemanalSourceModalContent: React.FC<EncarteSemanalSourceModa
           onChange={handleFolderInputFiles}
         />
 
-        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as any)} className="my-2">
+        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "planilha" | "config")} className="my-2">
           <TabsList className="bg-neutral-950 border border-neutral-800">
             <TabsTrigger
               value="planilha"
@@ -503,15 +524,16 @@ export const EncarteSemanalSourceModalContent: React.FC<EncarteSemanalSourceModa
               1. Planilha de Produtos ({stagedProducts.length})
             </TabsTrigger>
             <TabsTrigger
-              value="fotos"
+              value="config"
               className="text-xs data-[state=active]:bg-neutral-800 data-[state=active]:text-amber-300"
+              data-testid="tab-photo-source-config"
             >
-              <ImageIcon className="h-3.5 w-3.5 mr-1.5" />
-              2. Fotos ({withPhotoCount}/{stagedProducts.length})
+              <Settings className="h-3.5 w-3.5 mr-1.5" />
+              Configurações (Origem: Palm)
             </TabsTrigger>
           </TabsList>
 
-          {/* ABA 1: PLANILHA */}
+          {/* ABA 1: PLANILHA (COM VINCULAÇÃO AUTOMÁTICA PELA ORIGEM PALM) */}
           <TabsContent value="planilha" className="space-y-4 pt-3">
             <div className="border-2 border-dashed border-neutral-700 hover:border-amber-400/70 rounded-xl p-6 text-center bg-neutral-950/50 transition-colors">
               <FileSpreadsheet className="h-10 w-10 text-amber-400 mx-auto mb-2" />
@@ -519,7 +541,7 @@ export const EncarteSemanalSourceModalContent: React.FC<EncarteSemanalSourceModa
                 {spreadsheetFileName || "Clique para selecionar a planilha (.xlsx ou .csv)"}
               </p>
               <p className="text-xs text-neutral-400 max-w-md mx-auto mb-3">
-                Identificamos automaticamente as colunas de <strong>código</strong> e <strong>descrição</strong>. As fotos são vinculadas automaticamente pelo sistema do acompanhamento de validade.
+                Identificamos automaticamente código, descrição e puxamos as fotos direto da <strong>origem Palm</strong> sem precisar configurar nada.
               </p>
               <Button
                 type="button"
@@ -542,6 +564,26 @@ export const EncarteSemanalSourceModalContent: React.FC<EncarteSemanalSourceModa
                 )}
               </Button>
             </div>
+
+            {/* Resumo automático das fotos vinculadas pela origem Palm */}
+            {stagedProducts.length > 0 && (
+              <div className="bg-neutral-950 border border-neutral-800 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 text-emerald-300 font-semibold">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                  <span>
+                    {photoMatchMessage ||
+                      `${withPhotoCount} de ${stagedProducts.length} foto(s) vinculada(s) automaticamente (Origem: Palm).`}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("config")}
+                  className="text-[11px] text-neutral-400 hover:text-amber-300 underline cursor-pointer"
+                >
+                  Configurar origem das fotos
+                </button>
+              </div>
+            )}
 
             {/* Avisos e Validações da Planilha */}
             {warnings.length > 0 && (
@@ -803,23 +845,23 @@ export const EncarteSemanalSourceModalContent: React.FC<EncarteSemanalSourceModa
             })()}
           </TabsContent>
 
-          {/* ABA 2: FOTOS */}
-          <TabsContent value="fotos" className="space-y-4 pt-3">
-            {/* CARD PRINCIPAL: PUXAR FOTOS COMO NO ACOMPANHAMENTO DE VALIDADE */}
+          {/* ABA 2: CONFIGURAÇÕES DE ORIGEM DAS FOTOS (PALM + FALLBACKS EM SEGUNDO PLANO) */}
+          <TabsContent value="config" className="space-y-4 pt-3">
+            {/* CARD PRINCIPAL: ORIGEM ÚNICA PADRÃO (PALM) */}
             <div className="p-4 rounded-xl bg-gradient-to-r from-amber-950/50 via-neutral-950 to-neutral-950 border border-amber-500/40 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-lg">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <span className="text-[10px] font-bold tracking-wider uppercase text-amber-300 bg-amber-500/20 border border-amber-500/40 px-2 py-0.5 rounded-full flex items-center gap-1">
                     <Zap className="h-3 w-3 text-amber-400" />
-                    Automático • Mesmo do Acompanhamento
+                    Origem Padrão Unificada • Palm
                   </span>
                 </div>
                 <h4 className="text-sm font-bold text-white flex items-center gap-1.5">
                   <Sparkles className="h-4 w-4 text-amber-400" />
-                  Puxar Fotos Automaticamente
+                  Pasta Palm (Automático ao Subir Planilha)
                 </h4>
                 <p className="text-xs text-neutral-300 leading-relaxed">
-                  Busca instantaneamente as fotos no <strong>Acompanhamento de Validade</strong>, no histórico de encartes, no Google Drive e no catálogo CDN da Cescom.
+                  Ao subir uma planilha, o sistema usa automaticamente a <strong>Pasta Palm</strong> (local/Acompanhamento). Drive e site da Cescom ficam apenas em segundo plano se faltar alguma foto.
                 </p>
               </div>
               <Button
@@ -836,10 +878,45 @@ export const EncarteSemanalSourceModalContent: React.FC<EncarteSemanalSourceModa
                 ) : (
                   <>
                     <Sparkles className="h-3.5 w-3.5 mr-1.5" />
-                    Puxar Fotos do Acompanhamento
+                    Reprocessar Fotos Agora
                   </>
                 )}
               </Button>
+            </div>
+
+            {/* OPÇÕES DE BUSCA EM SEGUNDO PLANO */}
+            <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-3 space-y-2 text-xs">
+              <p className="font-bold text-neutral-200 text-[11px] uppercase tracking-wider">
+                Fontes de Busca em Segundo Plano (caso não encontre na pasta principal)
+              </p>
+              <label className="flex items-center gap-2 text-neutral-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={photoSettings.allowBackgroundDriveFallback}
+                  onChange={(e) => {
+                    const updated = saveSemanalPhotoSettings({
+                      allowBackgroundDriveFallback: e.target.checked,
+                    });
+                    setPhotoSettings(updated);
+                  }}
+                  className="accent-amber-500"
+                />
+                <span>Buscar automaticamente na pasta Palm do Google Drive em segundo plano</span>
+              </label>
+              <label className="flex items-center gap-2 text-neutral-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={photoSettings.allowBackgroundCescomFallback}
+                  onChange={(e) => {
+                    const updated = saveSemanalPhotoSettings({
+                      allowBackgroundCescomFallback: e.target.checked,
+                    });
+                    setPhotoSettings(updated);
+                  }}
+                  className="accent-amber-500"
+                />
+                <span>Usar catálogo do site Cescom como último recurso quando não encontrar no Palm</span>
+              </label>
             </div>
 
             {/* FONTES ADICIONAIS: PASTA LOCAL, ZIP E DRIVE */}
@@ -904,7 +981,10 @@ export const EncarteSemanalSourceModalContent: React.FC<EncarteSemanalSourceModa
                   <Input
                     type="url"
                     value={driveUrl}
-                    onChange={(e) => setDriveUrl(e.target.value)}
+                    onChange={(e) => {
+                      setDriveUrl(e.target.value);
+                      setPhotoSettings(saveSemanalPhotoSettings({ driveFolderUrl: e.target.value }));
+                    }}
                     placeholder="https://drive.google.com/drive/folders/..."
                     className="h-7 text-[10px] bg-neutral-900 border-neutral-700 text-neutral-200 font-mono"
                     aria-label="Link da pasta do Google Drive"
@@ -1017,6 +1097,7 @@ export const EncarteSemanalSourceModal: React.FC<EncarteSemanalSourceModalProps>
   onOpenChange,
   existingProducts,
   onApply,
+  initialTab = "planilha",
 }) => {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -1025,6 +1106,7 @@ export const EncarteSemanalSourceModal: React.FC<EncarteSemanalSourceModalProps>
           onClose={() => onOpenChange(false)}
           existingProducts={existingProducts}
           onApply={onApply}
+          initialTab={initialTab}
         />
       </DialogContent>
     </Dialog>

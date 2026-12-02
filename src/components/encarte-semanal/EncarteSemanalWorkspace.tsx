@@ -363,6 +363,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
 
   // Modais
   const [sourceModalOpen, setSourceModalOpen] = useState<boolean>(false);
+  const [sourceModalInitialTab, setSourceModalInitialTab] = useState<"planilha" | "config">("planilha");
   const [gridModalOpen, setGridModalOpen] = useState<boolean>(false);
   const [editingProduct, setEditingProduct] = useState<EncarteSemanalProduct | null>(null);
   const [productModalOpen, setProductModalOpen] = useState<boolean>(false);
@@ -1595,7 +1596,10 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                   <Button
                     type="button"
                     size="sm"
-                    onClick={() => setSourceModalOpen(true)}
+                    onClick={() => {
+                      setSourceModalInitialTab("planilha");
+                      setSourceModalOpen(true);
+                    }}
                     className="w-full justify-start bg-amber-500 hover:bg-amber-600 text-neutral-950 font-bold text-xs h-8 shadow-sm"
                     data-testid="btn-open-source-modal"
                   >
@@ -1640,49 +1644,33 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Seção 2: Conexões de Fotos */}
+                {/* Seção 2: Origem Única das Fotos (Palm) */}
                 <div className="space-y-1.5 pt-2 border-t border-neutral-800/80">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 px-0.5">
-                    Conexões de Fotos
+                    Origem das Fotos
                   </p>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={handleQuickFolderConnect}
-                    className={`w-full justify-start text-xs h-8 px-2.5 font-semibold border ${
-                      localFolderStatus.connected
-                        ? "text-emerald-300 hover:text-emerald-200 bg-emerald-950/40 border-emerald-800/60"
-                        : "text-amber-300 hover:text-white bg-neutral-900/70 border-neutral-800"
-                    }`}
-                    title="Conectar pasta local de fotos (Fotos_Palm) com prioridade máxima para PNG transparente"
-                    data-testid="btn-connect-photo-folder"
-                  >
-                    <FolderOpen className="h-3.5 w-3.5 mr-2 text-amber-400 shrink-0" />
-                    <span className="truncate">
+                  <div className="px-2 py-1.5 rounded-lg bg-neutral-900/70 border border-neutral-800 text-[11px] flex items-center justify-between">
+                    <span className="text-neutral-300 font-semibold truncate">
                       {localFolderStatus.connected
-                        ? `Pasta: ${localFolderStatus.photoCount} fotos`
-                        : savedFolderName
-                        ? `Reconectar: ${savedFolderName}`
-                        : "Conectar Pasta Local"}
+                        ? `Palm Local (${localFolderStatus.photoCount} fotos)`
+                        : "Padrão: Palm / Drive"}
                     </span>
-                  </Button>
-
+                    <span className="h-2 w-2 rounded-full bg-emerald-400 shrink-0" title="Origem ativa" />
+                  </div>
                   <Button
                     type="button"
                     size="sm"
                     variant="ghost"
-                    onClick={() => setDriveBarOpen((prev) => !prev)}
-                    className={`w-full justify-start text-xs h-8 px-2.5 font-semibold border ${
-                      driveBarOpen
-                        ? "bg-blue-950/70 text-blue-200 border-blue-700/60"
-                        : "text-blue-300 hover:text-white bg-neutral-900/70 border-neutral-800"
-                    }`}
-                    title="Conectar / sincronizar pasta FOTOS PALM CESCOM do Google Drive"
-                    data-testid="btn-drive-palm-toolbar"
+                    onClick={() => {
+                      setSourceModalInitialTab("config");
+                      setSourceModalOpen(true);
+                    }}
+                    className="w-full justify-start text-xs h-8 px-2.5 font-semibold border bg-neutral-900/70 border-neutral-800 text-neutral-300 hover:text-white"
+                    title="Configurar pasta Palm, Drive em segundo plano e fallbacks"
+                    data-testid="btn-photo-origin-config"
                   >
-                    <Cloud className="h-3.5 w-3.5 mr-2 text-blue-400 shrink-0" />
-                    Drive Palm Cescom
+                    <Sliders className="h-3.5 w-3.5 mr-2 text-amber-400 shrink-0" />
+                    Configurar Origem (Palm)
                   </Button>
                 </div>
 
@@ -2314,6 +2302,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
       <EncarteSemanalSourceModal
         open={sourceModalOpen}
         onOpenChange={setSourceModalOpen}
+        initialTab={sourceModalInitialTab}
         existingProducts={storedCatalog.length > 0 ? storedCatalog : products}
         onApply={(newProducts, mode = "auto") => {
           setStoredCatalog(newProducts);
