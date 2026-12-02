@@ -41,6 +41,7 @@ import {
   processPhotoBankUpload,
   OFFICIAL_PALM_CESCOM_DRIVE_FOLDER_URL,
   syncSemanalPhotosFromDriveFolder,
+  syncSemanalPhotosFromLocalPalmEndpoint,
   removePhotoBackgroundViaApi,
   trimEmptyMarginsSafe,
   getSemanalPhotoSettings,
@@ -2408,43 +2409,61 @@ export const EncarteSemanalWorkspace: React.FC = () => {
               )
             );
             if (codesToSync.length > 0) {
-              void syncSemanalPhotosFromDriveFolder({
-                url: photoCfg.driveFolderUrl || driveUrlInput || OFFICIAL_PALM_CESCOM_DRIVE_FOLDER_URL,
-                codes: codesToSync,
-              })
-                .then((driveRes) => {
-                  if (!driveRes.ok || driveRes.photoByCode.size === 0) return;
-                  const applyDrivePhotos = (list: EncarteSemanalProduct[]) =>
-                    list.map((p) => {
-                      const primary = (p.code || p.originalCode || "").trim().toLowerCase();
-                      const sec = (p.secondaryCode || "").trim().toLowerCase();
-                      const drivePhoto = primary ? driveRes.photoByCode.get(primary) : undefined;
-                      const driveSecPhoto = sec ? driveRes.photoByCode.get(sec) : undefined;
-                      if (!drivePhoto && !driveSecPhoto) return p;
-                      return {
-                        ...p,
-                        image: drivePhoto || p.image,
-                        secondaryImage: driveSecPhoto || p.secondaryImage,
-                        duplicatePhoto: driveSecPhoto ? false : p.duplicatePhoto,
-                      };
-                    });
+              void (async () => {
+                const applyPhotoMap = (list: EncarteSemanalProduct[], map: Map<string, string>) =>
+                  list.map((p) => {
+                    const primary = (p.code || p.originalCode || "").trim().toLowerCase();
+                    const sec = (p.secondaryCode || "").trim().toLowerCase();
+                    const photo1 = primary ? map.get(primary) : undefined;
+                    const photo2 = sec ? map.get(sec) : undefined;
+                    if (!photo1 && !photo2) return p;
+                    return {
+                      ...p,
+                      image: photo1 || p.image,
+                      secondaryImage: photo2 || p.secondaryImage,
+                      duplicatePhoto: photo2 ? false : p.duplicatePhoto,
+                    };
+                  });
 
+                const localMap = await syncSemanalPhotosFromLocalPalmEndpoint(codesToSync);
+                if (localMap.size > 0) {
                   setStoredCatalog((prev) => {
-                    const updated = applyDrivePhotos(prev);
+                    const updated = applyPhotoMap(prev, localMap);
                     saveStoredCatalog(updated);
                     return updated;
                   });
                   if (mode === "auto") {
                     setProducts((prev) => {
-                      const updated = applyDrivePhotos(prev);
+                      const updated = applyPhotoMap(prev, localMap);
                       saveEncarteSemanalProducts(updated);
                       return updated;
                     });
                   }
-                })
-                .catch(() => {
-                  /* fallback silencioso */
+                }
+
+                const remaining = codesToSync.filter((c) => !localMap.has(c.toLowerCase()));
+                if (remaining.length === 0) return;
+
+                const driveRes = await syncSemanalPhotosFromDriveFolder({
+                  url: photoCfg.driveFolderUrl || driveUrlInput || OFFICIAL_PALM_CESCOM_DRIVE_FOLDER_URL,
+                  codes: remaining,
                 });
+                if (!driveRes.ok || driveRes.photoByCode.size === 0) return;
+                setStoredCatalog((prev) => {
+                  const updated = applyPhotoMap(prev, driveRes.photoByCode);
+                  saveStoredCatalog(updated);
+                  return updated;
+                });
+                if (mode === "auto") {
+                  setProducts((prev) => {
+                    const updated = applyPhotoMap(prev, driveRes.photoByCode);
+                    saveEncarteSemanalProducts(updated);
+                    return updated;
+                  });
+                }
+              })().catch(() => {
+                /* fallback silencioso */
+              });
             }
           }
         }}

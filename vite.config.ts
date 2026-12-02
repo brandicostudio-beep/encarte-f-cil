@@ -17,6 +17,56 @@ export default defineConfig({
       {
         name: "proxy-image-dev-plugin",
         configureServer(server) {
+          let localPalmIndex: Map<string, { filePath: string; isPng: boolean; suffixOrder: number }> | null = null;
+
+          const getLocalPalmIndex = async () => {
+            if (localPalmIndex) return localPalmIndex;
+            const fs = await import("node:fs");
+            const path = await import("node:path");
+            const os = await import("node:os");
+            const index = new Map<string, { filePath: string; isPng: boolean; suffixOrder: number }>();
+            const candidates = [
+              process.env.LOCAL_PALM_DIR,
+              path.join(os.homedir(), "Desktop", "Fotos_Palm"),
+              path.join(os.homedir(), "Desktop", "Fotos_Palm", "fotos"),
+            ].filter(Boolean) as string[];
+
+            const scanDir = (dir: string) => {
+              if (!fs.existsSync(dir)) return;
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, entry.name);
+                if (entry.isDirectory()) {
+                  scanDir(full);
+                  continue;
+                }
+                if (!/\.(png|jpe?g|webp)$/i.test(entry.name)) continue;
+                const match = entry.name.match(/^(\d+)(?:[-_](\d+))?/i);
+                if (!match) continue;
+                const rawCode = match[1].toLowerCase();
+                const stripped = String(parseInt(rawCode, 10));
+                const suffixOrder = match[2] ? parseInt(match[2], 10) : 0;
+                const isPng = /\.png$/i.test(entry.name);
+
+                for (const key of [rawCode, stripped]) {
+                  const prev = index.get(key);
+                  if (
+                    !prev ||
+                    (isPng && !prev.isPng) ||
+                    (isPng === prev.isPng && suffixOrder < prev.suffixOrder)
+                  ) {
+                    index.set(key, { filePath: full, isPng, suffixOrder });
+                  }
+                }
+              }
+            };
+
+            for (const dir of candidates) {
+              scanDir(dir);
+            }
+            localPalmIndex = index;
+            return index;
+          };
+
           server.middlewares.use(async (req, res, next) => {
             if (req.url && req.url.startsWith("/api/proxy-image")) {
               try {
@@ -114,6 +164,60 @@ export default defineConfig({
               } catch (err: any) {
                 res.statusCode = 200;
                 res.end(JSON.stringify({ ok: false, error: err?.message || "Erro de busca" }));
+              }
+            } else if (req.url && req.url.startsWith("/api/local-palm-photo")) {
+              try {
+                const fs = await import("node:fs");
+                const parsedUrl = new URL(req.url, "http://localhost");
+                const code = (parsedUrl.searchParams.get("code") || "").trim().toLowerCase();
+                const stripped = /^\d+$/.test(code) ? String(parseInt(code, 10)) : code;
+                const idx = await getLocalPalmIndex();
+                const hit = idx.get(code) || idx.get(stripped);
+                if (!hit || !fs.existsSync(hit.filePath)) {
+                  res.statusCode = 404;
+                  res.end("Not found");
+                  return;
+                }
+                res.statusCode = 200;
+                res.setHeader("Content-Type", hit.isPng ? "image/png" : "image/jpeg");
+                res.setHeader("Access-Control-Allow-Origin", "*");
+                res.setHeader("Cache-Control", "public, max-age=86400");
+                res.end(fs.readFileSync(hit.filePath));
+              } catch (err: any) {
+                res.statusCode = 500;
+                res.end(err?.message || "Local Palm error");
+              }
+            } else if (req.url && req.url.startsWith("/api/local-palm-batch") && req.method === "POST") {
+              try {
+                const fs = await import("node:fs");
+                const chunks: Buffer[] = [];
+                for await (const chunk of req) {
+                  chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+                }
+                const body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}") as {
+                  codes?: string[];
+                };
+                const codes = Array.isArray(body.codes) ? body.codes : [];
+                const idx = await getLocalPalmIndex();
+                const found: Record<string, string> = {};
+                for (const raw of codes) {
+                  const c = String(raw || "").trim();
+                  if (!c) continue;
+                  const lower = c.toLowerCase();
+                  const stripped = /^\d+$/.test(lower) ? String(parseInt(lower, 10)) : lower;
+                  const hit = idx.get(lower) || idx.get(stripped);
+                  if (hit && fs.existsSync(hit.filePath)) {
+                    const mime = hit.isPng ? "image/png" : "image/jpeg";
+                    const b64 = fs.readFileSync(hit.filePath).toString("base64");
+                    found[c] = `data:${mime};base64,${b64}`;
+                  }
+                }
+                res.statusCode = 200;
+                res.setHeader("Content-Type", "application/json");
+                res.end(JSON.stringify({ ok: true, totalIndexed: idx.size, found }));
+              } catch (err: any) {
+                res.statusCode = 200;
+                res.end(JSON.stringify({ ok: false, found: {}, error: err?.message || "Batch error" }));
               }
             } else {
               next();

@@ -43,6 +43,7 @@ import {
   getLocalFolderStatus,
   OFFICIAL_PALM_CESCOM_DRIVE_FOLDER_URL,
   syncSemanalPhotosFromDriveFolder,
+  syncSemanalPhotosFromLocalPalmEndpoint,
   getSemanalPhotoSettings,
   saveSemanalPhotoSettings,
   type EncarteSemanalPhotoSourceSettings,
@@ -188,12 +189,50 @@ export const EncarteSemanalSourceModalContent: React.FC<EncarteSemanalSourceModa
 
       // Puxa fotos automaticamente usando a origem única padrão (Pasta Palm / Acompanhamento / Cache)
       const { updatedProducts, resolvedCount } = autoResolvePhotosForSemanalProducts(result.products);
-      setStagedProducts(updatedProducts);
+      let finalProducts = updatedProducts;
 
-      const linkedCount = updatedProducts.filter((p) => Boolean(p.image && p.image.trim())).length;
+      // Prioridade instantânea no servidor local: pasta Palm extraída (C:\Users\...\Desktop\Fotos_Palm)
+      const localCodesToFetch = Array.from(
+        new Set(
+          updatedProducts.flatMap((p) => {
+            const list: string[] = [];
+            const primary = (p.code || p.originalCode || "").trim();
+            if (primary && (!p.image || p.image.includes("agilecdn.com.br"))) list.push(primary);
+            const sec = (p.secondaryCode || "").trim();
+            if (sec && (!p.secondaryImage || p.secondaryImage.includes("agilecdn.com.br"))) list.push(sec);
+            return list;
+          })
+        )
+      );
+
+      let localEndpointHits = 0;
+      if (localCodesToFetch.length > 0) {
+        const localMap = await syncSemanalPhotosFromLocalPalmEndpoint(localCodesToFetch);
+        if (localMap.size > 0) {
+          finalProducts = updatedProducts.map((p) => {
+            const primary = (p.code || p.originalCode || "").trim().toLowerCase();
+            const sec = (p.secondaryCode || "").trim().toLowerCase();
+            const lp = primary ? localMap.get(primary) : undefined;
+            const ls = sec ? localMap.get(sec) : undefined;
+            if (!lp && !ls) return p;
+            if (lp) localEndpointHits++;
+            if (ls) localEndpointHits++;
+            return {
+              ...p,
+              image: lp || p.image,
+              secondaryImage: ls || p.secondaryImage,
+              duplicatePhoto: ls ? false : p.duplicatePhoto,
+            };
+          });
+        }
+      }
+
+      setStagedProducts(finalProducts);
+
+      const linkedCount = finalProducts.filter((p) => Boolean(p.image && p.image.trim())).length;
       if (linkedCount > 0) {
         setPhotoMatchMessage(
-          `✓ ${linkedCount} de ${updatedProducts.length} foto(s) vinculada(s) automaticamente pela origem Palm.`
+          `✓ ${linkedCount} de ${finalProducts.length} foto(s) vinculada(s) automaticamente pela origem Palm${localEndpointHits > 0 ? " (Pasta Local)" : ""}.`
         );
       } else {
         setPhotoMatchMessage(null);
@@ -203,7 +242,7 @@ export const EncarteSemanalSourceModalContent: React.FC<EncarteSemanalSourceModa
       if (photoSettings.allowBackgroundDriveFallback) {
         const codesToSync = Array.from(
           new Set(
-            updatedProducts.flatMap((p) => {
+            finalProducts.flatMap((p) => {
               const list: string[] = [];
               const primary = (p.code || p.originalCode || "").trim();
               if (primary && (!p.image || p.image.includes("agilecdn.com.br"))) list.push(primary);

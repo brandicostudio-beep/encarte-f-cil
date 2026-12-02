@@ -445,6 +445,50 @@ export interface SyncDrivePhotosResult {
 }
 
 /**
+ * Busca fotos em lote da pasta local Palm servida pelo servidor local (/api/local-palm-batch),
+ * salvando no cache para carregamento instantâneo e sem fundo branco.
+ */
+export async function syncSemanalPhotosFromLocalPalmEndpoint(
+  codes: string[]
+): Promise<Map<string, string>> {
+  const photoByCode = new Map<string, string>();
+  const cleanCodes = Array.from(new Set(codes.map((c) => c.trim()).filter(Boolean)));
+  if (cleanCodes.length === 0 || typeof fetch === "undefined") {
+    return photoByCode;
+  }
+
+  try {
+    const res = await fetch("/api/local-palm-batch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ codes: cleanCodes }),
+    });
+    if (!res.ok) return photoByCode;
+    const json = (await res.json()) as { ok?: boolean; found?: Record<string, string> };
+    if (json?.ok && json.found) {
+      for (const [code, dataUrl] of Object.entries(json.found)) {
+        if (dataUrl && dataUrl.startsWith("data:image/")) {
+          photoByCode.set(code.trim().toLowerCase(), dataUrl);
+          try {
+            setCachedPhoto({
+              code: code.trim(),
+              driveFileId: `local_palm_${code.trim()}`,
+              filename: `${code.trim()}.png`,
+              dataUrl,
+            });
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+    }
+  } catch {
+    /* endpoint local indisponível na nuvem; ignora silenciosamente */
+  }
+  return photoByCode;
+}
+
+/**
  * Sincroniza fotos de uma pasta do Google Drive (padrão: FOTOS PALM CESCOM) para os códigos informados,
  * salvando cada foto baixada no cache local (setCachedPhoto) para carregamento instantâneo futuro.
  */
