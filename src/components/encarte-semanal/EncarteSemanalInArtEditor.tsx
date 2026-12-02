@@ -868,13 +868,8 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
             }`}
           />
           <div className="min-w-0">
-            <span className="text-[11px] font-bold text-white block">
-              {product?.isPrincipal ? "⭐ Item Principal Ativo" : "Classificar como Principal"}
-            </span>
-            <span className="text-[9px] text-neutral-400 block truncate">
-              {product?.isPrincipal
-                ? "Sem código e descrição genérica na arte"
-                : "Exibe código e descrição na barra"}
+            <span className="text-[11px] font-bold text-white block truncate">
+              {product?.isPrincipal ? "⭐ Item Principal Ativo" : "Item Principal (Sem código)"}
             </span>
           </div>
         </div>
@@ -1688,117 +1683,113 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
           </div>
         )}
 
-        {/* Selo Promocional (Badge de Varejo) */}
-        <div className="bg-black/40 border border-neutral-800 p-2 rounded-lg space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold text-neutral-300 flex items-center gap-1">
+        {/* Selo Promocional e Troca de Posição (colapsável para manter painel limpo) */}
+        <details open={Boolean(badge)} className="bg-black/40 border border-neutral-800 rounded-lg px-2 py-1.5">
+          <summary className="text-[10px] font-bold text-neutral-300 flex items-center justify-between cursor-pointer select-none">
+            <span className="flex items-center gap-1">
               <Tag className="h-3 w-3 text-amber-400" />
-              Selo Promocional no Box:
+              {badge ? `Selo: ${badge}` : "Selo Promocional e Trocar Box"}
             </span>
-            {badge && (
-              <button
-                type="button"
-                onClick={() => {
-                  setBadge("");
-                  if (product) onSaveProduct({ ...product, badge: undefined });
-                }}
-                className="text-[9px] text-red-400 hover:underline cursor-pointer"
-              >
-                Remover Selo
-              </button>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-1">
-            {["LANÇAMENTO", "OFERTA", "DESTAQUE", "LEVE +", "NOVO"].map((b) => (
-              <button
-                key={b}
-                type="button"
-                onClick={() => {
-                  const next = badge === b ? "" : b;
-                  setBadge(next);
-                  if (product) onSaveProduct({ ...product, badge: next || undefined, badgeColor });
-                }}
-                className={`px-1.5 py-0.5 rounded text-[9px] font-bold transition-all cursor-pointer ${
-                  badge === b
-                    ? "bg-amber-400 text-neutral-950 border border-amber-300 shadow"
-                    : "bg-neutral-800 text-neutral-400 hover:text-white border border-neutral-700"
-                }`}
-              >
-                {b}
-              </button>
-            ))}
-          </div>
-          {badge && (
-            <div className="flex items-center gap-1.5 pt-1 border-t border-neutral-800">
-              <span className="text-[9px] text-neutral-400">Cor do Selo:</span>
-              {(["red", "amber", "green", "purple", "blue"] as const).map((color) => (
+          </summary>
+          <div className="space-y-2 pt-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold text-neutral-400">Selo no Box:</span>
+              {badge && (
                 <button
-                  key={color}
                   type="button"
                   onClick={() => {
-                    setBadgeColor(color);
-                    if (product) onSaveProduct({ ...product, badgeColor: color });
+                    setBadge("");
+                    if (product) onSaveProduct({ ...product, badge: undefined });
                   }}
-                  className={`h-4.5 w-4.5 rounded-full border transition-all cursor-pointer ${
-                    color === "red"
-                      ? "bg-red-600"
-                      : color === "amber"
-                      ? "bg-amber-500"
-                      : color === "green"
-                      ? "bg-emerald-600"
-                      : color === "purple"
-                      ? "bg-purple-600"
-                      : "bg-blue-600"
-                  } ${badgeColor === color ? "ring-2 ring-white scale-110" : "border-neutral-600 opacity-60"}`}
-                />
+                  className="text-[9px] text-red-400 hover:underline cursor-pointer"
+                >
+                  Remover Selo
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {["LANÇAMENTO", "OFERTA", "DESTAQUE", "LEVE +", "NOVO"].map((b) => (
+                <button
+                  key={b}
+                  type="button"
+                  onClick={() => {
+                    const next = badge === b ? "" : b;
+                    setBadge(next);
+                    if (product) onSaveProduct({ ...product, badge: next || undefined, badgeColor });
+                  }}
+                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold transition-all cursor-pointer ${
+                    badge === b
+                      ? "bg-amber-400 text-neutral-950 border border-amber-300 shadow"
+                      : "bg-neutral-800 text-neutral-400 hover:text-white border border-neutral-700"
+                  }`}
+                >
+                  {b}
+                </button>
               ))}
             </div>
-          )}
-        </div>
-
-        {/* Trocar de Posição com outro Box (Swap) */}
-        {onSwapSlots && (
-          <div className="bg-black/30 border border-neutral-800 px-2 py-1.5 rounded-lg flex items-center justify-between text-[10px]">
-            <div className="flex items-center gap-1 text-neutral-400">
-              <ArrowLeftRight className="h-3 w-3 text-amber-400" />
-              <span>Trocar com:</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <select
-                value={swapTargetBox}
-                onChange={(e) => setSwapTargetBox(Number(e.target.value))}
-                className="bg-neutral-800 border border-neutral-700 text-amber-300 font-bold rounded px-1.5 py-0.5 text-[10px] cursor-pointer"
-              >
-                {Array.from({ length: 20 }, (_, i) => (
-                  <option key={i} value={i} disabled={i === cellIndex}>
-                    Box {i + 1}
-                  </option>
+            {badge && (
+              <div className="flex items-center gap-1.5 pt-1 border-t border-neutral-800">
+                <span className="text-[9px] text-neutral-400">Cor do Selo:</span>
+                {(["red", "amber", "green", "purple", "blue"] as const).map((color) => (
+                  <button
+                    key={color}
+                    type="button"
+                    onClick={() => {
+                      setBadgeColor(color);
+                      if (product) onSaveProduct({ ...product, badgeColor: color });
+                    }}
+                    className={`h-4.5 w-4.5 rounded-full border transition-all cursor-pointer ${
+                      color === "red"
+                        ? "bg-red-600"
+                        : color === "amber"
+                        ? "bg-amber-500"
+                        : color === "green"
+                        ? "bg-emerald-600"
+                        : color === "purple"
+                        ? "bg-purple-600"
+                        : "bg-blue-600"
+                    } ${badgeColor === color ? "ring-2 ring-white scale-110" : "border-neutral-600 opacity-60"}`}
+                  />
                 ))}
-              </select>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  onSwapSlots(swapTargetBox);
-                  onClose();
-                }}
-                className="h-5 px-2 bg-neutral-800 border-neutral-700 text-amber-300 hover:text-white text-[9px] font-bold cursor-pointer"
-                title={`Trocar conteúdo do Box ${cellIndex + 1} com o Box ${swapTargetBox + 1}`}
-              >
-                Trocar
-              </Button>
-            </div>
-          </div>
-        )}
+              </div>
+            )}
 
-        {/* Dica Canva/Figma */}
-        <div className="text-[10px] text-amber-200/80 bg-amber-500/10 border border-amber-500/20 px-2 py-1 rounded flex items-center gap-1.5">
-          <Move className="h-3 w-3 text-amber-400 shrink-0" />
-          <span>
-            <strong>Figma/Canva:</strong> Arraste a foto com o mouse para mover e puxe os 4 cantos amarelos para redimensionar!
-          </span>
-        </div>
+            {onSwapSlots && (
+              <div className="bg-black/30 border border-neutral-800 px-2 py-1.5 rounded-lg flex items-center justify-between text-[10px]">
+                <div className="flex items-center gap-1 text-neutral-400">
+                  <ArrowLeftRight className="h-3 w-3 text-amber-400" />
+                  <span>Trocar com:</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={swapTargetBox}
+                    onChange={(e) => setSwapTargetBox(Number(e.target.value))}
+                    className="bg-neutral-800 border border-neutral-700 text-amber-300 font-bold rounded px-1.5 py-0.5 text-[10px] cursor-pointer"
+                  >
+                    {Array.from({ length: totalSlots }, (_, i) => (
+                      <option key={i} value={i} disabled={i === cellIndex}>
+                        Box {i + 1}
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      onSwapSlots(swapTargetBox);
+                      onClose();
+                    }}
+                    className="h-5 px-2 bg-neutral-800 border-neutral-700 text-amber-300 hover:text-white text-[9px] font-bold cursor-pointer"
+                    title={`Trocar conteúdo do Box ${cellIndex + 1} com o Box ${swapTargetBox + 1}`}
+                  >
+                    Trocar
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        </details>
 
         {/* Alternador de Duplicação */}
         <div className="flex items-center justify-between pt-1 border-t border-neutral-800 gap-1.5">
