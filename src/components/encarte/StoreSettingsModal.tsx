@@ -15,7 +15,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import type { StoreConfig, CampaignConfig, ProductsPerPageOption, EncarteFormat, TemplateProductArea } from "@/types/encarte";
 import { DEFAULT_TEMPLATE_9_16_AREA, DEFAULT_CAMPAIGN, DEFAULT_STORE } from "@/types/encarte";
 import { TemplateAreaAdjuster } from "./TemplateAreaAdjuster";
-import { Store, Upload, Trash2, Palette, Megaphone, LayoutGrid, Image as ImageIcon, AlertTriangle, Smartphone, CheckCircle2 } from "lucide-react";
+import { Store, Upload, Trash2, Palette, Megaphone, LayoutGrid, Image as ImageIcon, AlertTriangle, Smartphone, CheckCircle2, Scissors } from "lucide-react";
+import {
+  type BgRemovalProvider,
+  getBgRemovalConfig,
+  saveBgRemovalConfig,
+  inferBgProviderFromKey,
+} from "@/lib/encarte-semanal-photos";
 
 interface StoreSettingsModalProps {
   open: boolean;
@@ -37,6 +43,8 @@ export const StoreSettingsModal: React.FC<StoreSettingsModalProps> = ({
   const [storeForm, setStoreForm] = useState<StoreConfig>({ ...DEFAULT_STORE, ...(store || {}) });
   const [campForm, setCampForm] = useState<CampaignConfig>({ ...DEFAULT_CAMPAIGN, ...(campaign || {}) });
   const [ratioWarning, setRatioWarning] = useState<string | null>(null);
+  const [bgProvider, setBgProvider] = useState<BgRemovalProvider>(() => getBgRemovalConfig().provider);
+  const [bgApiKey, setBgApiKey] = useState<string>(() => getBgRemovalConfig().apiKey);
 
   useEffect(() => {
     setStoreForm({ ...DEFAULT_STORE, ...(store || {}) });
@@ -131,6 +139,9 @@ export const StoreSettingsModal: React.FC<StoreSettingsModalProps> = ({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    const nextProvider = inferBgProviderFromKey(bgApiKey, bgProvider);
+    setBgProvider(nextProvider);
+    saveBgRemovalConfig({ provider: nextProvider, apiKey: bgApiKey });
     onSaveStore(storeForm);
     onSaveCampaign(campForm);
     onOpenChange(false);
@@ -601,6 +612,47 @@ export const StoreSettingsModal: React.FC<StoreSettingsModalProps> = ({
                 }
                 placeholder="Opcional: deixe em branco se não quiser exibir texto no rodapé"
                 className="text-xs"
+              />
+            </div>
+          </div>
+
+          {/* Seção 4: API de Recorte de Fundo (PhotoRoom / remove.bg) */}
+          <div className="space-y-3 rounded-lg border p-4 bg-muted/20">
+            <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-primary">
+              <Scissors className="h-4 w-4" />
+              4. API de Recorte de Fundo (IA)
+            </h3>
+            <div className="flex gap-2">
+              {(["photoroom", "removebg"] as const).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setBgProvider(p)}
+                  className={`flex-1 py-1.5 rounded-md text-xs font-semibold cursor-pointer border transition-colors ${
+                    bgProvider === p
+                      ? "bg-primary text-primary-foreground border-primary"
+                      : "bg-background text-muted-foreground border-border hover:text-foreground"
+                  }`}
+                >
+                  {p === "photoroom" ? "PhotoRoom" : "remove.bg"}
+                </button>
+              ))}
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="bg-api-key" className="text-xs">
+                Chave de API ({bgProvider === "photoroom" ? "PhotoRoom" : "remove.bg"})
+              </Label>
+              <Input
+                id="bg-api-key"
+                type="password"
+                value={bgApiKey}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setBgApiKey(val);
+                  setBgProvider(inferBgProviderFromKey(val, bgProvider));
+                }}
+                placeholder="Cole sua API Key..."
+                className="text-xs font-mono"
               />
             </div>
           </div>

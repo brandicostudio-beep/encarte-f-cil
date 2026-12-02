@@ -628,6 +628,10 @@ export interface BgRemovalConfig {
 }
 
 const BG_REMOVAL_STORAGE_KEY = "encarte_semanal_bg_removal_config";
+export const DEFAULT_BG_REMOVAL_CONFIG: BgRemovalConfig = {
+  provider: "photoroom",
+  apiKey: "sk_pr_encartevalidade_5b58b034b2cfd8ad5c1885858dbf9738ca7e6439",
+};
 
 export function getBgRemovalConfig(): BgRemovalConfig {
   try {
@@ -635,16 +639,22 @@ export function getBgRemovalConfig(): BgRemovalConfig {
       const raw = localStorage.getItem(BG_REMOVAL_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<BgRemovalConfig>;
-        return {
-          provider: parsed.provider === "photoroom" ? "photoroom" : "removebg",
-          apiKey: (parsed.apiKey || "").trim(),
-        };
+        const savedKey = (parsed.apiKey || "").trim();
+        if (savedKey) {
+          return {
+            provider: inferBgProviderFromKey(
+              savedKey,
+              parsed.provider === "removebg" ? "removebg" : "photoroom"
+            ),
+            apiKey: savedKey,
+          };
+        }
       }
     }
   } catch {
     /* ignore */
   }
-  return { provider: "removebg", apiKey: "" };
+  return { ...DEFAULT_BG_REMOVAL_CONFIG };
 }
 
 export function inferBgProviderFromKey(apiKey: string, fallback: BgRemovalProvider): BgRemovalProvider {

@@ -38,10 +38,6 @@ import {
 } from "lucide-react";
 import { EncarteProduct, ProductCustomStyle, CampaignGlobalStyle } from "@/types/encarte";
 import {
-  type BgRemovalProvider,
-  getBgRemovalConfig,
-  saveBgRemovalConfig,
-  inferBgProviderFromKey,
   removePhotoBackgroundViaApi,
 } from "@/lib/encarte-semanal-photos";
 import { SALE_UNITS, evaluateStockExpression, previewStockCalculation } from "@/lib/parse-product";
@@ -181,9 +177,6 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
   const [newPresetName, setNewPresetName] = useState("");
   const [showSavePreset, setShowSavePreset] = useState(false);
   const [isRemovingBg, setIsRemovingBg] = useState(false);
-  const [showBgConfig, setShowBgConfig] = useState(false);
-  const [bgProvider, setBgProvider] = useState<BgRemovalProvider>(() => getBgRemovalConfig().provider);
-  const [bgApiKey, setBgApiKey] = useState<string>(() => getBgRemovalConfig().apiKey);
   const [bgStatusMsg, setBgStatusMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [userPresets, setUserPresets] = useState<StylePreset[]>(() => {
     try {
@@ -240,7 +233,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
     }
   };
 
-  // Remove fundo da foto do produto usando a mesma API (remove.bg / PhotoRoom) do Encarte Semanal
+  // Remove fundo da foto do produto usando a chave configurada (PhotoRoom / remove.bg)
   const handleRemoveBackground = async () => {
     if (!product?.image) {
       setBgStatusMsg({ type: "error", text: "Este produto não possui foto carregada." });
@@ -248,19 +241,13 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
     }
     setIsRemovingBg(true);
     setBgStatusMsg(null);
-    const res = await removePhotoBackgroundViaApi(product.image, {
-      provider: bgProvider,
-      apiKey: bgApiKey,
-    });
+    const res = await removePhotoBackgroundViaApi(product.image);
     setIsRemovingBg(false);
 
     if (!res.ok || !res.dataUrl) {
-      if (res.needsApiKey) {
-        setShowBgConfig(true);
-      }
       setBgStatusMsg({
         type: "error",
-        text: res.error || "Configure a chave de API do remove.bg ou PhotoRoom.",
+        text: res.error || "Não foi possível remover o fundo.",
       });
       return;
     }
@@ -814,77 +801,8 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                 </div>
               </details>
 
-              {/* Botão Remover Fundo (API remove.bg / PhotoRoom) */}
+              {/* Botão Remover Fundo (API PhotoRoom / remove.bg configurada nas Configurações) */}
               <div className="pt-2 border-t border-border space-y-2">
-                {showBgConfig && (
-                  <div className="bg-muted/60 border border-purple-500/30 rounded-md p-2 space-y-1.5 text-[10px]">
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-purple-600 dark:text-purple-300">
-                        Serviço (remove.bg / PhotoRoom)
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setShowBgConfig(false)}
-                        className="text-muted-foreground hover:text-foreground cursor-pointer"
-                      >
-                        ×
-                      </button>
-                    </div>
-                    <div className="flex gap-1">
-                      {(["removebg", "photoroom"] as const).map((p) => (
-                        <button
-                          key={p}
-                          type="button"
-                          onClick={() => {
-                            setBgProvider(p);
-                            saveBgRemovalConfig({ provider: p, apiKey: bgApiKey });
-                          }}
-                          className={`flex-1 py-1 rounded font-semibold cursor-pointer border ${
-                            bgProvider === p
-                              ? "bg-purple-600 text-white border-purple-500"
-                              : "bg-background text-muted-foreground border-border"
-                          }`}
-                        >
-                          {p === "removebg" ? "remove.bg" : "PhotoRoom"}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="flex gap-1">
-                      <Input
-                        type="password"
-                        value={bgApiKey}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          const nextProvider = inferBgProviderFromKey(val, bgProvider);
-                          setBgApiKey(val);
-                          setBgProvider(nextProvider);
-                          saveBgRemovalConfig({ provider: nextProvider, apiKey: val });
-                        }}
-                        placeholder={`Cole sua API Key do ${bgProvider === "removebg" ? "remove.bg" : "PhotoRoom"}...`}
-                        className="h-7 text-[10px] flex-1"
-                      />
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={!bgApiKey.trim()}
-                        onClick={() => {
-                          const nextProvider = inferBgProviderFromKey(bgApiKey, bgProvider);
-                          setBgProvider(nextProvider);
-                          saveBgRemovalConfig({ provider: nextProvider, apiKey: bgApiKey });
-                          setShowBgConfig(false);
-                          setBgStatusMsg({
-                            type: "success",
-                            text: `Chave ${nextProvider === "photoroom" ? "PhotoRoom" : "remove.bg"} ativada! Clique em Remover Fundo.`,
-                          });
-                        }}
-                        className="h-7 px-2.5 text-[10px] bg-purple-600 hover:bg-purple-700 text-white shrink-0"
-                      >
-                        Ativar
-                      </Button>
-                    </div>
-                  </div>
-                )}
-
                 <Button
                   variant="outline"
                   size="sm"

@@ -18,11 +18,7 @@ import {
   resolveBestPhotoForCode,
   copyProductCodeToClipboard,
   trimEmptyMarginsSafe,
-  getBgRemovalConfig,
-  saveBgRemovalConfig,
-  inferBgProviderFromKey,
   removePhotoBackgroundViaApi,
-  type BgRemovalProvider,
 } from "@/lib/encarte-semanal-photos";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -120,9 +116,6 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
   const [isSearchingSecCescom, setIsSearchingSecCescom] = useState(false);
   const [isLoadingPhoto, setIsLoadingPhoto] = useState(false);
   const [isRemovingBgTarget, setIsRemovingBgTarget] = useState<"photo1" | "photo2" | null>(null);
-  const [showBgConfig, setShowBgConfig] = useState(false);
-  const [bgProvider, setBgProvider] = useState<BgRemovalProvider>(() => getBgRemovalConfig().provider);
-  const [bgApiKey, setBgApiKey] = useState<string>(() => getBgRemovalConfig().apiKey);
   const [isSearchingCescom, setIsSearchingCescom] = useState(false);
   const [copyToast, setCopyToast] = useState<string | null>(null);
   const copyToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -713,22 +706,16 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
     }
   };
 
-  // Remove fundo usando API profissional (remove.bg ou PhotoRoom)
+  // Remove fundo usando a API configurada nas Configurações
   const handleRemoveBackground = async (target: "photo1" | "photo2") => {
     const src = target === "photo1" ? image : secondaryImage;
     if (!src) return;
     setIsRemovingBgTarget(target);
-    const res = await removePhotoBackgroundViaApi(src, {
-      provider: bgProvider,
-      apiKey: bgApiKey,
-    });
+    const res = await removePhotoBackgroundViaApi(src);
     setIsRemovingBgTarget(null);
 
     if (!res.ok || !res.dataUrl) {
-      if (res.needsApiKey) {
-        setShowBgConfig(true);
-      }
-      setCopyToast(res.error || "Configure a chave de API do remove.bg ou PhotoRoom.");
+      setCopyToast(res.error || "Não foi possível remover o fundo.");
       if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
       copyToastTimerRef.current = setTimeout(() => setCopyToast(null), 5000);
       return;
@@ -1325,87 +1312,9 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
         <div className="flex items-center justify-between text-[11px] text-neutral-400 font-semibold">
           <span>Fotos do Box (2 Unidades):</span>
           <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setShowBgConfig((v) => !v)}
-              className={`text-[9.5px] px-1.5 py-0.5 rounded border cursor-pointer transition-colors ${
-                bgApiKey
-                  ? "bg-purple-500/20 text-purple-300 border-purple-500/40"
-                  : "bg-neutral-800 text-neutral-400 border-neutral-700 hover:text-white"
-              }`}
-              title="Configurar API remove.bg ou PhotoRoom para recorte profissional"
-            >
-              ✂️ API Recorte
-            </button>
             <span className="font-mono text-amber-300 text-[10px]">Zoom: {Math.round(scale * 100)}%</span>
           </div>
         </div>
-
-        {showBgConfig && (
-          <div className="bg-black/60 border border-purple-500/40 rounded-md p-2 space-y-1.5 text-[10px]">
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-purple-300">Serviço de Recorte (remove.bg / PhotoRoom)</span>
-              <button
-                type="button"
-                onClick={() => setShowBgConfig(false)}
-                className="text-neutral-400 hover:text-white cursor-pointer"
-              >
-                ×
-              </button>
-            </div>
-            <div className="flex gap-1">
-              {(["removebg", "photoroom"] as const).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => {
-                    setBgProvider(p);
-                    saveBgRemovalConfig({ provider: p, apiKey: bgApiKey });
-                  }}
-                  className={`flex-1 py-1 rounded font-bold cursor-pointer border ${
-                    bgProvider === p
-                      ? "bg-purple-600 text-white border-purple-400"
-                      : "bg-neutral-900 text-neutral-400 border-neutral-700"
-                  }`}
-                >
-                  {p === "removebg" ? "remove.bg" : "PhotoRoom"}
-                </button>
-              ))}
-            </div>
-            <div className="flex gap-1">
-              <Input
-                type="password"
-                value={bgApiKey}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  const nextProvider = inferBgProviderFromKey(val, bgProvider);
-                  setBgApiKey(val);
-                  setBgProvider(nextProvider);
-                  saveBgRemovalConfig({ provider: nextProvider, apiKey: val });
-                }}
-                placeholder={`Cole sua API Key do ${bgProvider === "removebg" ? "remove.bg" : "PhotoRoom"}...`}
-                className="h-7 bg-neutral-900 border-neutral-700 text-white text-[10px] flex-1"
-              />
-              <Button
-                type="button"
-                size="sm"
-                disabled={!bgApiKey.trim()}
-                onClick={() => {
-                  const nextProvider = inferBgProviderFromKey(bgApiKey, bgProvider);
-                  setBgProvider(nextProvider);
-                  saveBgRemovalConfig({ provider: nextProvider, apiKey: bgApiKey });
-                  setShowBgConfig(false);
-                  setCopyToast(`✓ Chave ${nextProvider === "photoroom" ? "PhotoRoom" : "remove.bg"} ativada!`);
-                  if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
-                  copyToastTimerRef.current = setTimeout(() => setCopyToast(null), 3500);
-                }}
-                className="h-7 px-2.5 text-[10px] bg-purple-600 hover:bg-purple-700 text-white shrink-0 cursor-pointer"
-              >
-                Ativar
-              </Button>
-            </div>
-          </div>
-        )}
 
         {copyToast && (
           <div

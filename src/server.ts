@@ -95,15 +95,18 @@ export default {
             apiKey?: string;
           };
           const imageDataUrl = (body?.imageDataUrl || "").trim();
+          const DEFAULT_PHOTOROOM_KEY = "sk_pr_encartevalidade_5b58b034b2cfd8ad5c1885858dbf9738ca7e6439";
           const rawKey = (body?.apiKey || "").trim();
-          const requestedProvider = body?.provider === "photoroom" ? "photoroom" : "removebg";
+          const requestedProvider = body?.provider === "removebg" ? "removebg" : "photoroom";
           const provider =
             rawKey.startsWith("sandbox_sk_pr_") || rawKey.startsWith("sk_pr_")
               ? "photoroom"
               : requestedProvider;
           const apiKey = (
             rawKey ||
-            (provider === "photoroom" ? process.env.PHOTOROOM_API_KEY : process.env.REMOVE_BG_API_KEY) ||
+            (provider === "photoroom"
+              ? process.env.PHOTOROOM_API_KEY || DEFAULT_PHOTOROOM_KEY
+              : process.env.REMOVE_BG_API_KEY) ||
             ""
           ).trim();
 
