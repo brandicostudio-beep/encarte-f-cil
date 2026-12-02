@@ -69,4 +69,20 @@ describe('Banner formats and isolated editing', () => {
     const afterForce = layoutPodiumLayers(afterAdd, 'home', 'stairs', { forceAll: true });
     expect(afterForce.find(l => l.id === 'p1')!.hasManualNudge).toBe(false);
   });
+
+  it('sizes products realistically by description/gramatura so 25g sachet is smaller than 500ml bottle and 2L bottle', () => {
+    const tang = bannerPhotoLayer('tang', 'REFRESCO TANG 25G', 't', 0.85, 'home', 0);
+    const azeite = bannerPhotoLayer('azeite', 'AZEITE EXTRA VIRGEM 500ML', 'a', 0.45, 'home', 1);
+    const agua = bannerPhotoLayer('agua', 'AGUA SANITARIA YPE 2L', 'w', 0.55, 'home', 2);
+
+    const laidOut = layoutPodiumLayers([tang, azeite, agua], 'home', 'stairs');
+    const t = laidOut.find(l => l.id === 'tang')!;
+    const a = laidOut.find(l => l.id === 'azeite')!;
+    const w = laidOut.find(l => l.id === 'agua')!;
+
+    expect(t.height).toBeLessThan(a.height);
+    expect(a.height).toBeLessThanOrEqual(w.height);
+    // Produtos maiores ficam atrás/em cima (slotZ menor) e sachê menor na frente (slotZ maior)
+    expect(w.slotZ).toBeLessThan(t.slotZ!);
+  });
 });

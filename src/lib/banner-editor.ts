@@ -74,11 +74,46 @@ interface PodiumZonePct {
 }
 
 const PODIUM_ZONES: Record<BannerFormat, PodiumZonePct> = {
-  home: { centerXPct: 0.77, spanXPct: 0.24, floorLowPct: 0.63, floorMidPct: 0.56, floorHighPct: 0.48, baseHeightPct: 0.36, maxWidthPct: 0.16 },
-  mobile: { centerXPct: 0.74, spanXPct: 0.28, floorLowPct: 0.62, floorMidPct: 0.55, floorHighPct: 0.47, baseHeightPct: 0.36, maxWidthPct: 0.20 },
-  story: { centerXPct: 0.50, spanXPct: 0.56, floorLowPct: 0.64, floorMidPct: 0.60, floorHighPct: 0.55, baseHeightPct: 0.24, maxWidthPct: 0.28 },
+  home: { centerXPct: 0.79, spanXPct: 0.28, floorLowPct: 0.80, floorMidPct: 0.68, floorHighPct: 0.55, baseHeightPct: 0.38, maxWidthPct: 0.14 },
+  mobile: { centerXPct: 0.75, spanXPct: 0.30, floorLowPct: 0.78, floorMidPct: 0.67, floorHighPct: 0.55, baseHeightPct: 0.36, maxWidthPct: 0.18 },
+  story: { centerXPct: 0.50, spanXPct: 0.58, floorLowPct: 0.68, floorMidPct: 0.62, floorHighPct: 0.56, baseHeightPct: 0.23, maxWidthPct: 0.26 },
   encarte: { centerXPct: 0.50, spanXPct: 0.56, floorLowPct: 0.44, floorMidPct: 0.40, floorHighPct: 0.36, baseHeightPct: 0.18, maxWidthPct: 0.28 },
 };
+
+/**
+ * Estima o fator de tamanho físico real do produto (0.55 a 1.25) a partir da descrição/gramatura.
+ * Garante que um sachê de 25g (ex: Tang) nunca fique maior que uma garrafa de 500ml ou 1L.
+ */
+export function parseBannerProductSizeFactor(description: string): number {
+  const text = (description || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase();
+
+  // Procura padrões de volume/peso (ex: 500ML, 1L, 1,5L, 25G, 1KG, 5KG)
+  const volMatch = text.match(/(\d+(?:[.,]\d+)?)\s*(ML|L|LT|LITRO|LITROS|G|GR|GRAMA|GRAMAS|KG)\b/);
+  if (volMatch) {
+    const num = parseFloat(volMatch[1].replace(',', '.'));
+    const unit = volMatch[2];
+    let gramsOrMl = num;
+    if (unit === 'L' || unit === 'LT' || unit === 'LITRO' || unit === 'LITROS' || unit === 'KG') {
+      gramsOrMl = num * 1000;
+    }
+    if (gramsOrMl <= 60) return 0.58;       // Sachês, refrescos, temperos (15g-60g)
+    if (gramsOrMl <= 220) return 0.76;      // Biscoitos, snacks, molhos pequenos (80g-220g)
+    if (gramsOrMl <= 600) return 0.96;      // Maionese, azeite 500ml, leite condensado (250g-600g)
+    if (gramsOrMl <= 1500) return 1.12;     // Garrafas 1L, pacotes 1kg
+    return 1.24;                            // Garrafas 2L+, pacotes 2kg-5kg
+  }
+
+  // Fallback por palavras-chave comuns quando a descrição foi encurtada sem gramatura
+  if (/\b(REFRESCO|TANG|SACHE|GELATINA|TEMPERO|CALDO|FERMENTO)\b/.test(text)) return 0.60;
+  if (/\b(SNACK|BISCOITO|BOLACHA|SALGADINHO|TORRADA|MOLHO|CREME DE LEITE|ACHOCOLATADO|SABONETE)\b/.test(text)) return 0.78;
+  if (/\b(MAIONESE|AZEITE|OLEO|DETERGENTE|SHAMPOO|CONDICIONADOR|HIDRATANTE|LEITE CONDENSADO)\b/.test(text)) return 0.98;
+  if (/\b(AGUA SANITARIA|AMACIANTE|DESINFETANTE|REFRIGERANTE|FARDO|ARROZ|FEIJAO|ACUCAR)\b/.test(text)) return 1.15;
+
+  return 0.95;
+}
 
 export function getPodiumSlots(
   format: BannerFormat,
@@ -139,7 +174,17 @@ export function getPodiumSlots(
     ];
   }
 
-  // 4 a 5+ produtos: distribuição em cascata mantendo visibilidade de rótulos
+  // 4 a 5+ produtos: distribui nos 3 degraus reais do pódio (topo atrás, meio nas laterais, frente embaixo)
+  const stepPositions: PodiumSlotSpec[] = [
+    { xPct: zone.centerXPct, floorYPct: zone.floorHighPct, scale: 1.0, zIndex: 10 },
+    { xPct: zone.centerXPct - halfSpan * 0.72, floorYPct: zone.floorMidPct, scale: 0.96, zIndex: 20 },
+    { xPct: zone.centerXPct + halfSpan * 0.72, floorYPct: zone.floorMidPct, scale: 0.96, zIndex: 22 },
+    { xPct: zone.centerXPct - halfSpan * 0.38, floorYPct: zone.floorLowPct, scale: 0.94, zIndex: 30 },
+    { xPct: zone.centerXPct + halfSpan * 0.38, floorYPct: zone.floorLowPct, scale: 0.94, zIndex: 32 },
+  ];
+  if (n <= stepPositions.length) {
+    return stepPositions.slice(0, n);
+  }
   return Array.from({ length: n }, (_, i) => {
     const t = (i / (n - 1)) * 2 - 1;
     const stepFrac = i / (n - 1);
@@ -147,7 +192,7 @@ export function getPodiumSlots(
     return {
       xPct: zone.centerXPct + t * halfSpan,
       floorYPct,
-      scale: 0.84 + 0.22 * stepFrac,
+      scale: 0.88 + 0.14 * stepFrac,
       zIndex: 10 + Math.round(stepFrac * 20),
     };
   });
@@ -169,7 +214,15 @@ export function layoutPodiumLayers(
   if (photoLayers.length === 0) return layers;
 
   const manualLayers = forceAll ? [] : photoLayers.filter(l => l.hasManualNudge);
-  const autoLayers = forceAll ? photoLayers : photoLayers.filter(l => !l.hasManualNudge);
+  const autoLayersRaw = forceAll ? photoLayers : photoLayers.filter(l => !l.hasManualNudge);
+
+  // Ordena produtos maiores (ex: 1L / 500g) para os degraus de trás e menores (ex: 25g) para a frente
+  const autoLayers =
+    preset === 'stairs' || preset === 'pyramid'
+      ? [...autoLayersRaw].sort(
+          (a, b) => parseBannerProductSizeFactor(b.name) - parseBannerProductSizeFactor(a.name)
+        )
+      : autoLayersRaw;
 
   const slots = getPodiumSlots(format, preset, photoLayers.length, spacing);
 
@@ -196,11 +249,14 @@ export function layoutPodiumLayers(
   autoLayers.forEach((layer, autoIdx) => {
     const slot = freeSlots[autoIdx] ?? slots[autoIdx % slots.length];
     const aspect = Math.max(.05, layer.aspect || (layer.width / Math.max(1, layer.height)));
+    const sizeFactor = parseBannerProductSizeFactor(layer.name);
 
-    let targetH = size.height * zone.baseHeightPct * slot.scale;
+    // Combina tamanho real pela gramatura + compensação leve de aspect ratio para garrafas finas não parecerem pequenas
+    const aspectBoost = aspect < 0.65 ? 1.12 : aspect > 1.25 ? 0.90 : 1.0;
+    let targetH = size.height * zone.baseHeightPct * slot.scale * sizeFactor * aspectBoost;
     let targetW = targetH * aspect;
 
-    // Normalização visual para formatos extremos (ex: caixa muito larga vs garrafa alta)
+    // Normalização visual para formatos extremos
     const maxSlotW = size.width * zone.maxWidthPct * (equalize ? 1.05 : 1.25);
     if (targetW > maxSlotW) {
       targetW = maxSlotW;
