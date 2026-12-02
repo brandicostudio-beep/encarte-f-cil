@@ -39,9 +39,18 @@ export async function trimEmptyMarginsSafe(dataUrl: string): Promise<string> {
   }
 }
 
-export const OFFICIAL_PALM_CESCOM_DRIVE_FOLDER_ID = "1E-MmRqMVnbm6LsOyV7Tc9E1crOhZTF5T";
-export const OFFICIAL_PALM_CESCOM_DRIVE_FOLDER_URL =
-  "https://drive.google.com/drive/folders/1E-MmRqMVnbm6LsOyV7Tc9E1crOhZTF5T";
+import {
+  OFFICIAL_PALM_CESCOM_DRIVE_FOLDER_ID,
+  OFFICIAL_PALM_CESCOM_DRIVE_FOLDER_URL,
+  resolvePhotoSilent,
+  getAgileCdnPhotoUrl,
+  getGlobalStudioSettings,
+} from "./unified-photo-resolver";
+
+export {
+  OFFICIAL_PALM_CESCOM_DRIVE_FOLDER_ID,
+  OFFICIAL_PALM_CESCOM_DRIVE_FOLDER_URL,
+};
 
 const PHOTO_SETTINGS_STORAGE_KEY = "encarte_semanal_photo_settings_v1";
 
@@ -385,11 +394,9 @@ export function findKnownPhotoForCode(code: string): string | undefined {
   const cleanCode = code.trim();
 
   // 4. Último recurso (se habilitado nas configurações): Fallback direto do AgileCDN Cescom
-  if (getSemanalPhotoSettings().allowBackgroundCescomFallback) {
-    try {
-      const cdnUrl = getThumbnailFallbackUrl(cleanCode);
-      if (cdnUrl) return cdnUrl;
-    } catch {}
+  if (getSemanalPhotoSettings().allowBackgroundCescomFallback && getGlobalStudioSettings().enableCdnFallback) {
+    const cdnUrl = getAgileCdnPhotoUrl(cleanCode);
+    if (cdnUrl) return cdnUrl;
   }
 
   return undefined;
@@ -402,59 +409,16 @@ export function findKnownPhotoForCode(code: string): string | undefined {
 export function findLocalOrCachedPhotoForCode(code: string): string | undefined {
   if (!code) return undefined;
   const cleanCode = code.trim();
-  const cleanLower = cleanCode.toLowerCase();
-  const normalizedNum = /^\d+$/.test(cleanCode) ? String(parseInt(cleanCode, 10)) : cleanCode;
 
-  // 1. Prioridade Máxima: Pasta Local conectada (Fotos_Palm)
+  // 1. Prioridade Máxima: Pasta Local conectada opcionalmente (Fotos_Palm)
   const localPhoto = getLocalFolderPhotoForCode(cleanCode);
   if (localPhoto && localPhoto.trim()) {
     return localPhoto.trim();
   }
 
-  // 2. Cache do Google Drive (PNGs baixados da pasta oficial FOTOS PALM CESCOM)
-  try {
-    const cached = getCachedPhoto(cleanCode) || getCachedPhoto(normalizedNum);
-    if (cached && cached.dataUrl) return cached.dataUrl;
-  } catch {
-    /* ignore */
-  }
-
-  // 3. Fotos do Acompanhamento de Validade / mapa de encartes salvos (ignora URLs de fundo branco da Cescom)
-  try {
-    const encarteMap = getActiveEncartePhotoMap();
-    const encartePhoto = encarteMap.get(cleanCode) || encarteMap.get(normalizedNum);
-    if (
-      encartePhoto &&
-      encartePhoto.trim() &&
-      !encartePhoto.includes("agilecdn.com.br") &&
-      !encartePhoto.includes("cescom.com.br")
-    ) {
-      return encartePhoto.trim();
-    }
-  } catch (err) {
-    console.warn("Aviso ao resolver foto pelo mapa de encartes:", err);
-  }
-
-  try {
-    const snapshot = getActiveSnapshot();
-    if (snapshot && snapshot.lotes) {
-      const found = snapshot.lotes.find(
-        (l) => l.codprod && l.codprod.trim().toLowerCase() === cleanLower
-      );
-      if (
-        found &&
-        found.foto &&
-        !found.foto.includes("agilecdn.com.br") &&
-        !found.foto.includes("cescom.com.br")
-      ) {
-        return found.foto;
-      }
-    }
-  } catch {
-    /* ignore */
-  }
-
-  return undefined;
+  // 2 & 3. Cache do Drive + Acompanhamento de Validade via resolvedor unificado (sem CDN)
+  const resolved = resolvePhotoSilent(cleanCode, { allowCdnFallback: false });
+  return resolved.url;
 }
 
 /**

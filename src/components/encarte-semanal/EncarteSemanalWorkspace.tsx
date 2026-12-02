@@ -68,6 +68,7 @@ import { EncarteSemanalProductModal } from "./EncarteSemanalProductModal";
 import { EncarteSemanalGridConfigModal } from "./EncarteSemanalGridConfigModal";
 import { EncarteSemanalSourceModal } from "./EncarteSemanalSourceModal";
 import { EncarteSemanalInArtEditor } from "./EncarteSemanalInArtEditor";
+import { GlobalSettingsModal } from "@/components/encarte/GlobalSettingsModal";
 import { cleanPrincipalDescription } from "@/lib/encarte-semanal-catalog";
 import { NavigationDrawer } from "@/components/encarte/NavigationDrawer";
 import { useNavigate } from "@tanstack/react-router";
@@ -111,6 +112,7 @@ import {
   ArrowLeftRight,
   Tag,
   Cloud,
+  Settings,
 } from "lucide-react";
 
 export const EncarteSemanalWorkspace: React.FC = () => {
@@ -364,6 +366,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
   // Modais
   const [sourceModalOpen, setSourceModalOpen] = useState<boolean>(false);
   const [sourceModalInitialTab, setSourceModalInitialTab] = useState<"planilha" | "config">("planilha");
+  const [globalSettingsOpen, setGlobalSettingsOpen] = useState<boolean>(false);
   const [gridModalOpen, setGridModalOpen] = useState<boolean>(false);
   const [editingProduct, setEditingProduct] = useState<EncarteSemanalProduct | null>(null);
   const [productModalOpen, setProductModalOpen] = useState<boolean>(false);
@@ -1359,6 +1362,18 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                 ZIP ({totalPages})
               </Button>
             )}
+
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => setGlobalSettingsOpen(true)}
+              className="bg-neutral-900 border border-neutral-800 text-neutral-300 hover:text-white h-8 w-8 p-0"
+              title="Configurações Globais (Página, Grade e Banco de Fotos)"
+              data-testid="btn-global-settings"
+            >
+              <Settings className="h-4 w-4" />
+            </Button>
           </div>
         </div>
 
@@ -1599,14 +1614,11 @@ export const EncarteSemanalWorkspace: React.FC = () => {
 
             {/* Layout Estúdio Profissional estilo Photoshop (Sidebar Ferramentas + Canvas Central + Inspetor Direito) */}
             <div className="flex flex-col lg:flex-row gap-3 items-start">
-              {/* BARRA LATERAL ESQUERDA (3 BLOCOS COESOS + RODAPÉ SEGURO) */}
+              {/* BARRA LATERAL ESQUERDA ENXUTA */}
               <aside className="w-full lg:w-64 shrink-0 bg-[#161616] border border-neutral-800 rounded-xl p-3 flex flex-col justify-between gap-4 lg:h-[calc(100vh-185px)] lg:min-h-[580px] overflow-y-auto">
                 <div className="space-y-4">
-                  {/* BLOCO 1: PLANILHA & PREENCHIMENTO */}
+                  {/* TOPO: CARREGAR PLANILHA + MODO */}
                   <div className="space-y-2">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 px-0.5">
-                      Planilha &amp; Preenchimento
-                    </p>
                     <Button
                       type="button"
                       size="sm"
@@ -1618,10 +1630,10 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                       data-testid="btn-open-source-modal"
                     >
                       <FileSpreadsheet className="h-4 w-4 mr-2 shrink-0" />
-                      Carregar Planilha &amp; Fotos
+                      Carregar Planilha
                     </Button>
 
-                    {/* Segmented Control: Auto vs Manual */}
+                    {/* Seletor compacto: Auto | Manual */}
                     <div className="bg-neutral-900 border border-neutral-800 p-0.5 rounded-lg grid grid-cols-2 gap-1">
                       <button
                         type="button"
@@ -1653,82 +1665,10 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                         Manual
                       </button>
                     </div>
-                    <p className="text-[10px] text-neutral-500 leading-tight px-0.5">
-                      Auto: preenche pela planilha | Manual: boxes vazios p/ digitar
-                    </p>
                   </div>
 
-                  {/* BLOCO 2: BANCO DE FOTOS PALM */}
+                  {/* ARTE & CONTROLE DE QUALIDADE */}
                   <div className="space-y-2 pt-3 border-t border-neutral-800/80">
-                    <div className="flex items-center justify-between px-0.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
-                        <Cloud className="h-3.5 w-3.5 text-blue-400" />
-                        Banco de Fotos Palm
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSourceModalInitialTab("config");
-                          setSourceModalOpen(true);
-                        }}
-                        className="text-[10px] text-neutral-500 hover:text-amber-300 underline cursor-pointer"
-                        title="Configurar origem das fotos"
-                        data-testid="btn-photo-origin-config"
-                      >
-                        Configurar
-                      </button>
-                    </div>
-
-                    <div className="rounded-lg bg-neutral-900/80 border border-neutral-800 p-2.5 space-y-2">
-                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-300">
-                        <span className="h-2 w-2 rounded-full bg-emerald-400 shrink-0" />
-                        <span className="truncate">
-                          {localFolderStatus.connected
-                            ? `Pasta Local: ${localFolderStatus.photoCount} fotos`
-                            : "Google Drive: FOTOS PALM Conectado"}
-                        </span>
-                      </div>
-
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => void handleSyncDriveFromToolbar()}
-                        disabled={isSyncingDrive}
-                        className="w-full h-8 bg-blue-950/50 border-blue-800/70 text-blue-200 hover:bg-blue-900/60 hover:text-white text-xs font-semibold"
-                        data-testid="btn-sync-palm-photos"
-                      >
-                        {isSyncingDrive ? (
-                          <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-                        ) : (
-                          <Cloud className="h-3.5 w-3.5 mr-1.5 text-blue-400" />
-                        )}
-                        Sincronizar Fotos
-                      </Button>
-
-                      <button
-                        type="button"
-                        onClick={handleQuickFolderConnect}
-                        className="w-full text-left text-[10px] text-neutral-400 hover:text-amber-300 transition-colors cursor-pointer flex items-center gap-1 pt-0.5"
-                        title="Selecionar pasta local de fotos do computador"
-                        data-testid="btn-connect-photo-folder"
-                      >
-                        <FolderOpen className="h-3 w-3 text-amber-400/80 shrink-0" />
-                        <span className="truncate">
-                          {savedFolderName && !localFolderStatus.connected
-                            ? `Reconectar pasta: ${savedFolderName}`
-                            : "Ou selecionar pasta local do PC"}
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* BLOCO 3: ARTE & CONTROLE DE QUALIDADE */}
-                  <div className="space-y-2 pt-3 border-t border-neutral-800/80">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 px-0.5">
-                      Arte &amp; Qualidade
-                    </p>
-
                     <Button
                       type="button"
                       size="sm"
@@ -1738,7 +1678,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                       title="Trocar modelo de arte do fundo (mantém a planilha e os produtos)"
                     >
                       <ImageIcon className="h-4 w-4 mr-2 text-purple-400 shrink-0" />
-                      Trocar Template (KV)
+                      Trocar Fundo (KV)
                     </Button>
 
                     <Button
@@ -1760,25 +1700,13 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                       )}
                     </Button>
 
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setGridModalOpen(true)}
-                      className="w-full justify-start text-neutral-400 hover:text-white hover:bg-neutral-900 text-xs h-7 px-2"
-                      title="Ajustar coordenadas da grade, linhas, colunas e cores"
-                    >
-                      <LayoutGrid className="h-3.5 w-3.5 mr-2 shrink-0" />
-                      Ajustar Grade (4x5)
-                    </Button>
-
                     <div className="rounded-lg bg-neutral-900/70 border border-neutral-800 p-2 space-y-1.5">
                       <Label
                         htmlFor="footerOffer"
                         className="text-[11px] font-semibold text-neutral-300 flex items-center gap-1.5"
                       >
                         <Calendar className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-                        Data no Rodapé da Arte
+                        Data no Rodapé
                       </Label>
                       <Input
                         id="footerOffer"
@@ -1792,7 +1720,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                   </div>
                 </div>
 
-                {/* RODAPÉ DA BARRA (LIMPEZA SEGURA) */}
+                {/* AÇÃO SEGURA */}
                 <div className="pt-3 border-t border-neutral-800/80">
                   <Button
                     type="button"
@@ -1814,7 +1742,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                     data-testid="btn-new-encarte"
                   >
                     <RotateCcw className="h-3.5 w-3.5 mr-2 text-neutral-400 shrink-0" />
-                    Limpar Arte / Novo Encarte
+                    Limpar Arte / Novo
                   </Button>
                 </div>
               </aside>
@@ -2320,6 +2248,16 @@ export const EncarteSemanalWorkspace: React.FC = () => {
           navigate({ to: "/acesso" as never });
         }}
       />
+      <GlobalSettingsModal
+        open={globalSettingsOpen}
+        onOpenChange={setGlobalSettingsOpen}
+        onOpenGridConfig={() => setGridModalOpen(true)}
+        onConnectOptionalFolder={handleQuickFolderConnect}
+        localFolderStatus={localFolderStatus}
+        onSyncDrivePhotos={() => void handleSyncDriveFromToolbar()}
+        isSyncingDrive={isSyncingDrive}
+      />
+
       <EncarteSemanalSourceModal
         open={sourceModalOpen}
         onOpenChange={setSourceModalOpen}
