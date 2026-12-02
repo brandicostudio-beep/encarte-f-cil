@@ -600,19 +600,37 @@ export function autoResolvePhotosForSemanalProducts(products: EncarteSemanalProd
 } {
   let resolvedCount = 0;
   const updatedProducts = products.map((prod) => {
-    if (prod.image && prod.image.trim()) {
-      return prod;
+    let nextImage = prod.image?.trim() || "";
+    let nextSecondaryImage = prod.secondaryImage?.trim() || "";
+    let changed = false;
+
+    const primaryLookupCode = (prod.code || prod.originalCode || "").trim();
+    if (!nextImage && primaryLookupCode) {
+      const photo = findKnownPhotoForCode(primaryLookupCode);
+      if (photo && photo.trim()) {
+        nextImage = photo.trim();
+        resolvedCount++;
+        changed = true;
+      }
     }
 
-    const photo = findKnownPhotoForCode(prod.code);
-    if (photo && photo.trim()) {
-      resolvedCount++;
-      return {
-        ...prod,
-        image: photo.trim(),
-      };
+    const secLookupCode = (prod.secondaryCode || "").trim();
+    if (!nextSecondaryImage && secLookupCode) {
+      const secPhoto = findKnownPhotoForCode(secLookupCode);
+      if (secPhoto && secPhoto.trim()) {
+        nextSecondaryImage = secPhoto.trim();
+        resolvedCount++;
+        changed = true;
+      }
     }
-    return prod;
+
+    if (!changed) return prod;
+    return {
+      ...prod,
+      image: nextImage || prod.image,
+      secondaryImage: nextSecondaryImage || prod.secondaryImage,
+      duplicatePhoto: nextSecondaryImage ? false : prod.duplicatePhoto,
+    };
   });
 
   return {

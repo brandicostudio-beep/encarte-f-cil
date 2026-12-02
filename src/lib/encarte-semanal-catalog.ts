@@ -532,3 +532,132 @@ export function findSemanalVariations(
 
   return candidates;
 }
+
+const NON_FOOD_KEYWORDS = [
+  "AMACIANTE",
+  "AGUA SANITARIA",
+  "DETERGENTE",
+  "SABAO",
+  "SABONETE",
+  "DESINFETANTE",
+  "ALVEJANTE",
+  "LIMPADOR",
+  "DESENGORDURANTE",
+  "MULTI-USO",
+  "MULTIUSO",
+  "INSETICIDA",
+  "RATICIDA",
+  "PEDRA SANITARIA",
+  "ESPONJA",
+  "BOMBRIL",
+  "LA DE ACO",
+  "PAPEL HIGIENICO",
+  "PAPEL TOALHA",
+  "GUARDANAPO",
+  "FRALDA",
+  "SHAMPOO",
+  "CONDICIONADOR",
+  "CREME DE PENTEAR",
+  "HIDRATANTE",
+  "DESODORANTE",
+  "CREME DENTAL",
+  "ESCOVA DENTAL",
+  "ABSORVENTE",
+  "PRENDEDOR",
+  "VASSOURA",
+  "RODO",
+  "PANO DE CHAO",
+  "SACO DE LIXO",
+  "ALCOOL 46",
+  "ALCOOL 70",
+  "ALCOOL LIQUIDO",
+  "VELA",
+  "FOSFORO",
+  "PILHA",
+  "LAMPADA",
+  "RACAO",
+  "PASTA DE DENTE",
+  "ANTISSEPTICO",
+  "REMOVEDOR",
+  "LUSTRA MOVEIS",
+  "ODORIZADOR",
+  "AEROSSOL",
+  "CLORO",
+  "LIMPA VIDRO",
+  "LIMPA ALUMINIO",
+  "SODA CAUSTICA",
+];
+
+/**
+ * Classifica se um item do Encarte Semanal é NÃO-ALIMENTO (limpeza, higiene, perfumaria, bazar, pet).
+ */
+export function isNonFoodSemanalProduct(description: string, category?: string): boolean {
+  const cat = (category || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase();
+  if (cat) {
+    if (/\b(ALIMENTO|BEBIDA|MERCEARIA|BOMBONIERE|DOCE|MATINAL|LATICINIO|FRIOS)\b/.test(cat)) {
+      return false;
+    }
+    if (/\b(LIMPEZA|HIGIENE|PERFUMARIA|BAZAR|UTILIDADE|PET|NAO ALIMENTO)\b/.test(cat)) {
+      return true;
+    }
+  }
+
+  const norm = (description || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase();
+
+  return NON_FOOD_KEYWORDS.some((kw) => norm.includes(kw));
+}
+
+/**
+ * Extrai o volume/peso unitário normalizado (ex: "500ML", "2L", "1KG", "25G") ignorando multiplicadores de fardo (12X, 6X).
+ */
+export function extractSingleUnitVolumeLabel(raw: string): string | null {
+  if (!raw) return null;
+  const norm = raw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase();
+
+  // Tenta capturar padrão com multiplicador primeiro (ex: "12X1 LT" -> "1L", "6X500 ML" -> "500ML")
+  const packMatch = norm.match(/\b\d+\s*X\s*(\d+(?:[.,]\d+)?)\s*(LT|LITRO|LITROS|L|ML|KG|G|GR)\b/);
+  const match = packMatch || norm.match(/\b(\d+(?:[.,]\d+)?)\s*(LT|LITRO|LITROS|L|ML|KG|G|GR)\b/);
+  if (!match) return null;
+
+  const num = match[1].replace(",", ".");
+  let unit = match[2];
+  if (unit === "LT" || unit === "LITRO" || unit === "LITROS") unit = "L";
+  if (unit === "GR") unit = "G";
+  return `${num}${unit}`;
+}
+
+export function parseVolumeToBaseAmount(volLabel: string | null): number {
+  if (!volLabel) return 0;
+  const m = volLabel.match(/^(\d+(?:\.\d+)?)(ML|L|KG|G)$/);
+  if (!m) return 0;
+  const num = parseFloat(m[1]);
+  const unit = m[2];
+  return unit === "L" || unit === "KG" ? num * 1000 : num;
+}
+
+/**
+ * Monta descrição limpa de produto Principal com marca + volume(s) sem código e sem fragrância.
+ * Ex: ("AMACIANTE YPÊ AZUL 500ML", ["500ML", "2L"]) -> "AMACIANTE YPÊ 500ML/2L"
+ */
+export function buildPrincipalDescriptionWithVolumes(
+  rawDesc: string,
+  volumes: Array<string | null>
+): string {
+  const base = cleanPrincipalDescription(rawDesc);
+  const uniqueVols = Array.from(
+    new Set(volumes.map((v) => (v ? v.trim().toUpperCase() : "")).filter(Boolean))
+  ).sort((a, b) => parseVolumeToBaseAmount(a) - parseVolumeToBaseAmount(b));
+
+  if (!base) return uniqueVols.join("/");
+  if (uniqueVols.length === 0) return base;
+  return `${base} ${uniqueVols.join("/")}`;
+}

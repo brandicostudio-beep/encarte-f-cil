@@ -182,9 +182,18 @@ export const EncarteSemanalSourceModalContent: React.FC<EncarteSemanalSourceModa
       }
 
       // Tenta buscar fotos pendentes (ou em fallback CDN) na pasta oficial do Google Drive FOTOS PALM CESCOM
-      const codesToSync = updatedProducts
-        .filter((p) => p.code && (!p.image || p.image.includes("agilecdn.com.br")))
-        .map((p) => p.code);
+      const codesToSync = Array.from(
+        new Set(
+          updatedProducts.flatMap((p) => {
+            const list: string[] = [];
+            const primary = (p.code || p.originalCode || "").trim();
+            if (primary && (!p.image || p.image.includes("agilecdn.com.br"))) list.push(primary);
+            const sec = (p.secondaryCode || "").trim();
+            if (sec && (!p.secondaryImage || p.secondaryImage.includes("agilecdn.com.br"))) list.push(sec);
+            return list;
+          })
+        )
+      );
 
       let driveDownloaded = 0;
       if (codesToSync.length > 0) {
@@ -195,10 +204,19 @@ export const EncarteSemanalSourceModalContent: React.FC<EncarteSemanalSourceModa
         if (driveRes.ok && driveRes.photoByCode.size > 0) {
           setStagedProducts((prev) =>
             prev.map((p) => {
-              const drivePhoto = p.code ? driveRes.photoByCode.get(p.code.trim().toLowerCase()) : undefined;
-              if (drivePhoto) {
-                driveDownloaded++;
-                return { ...p, image: drivePhoto };
+              const primary = (p.code || p.originalCode || "").trim().toLowerCase();
+              const sec = (p.secondaryCode || "").trim().toLowerCase();
+              const drivePhoto = primary ? driveRes.photoByCode.get(primary) : undefined;
+              const driveSecPhoto = sec ? driveRes.photoByCode.get(sec) : undefined;
+              if (drivePhoto || driveSecPhoto) {
+                if (drivePhoto) driveDownloaded++;
+                if (driveSecPhoto) driveDownloaded++;
+                return {
+                  ...p,
+                  image: drivePhoto || p.image,
+                  secondaryImage: driveSecPhoto || p.secondaryImage,
+                  duplicatePhoto: driveSecPhoto ? false : p.duplicatePhoto,
+                };
               }
               return p;
             })

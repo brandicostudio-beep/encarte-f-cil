@@ -431,7 +431,7 @@ describe("Encarte Semanal - Regras de Negócio e Testes Obrigatórios", () => {
     const principalProd = result.products[1];
     expect(principalProd.isPrincipal).toBe(true);
     expect(principalProd.code).toBe(""); // Fica sem código na arte!
-    expect(principalProd.description).toBe("LIMPADOR SANITARIO Q BOA"); // Limpo de fragrância e 12x1 lt!
+    expect(principalProd.description).toBe("LIMPADOR SANITARIO Q BOA 1L"); // Limpo de fragrância e 12x1 lt!
   });
 
   // =========================================================================
@@ -1020,5 +1020,57 @@ describe("Encarte Semanal - Regras de Negócio e Testes Obrigatórios", () => {
     expect(slots[8]?.id).toBe("a8");
     expect(slots[9]?.id).toBe("a9");
     expect(slots[12]?.id).toBe("a0");
+  });
+
+  it("Teste 32: planilha separa Alimentos na Página 1 e Não-Alimentos automaticamente na Página 2", async () => {
+    const { parseEncarteSemanalSpreadsheet } = await import("./encarte-semanal-parser");
+    const XLSX = await import("xlsx");
+    const ws = XLSX.utils.json_to_sheet([
+      { Codigo: "25710", Descricao: "MAIONESE CASEIRA PET LIZA 500G", Principal: "NAO" },
+      { Codigo: "12288", Descricao: "AGUA SANITARIA YPE 2L", Principal: "NAO" },
+      { Codigo: "21061", Descricao: "MOLHO TOMATE TRAD. SACHE POMAROLA 300G", Principal: "NAO" },
+      { Codigo: "17728", Descricao: "AMACIANTE YPE ACONCHEGO 500ML", Principal: "NAO" },
+    ]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Ofertas");
+    const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+
+    const res = await parseEncarteSemanalSpreadsheet(buf, "teste.xlsx");
+    expect(res.success).toBe(true);
+    const foods = res.products.filter((p) => p.pageIndex === 1);
+    const nonFoods = res.products.filter((p) => p.pageIndex === 2);
+    expect(foods.map((p) => p.code)).toEqual(["25710", "21061"]);
+    expect(nonFoods.map((p) => p.code)).toEqual(["12288", "17728"]);
+  });
+
+  it("Teste 33: Principal na planilha limpa fragrância, une volumes 500ML/2L no mesmo box com 500ML menor que 2L", async () => {
+    const { parseEncarteSemanalSpreadsheet } = await import("./encarte-semanal-parser");
+    const XLSX = await import("xlsx");
+    const ws = XLSX.utils.json_to_sheet([
+      { Codigo: "3001", Descricao: "AMACIANTE YPE AZUL 500ML", Principal: "SIM" },
+      { Codigo: "3002", Descricao: "AMACIANTE YPE ROSA 2L", Principal: "SIM" },
+      { Codigo: "17728", Descricao: "PEDRA SANITARIA AROMAS DO CAMPO TRIEX 25G", Principal: "SIM" },
+    ]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Ofertas");
+    const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+
+    const res = await parseEncarteSemanalSpreadsheet(buf, "principais.xlsx");
+    expect(res.success).toBe(true);
+    expect(res.products).toHaveLength(2);
+
+    const amaciante = res.products[0];
+    expect(amaciante.isPrincipal).toBe(true);
+    expect(amaciante.code).toBe("");
+    expect(amaciante.description).toBe("AMACIANTE YPE 500ML/2L");
+    expect(amaciante.originalCode).toBe("3001");
+    expect(amaciante.secondaryCode).toBe("3002");
+    expect(amaciante.duplicatePhoto).toBe(false);
+    expect(amaciante.scale!).toBeLessThan(amaciante.scale2!);
+
+    const pedra = res.products[1];
+    expect(pedra.isPrincipal).toBe(true);
+    expect(pedra.code).toBe("");
+    expect(pedra.description).toBe("PEDRA SANITARIA TRIEX 25G");
   });
 });

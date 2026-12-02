@@ -13,9 +13,14 @@ import type {
 import { normalizeHeader } from "./spreadsheet-parser";
 import { getActiveSnapshot } from "./painel-validade-storage";
 import {
+  buildPrincipalDescriptionWithVolumes,
   cleanPrincipalDescription,
-  lookupProductByCode,
+  extractSingleUnitVolumeLabel,
   fetchCescomProductOnline,
+  findSemanalVariations,
+  isNonFoodSemanalProduct,
+  lookupProductByCode,
+  parseVolumeToBaseAmount,
 } from "./encarte-semanal-catalog";
 
 export function parseBooleanFlag(val: any): boolean {
@@ -200,9 +205,21 @@ export async function parseEncarteSemanalSpreadsheet(
     );
   });
 
+  // 5. Identificar coluna de Categoria/Departamento opcional (Alimento vs Limpeza/Higiene)
+  const categoryKey = headerKeys.find((k) => {
+    const n = normalizeHeader(k);
+    return (
+      n.includes("categ") ||
+      n.includes("depart") ||
+      n.includes("grupo") ||
+      n.includes("setor") ||
+      n === "tipo"
+    );
+  });
+
   const warnings: string[] = [];
   const errors: string[] = [];
-  const products: EncarteSemanalProduct[] = [];
+  const rawParsed: Array<EncarteSemanalProduct & { _category?: string }> = [];
   const seenCodes = new Set<string>();
 
   rows.forEach((row, index) => {
@@ -212,6 +229,7 @@ export async function parseEncarteSemanalSpreadsheet(
     let description = String(row[descKey] || "").trim();
     const isPrincipalFlag = principalKey ? parseBooleanFlag(row[principalKey]) : false;
     const limit = limitKey && row[limitKey] ? String(row[limitKey]).trim() : undefined;
+    const category = categoryKey && row[categoryKey] ? String(row[categoryKey]).trim() : undefined;
 
     // Se ambos estão vazios, ignora
     if (!code && !description) {
@@ -233,7 +251,6 @@ export async function parseEncarteSemanalSpreadsheet(
       lowerCode === "ref";
 
     if (isHeaderRow) {
-      // Ignora silenciosamente a linha de cabeçalho
       return;
     }
 
@@ -241,21 +258,27 @@ export async function parseEncarteSemanalSpreadsheet(
     if (isPrincipalFlag) {
       const originalCode = code;
       const originalDescription = description;
-      const cleanDesc = description ? cleanPrincipalDescription(description) : "";
+      const vol = extractSingleUnitVolumeLabel(originalDescription);
+      const cleanDesc = originalDescription
+        ? buildPrincipalDescriptionWithVolumes(originalDescription, [vol])
+        : "";
 
-      products.push({
+      rawParsed.push({
         id: `semanal_${originalCode || "principal"}_${index}`,
         code: "",
         description: cleanDesc,
         isPrincipal: true,
+        duplicatePhoto: true,
         limit,
-        scale: 1.15,
+        scale: 1.05,
+        scale2: 1.05,
         offsetX: 0,
         offsetY: 0,
         overlapY: 8,
         included: true,
         originalCode,
         originalDescription,
+        _category: category,
       });
       return;
     }
@@ -295,7 +318,7 @@ export async function parseEncarteSemanalSpreadsheet(
       }
     }
 
-    products.push({
+    rawParsed.push({
       id: `semanal_${originalCode}_${index}`,
       code,
       description,
@@ -308,7 +331,86 @@ export async function parseEncarteSemanalSpreadsheet(
       included: true,
       originalCode,
       originalDescription,
+      _category: category,
     });
+  });
+
+  // Agrupamento inteligente de Principais da mesma família/marca (mesmo volume ou volumes diferentes ex: 500ML/2L)
+  const products: Array<EncarteSemanalProduct & { _category?: string }> = [];
+  const principalGroups = new Map<string, Array<EncarteSemanalProduct & { _category?: string }>>();
+  const consumedIndices = new Set<number>();
+
+  rawParsed.forEach((p, idx) => {
+    if (!p.isPrincipal) return;
+    const baseKey = cleanPrincipalDescription(p.originalDescription || p.description);
+    if (!baseKey || baseKey.length < 3) return;
+    const group = principalGroups.get(baseKey) || [];
+    group.push(p);
+    principalGroups.set(baseKey, group);
+    consumedIndices.add(idx);
+  });
+
+  const mergedPrincipalByFirstKey = new Map<string, EncarteSemanalProduct & { _category?: string }>();
+  for (const [baseKey, group] of principalGroups.entries()) {
+    if (group.length >= 2) {
+      const sortedByVol = [...group].sort(
+        (a, b) =>
+          parseVolumeToBaseAmount(extractSingleUnitVolumeLabel(a.originalDescription || a.description)) -
+          parseVolumeToBaseAmount(extractSingleUnitVolumeLabel(b.originalDescription || b.description))
+      );
+      const first = sortedByVol[0];
+      const second = sortedByVol[sortedByVol.length - 1];
+      const vol1 = extractSingleUnitVolumeLabel(first.originalDescription || first.description);
+      const vol2 = extractSingleUnitVolumeLabel(second.originalDescription || second.description);
+      const mergedDesc = buildPrincipalDescriptionWithVolumes(
+        first.originalDescription || first.description,
+        [vol1, vol2]
+      );
+      const amt1 = parseVolumeToBaseAmount(vol1);
+      const amt2 = parseVolumeToBaseAmount(vol2);
+      const hasDiffVol = amt1 > 0 && amt2 > 0 && amt1 !== amt2;
+
+      mergedPrincipalByFirstKey.set(baseKey, {
+        ...first,
+        code: "",
+        description: mergedDesc,
+        secondaryCode: second.originalCode || second.code || undefined,
+        duplicatePhoto: false,
+        scale: hasDiffVol ? 0.84 : 1.0,
+        scale2: hasDiffVol ? 1.22 : 1.0,
+      });
+    } else if (group.length === 1) {
+      const single = group[0];
+      const origDesc = single.originalDescription || single.description;
+      const origCode = single.originalCode || single.code;
+      const vol = extractSingleUnitVolumeLabel(origDesc);
+      const vars = findSemanalVariations(origDesc, origCode);
+      const sameVolVar = vars.find(
+        (v) => extractSingleUnitVolumeLabel(v.description) === vol && v.code !== origCode
+      );
+      const bestVar = sameVolVar || vars[0];
+      mergedPrincipalByFirstKey.set(baseKey, {
+        ...single,
+        code: "",
+        description: buildPrincipalDescriptionWithVolumes(origDesc, [vol]),
+        secondaryCode: bestVar?.code || single.secondaryCode,
+        secondaryImage: bestVar?.image || single.secondaryImage,
+        duplicatePhoto: bestVar ? false : single.duplicatePhoto,
+      });
+    }
+  }
+
+  const emittedPrincipalKeys = new Set<string>();
+  rawParsed.forEach((p, idx) => {
+    if (!consumedIndices.has(idx)) {
+      products.push(p);
+      return;
+    }
+    const baseKey = cleanPrincipalDescription(p.originalDescription || p.description);
+    if (emittedPrincipalKeys.has(baseKey)) return;
+    emittedPrincipalKeys.add(baseKey);
+    const merged = mergedPrincipalByFirstKey.get(baseKey);
+    if (merged) products.push(merged);
   });
 
   // Se houver produtos sem descrição preenchida na planilha, tenta buscar automaticamente do site https://www.cescom.com.br/
@@ -331,12 +433,61 @@ export async function parseEncarteSemanalSpreadsheet(
     } catch {}
   }
 
+  // Separação automática de páginas: Página 1 = Alimentos, Nova Página = Não-Alimentos (Limpeza/Higiene/Bazar)
+  const foodItems: EncarteSemanalProduct[] = [];
+  const nonFoodItems: EncarteSemanalProduct[] = [];
+
+  for (const item of products) {
+    const { _category, ...cleanItem } = item;
+    if (isNonFoodSemanalProduct(cleanItem.originalDescription || cleanItem.description, _category)) {
+      nonFoodItems.push(cleanItem);
+    } else {
+      foodItems.push(cleanItem);
+    }
+  }
+
+  const paginatedProducts: EncarteSemanalProduct[] = [];
+  if (foodItems.length > 0 && nonFoodItems.length > 0) {
+    foodItems.forEach((item, idx) => {
+      const pageIndex = Math.floor(idx / 20) + 1;
+      const pageSlotIndex = idx % 20;
+      paginatedProducts.push({
+        ...item,
+        pageIndex,
+        pageSlotIndex,
+        slotIndex: idx,
+      });
+    });
+
+    const nonFoodStartPage = Math.ceil(foodItems.length / 20) + 1;
+    nonFoodItems.forEach((item, idx) => {
+      const pageIndex = nonFoodStartPage + Math.floor(idx / 20);
+      const pageSlotIndex = idx % 20;
+      paginatedProducts.push({
+        ...item,
+        pageIndex,
+        pageSlotIndex,
+        slotIndex: (nonFoodStartPage - 1) * 20 + idx,
+      });
+    });
+  } else {
+    const singleGroup = foodItems.length > 0 ? foodItems : nonFoodItems;
+    singleGroup.forEach((item, idx) => {
+      paginatedProducts.push({
+        ...item,
+        pageIndex: Math.floor(idx / 20) + 1,
+        pageSlotIndex: idx % 20,
+        slotIndex: idx,
+      });
+    });
+  }
+
   return {
-    success: products.length > 0,
-    products,
+    success: paginatedProducts.length > 0,
+    products: paginatedProducts,
     warnings,
     errors,
     totalRows: rows.length,
-    validRows: products.length,
+    validRows: paginatedProducts.length,
   };
 }
