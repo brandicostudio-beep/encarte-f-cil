@@ -263,6 +263,8 @@ const onlineProductCache = new Map<string, ProductSuggestion>();
  * caso o código não esteja na planilha anexada nem no catálogo local.
  * Retorna código, descrição oficial e URL da foto em alta resolução.
  */
+const inFlightOnlineProducts = new Map<string, Promise<ProductSuggestion | null>>();
+
 export async function fetchCescomProductOnline(code: string): Promise<ProductSuggestion | null> {
   const cleanCode = code.trim();
   if (!cleanCode) return null;
@@ -283,35 +285,51 @@ export async function fetchCescomProductOnline(code: string): Promise<ProductSug
     }
   } catch {}
 
-  // Consulta o endpoint de proxy /api/cescom-product
-  try {
-    const res = await fetch(`/api/cescom-product?code=${encodeURIComponent(cleanCode)}`);
-    if (res.ok) {
-      const data = await res.json();
-      if (data.ok && data.product && data.product.description) {
-        const prod: ProductSuggestion = {
-          code: cleanCode,
-          description: data.product.description.toUpperCase(),
-          image: data.product.image || findKnownPhotoForCode(cleanCode),
-          source: "cescom",
-        };
-        onlineProductCache.set(cleanCode, prod);
-        try {
-          if (typeof window !== "undefined" && window.localStorage) {
-            localStorage.setItem(`cescom_online_prod_${cleanCode}`, JSON.stringify(prod));
-          }
-        } catch {}
-        return prod;
-      }
-    }
-  } catch (err) {
-    console.warn(`Aviso ao buscar produto ${cleanCode} no site cescom.com.br:`, err);
+  if (inFlightOnlineProducts.has(cleanCode)) {
+    return inFlightOnlineProducts.get(cleanCode)!;
   }
 
-  return null;
+  // Consulta o endpoint de proxy /api/cescom-product com timeout de 6.5s e deduplicação
+  const promise = (async () => {
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 6500) : null;
+    try {
+      const res = await fetch(`/api/cescom-product?code=${encodeURIComponent(cleanCode)}`, {
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.ok && data.product && data.product.description) {
+          const prod: ProductSuggestion = {
+            code: cleanCode,
+            description: data.product.description.toUpperCase(),
+            image: data.product.image || findKnownPhotoForCode(cleanCode),
+            source: "cescom",
+          };
+          onlineProductCache.set(cleanCode, prod);
+          try {
+            if (typeof window !== "undefined" && window.localStorage) {
+              localStorage.setItem(`cescom_online_prod_${cleanCode}`, JSON.stringify(prod));
+            }
+          } catch {}
+          return prod;
+        }
+      }
+    } catch (err) {
+      console.warn(`Aviso ao buscar produto ${cleanCode} no site cescom.com.br:`, err);
+    } finally {
+      if (timer) clearTimeout(timer);
+      inFlightOnlineProducts.delete(cleanCode);
+    }
+    return null;
+  })();
+
+  inFlightOnlineProducts.set(cleanCode, promise);
+  return promise;
 }
 
 const onlineSearchCache = new Map<string, ProductSuggestion[]>();
+const inFlightOnlineSearches = new Map<string, Promise<ProductSuggestion[]>>();
 
 /**
  * Busca múltiplos produtos no site oficial da Cescom por descrição ou código.
@@ -327,29 +345,43 @@ export async function searchCescomProductsOnline(
   if (onlineSearchCache.has(cacheKey)) {
     return onlineSearchCache.get(cacheKey)!;
   }
-
-  try {
-    const res = await fetch(`/api/cescom-product?q=${encodeURIComponent(cleanQuery)}`);
-    if (res.ok) {
-      const data = await res.json();
-      if (data.ok && Array.isArray(data.products)) {
-        const mapped: ProductSuggestion[] = data.products
-          .slice(0, limit)
-          .map((item: { code: string; description: string; image?: string }) => ({
-            code: String(item.code).trim(),
-            description: String(item.description || "").toUpperCase(),
-            image: findKnownPhotoForCode(String(item.code).trim()) || item.image || "",
-            source: "cescom" as const,
-          }));
-        onlineSearchCache.set(cacheKey, mapped);
-        return mapped;
-      }
-    }
-  } catch (err) {
-    console.warn(`Aviso ao pesquisar "${cleanQuery}" no site cescom.com.br:`, err);
+  if (inFlightOnlineSearches.has(cacheKey)) {
+    return inFlightOnlineSearches.get(cacheKey)!;
   }
 
-  return [];
+  const promise = (async () => {
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 6500) : null;
+    try {
+      const res = await fetch(`/api/cescom-product?q=${encodeURIComponent(cleanQuery)}`, {
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.ok && Array.isArray(data.products)) {
+          const mapped: ProductSuggestion[] = data.products
+            .slice(0, limit)
+            .map((item: { code: string; description: string; image?: string }) => ({
+              code: String(item.code).trim(),
+              description: String(item.description || "").toUpperCase(),
+              image: findKnownPhotoForCode(String(item.code).trim()) || item.image || "",
+              source: "cescom" as const,
+            }));
+          onlineSearchCache.set(cacheKey, mapped);
+          return mapped;
+        }
+      }
+    } catch (err) {
+      console.warn(`Aviso ao pesquisar "${cleanQuery}" no site cescom.com.br:`, err);
+    } finally {
+      if (timer) clearTimeout(timer);
+      inFlightOnlineSearches.delete(cacheKey);
+    }
+    return [];
+  })();
+
+  inFlightOnlineSearches.set(cacheKey, promise);
+  return promise;
 }
 
 /**

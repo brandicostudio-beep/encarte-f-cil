@@ -217,17 +217,20 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
   useEffect(() => {
     let active = true;
     const targetCode = (product?.code || codeQuery.split(/[/,]+/)[0] || "").trim();
-    if (directPrimaryGramatura || !targetCode || !/^\d+$/.test(targetCode)) {
+    if (directPrimaryGramatura || targetCode.length < 2 || !/^\d+$/.test(targetCode)) {
       setFetchedPrimaryGramatura(null);
       return;
     }
-    fetchCescomProductOnline(targetCode).then((online) => {
-      if (!active || !online) return;
-      const gram = extractProductGramatura(online.description);
-      if (gram) setFetchedPrimaryGramatura(gram);
-    });
+    const timer = setTimeout(() => {
+      fetchCescomProductOnline(targetCode).then((online) => {
+        if (!active || !online) return;
+        const gram = extractProductGramatura(online.description);
+        if (gram) setFetchedPrimaryGramatura(gram);
+      });
+    }, 320);
     return () => {
       active = false;
+      clearTimeout(timer);
     };
   }, [directPrimaryGramatura, product?.code, codeQuery]);
 
@@ -372,11 +375,11 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
     setDescription(suggestion.description);
     setShowSuggestions(false);
 
-    // Puxa a foto priorizando Pasta Local > Validade/Encartes > Google Drive (evita foto com fundo do site quando houver na pasta/Drive)
+    // Puxa a foto priorizando cache local instantâneo > Pasta Local > Google Drive > site Cescom
     setIsLoadingPhoto(true);
     let photo =
-      (await fetchLocalFolderHandlePhotoForCode(suggestion.code)) ||
       findLocalOrCachedPhotoForCode(suggestion.code) ||
+      (await fetchLocalFolderHandlePhotoForCode(suggestion.code)) ||
       (await fetchSingleDrivePhotoForCode(suggestion.code));
 
     if (!photo) {
@@ -424,9 +427,10 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
     setShowSecSuggestions(false);
     setIsLoadingPhoto(true);
 
+    // Puxa a foto priorizando cache local instantâneo > Pasta Local > Google Drive > site Cescom
     let photo =
-      (await fetchLocalFolderHandlePhotoForCode(suggestion.code)) ||
       findLocalOrCachedPhotoForCode(suggestion.code) ||
+      (await fetchLocalFolderHandlePhotoForCode(suggestion.code)) ||
       (await fetchSingleDrivePhotoForCode(suggestion.code));
 
     if (!photo) {
@@ -480,34 +484,44 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
       let lookedUp1 = lookupProductByCode(primaryCode);
       let lookedUp2 = lookupProductByCode(secCode);
 
-      // Se não encontrou no catálogo/planilha, busca no site https://www.cescom.com.br/
-      if (!lookedUp1.description || lookedUp1.description.startsWith("PRODUTO ")) {
+      // Se não encontrou no catálogo/planilha, busca em paralelo no site https://www.cescom.com.br/
+      const needOnline1 = !lookedUp1.description || lookedUp1.description.startsWith("PRODUTO ");
+      const needOnline2 = !lookedUp2.description || lookedUp2.description.startsWith("PRODUTO ");
+      if (needOnline1 || needOnline2) {
         setIsSearchingCescom(true);
-        const online1 = await fetchCescomProductOnline(primaryCode);
+        const [online1, online2] = await Promise.all([
+          needOnline1 ? fetchCescomProductOnline(primaryCode) : Promise.resolve(null),
+          needOnline2 ? fetchCescomProductOnline(secCode) : Promise.resolve(null),
+        ]);
         if (online1) lookedUp1 = online1;
-        setIsSearchingCescom(false);
-      }
-      if (!lookedUp2.description || lookedUp2.description.startsWith("PRODUTO ")) {
-        setIsSearchingCescom(true);
-        const online2 = await fetchCescomProductOnline(secCode);
         if (online2) lookedUp2 = online2;
         setIsSearchingCescom(false);
       }
 
-      if (!photo1) {
-        photo1 =
-          (await fetchLocalFolderHandlePhotoForCode(primaryCode)) ||
-          findLocalOrCachedPhotoForCode(primaryCode) ||
-          (await fetchSingleDrivePhotoForCode(primaryCode)) ||
-          resolveBestPhotoForCode(primaryCode, lookedUp1.image) || "";
-      }
-      if (!photo2) {
-        photo2 =
-          (await fetchLocalFolderHandlePhotoForCode(secCode)) ||
-          findLocalOrCachedPhotoForCode(secCode) ||
-          (await fetchSingleDrivePhotoForCode(secCode)) ||
-          resolveBestPhotoForCode(secCode, lookedUp2.image) || "";
-      }
+      const [resolvedP1, resolvedP2] = await Promise.all([
+        photo1
+          ? Promise.resolve(photo1)
+          : Promise.resolve(findLocalOrCachedPhotoForCode(primaryCode)).then(
+              async (cached) =>
+                cached ||
+                (await fetchLocalFolderHandlePhotoForCode(primaryCode)) ||
+                (await fetchSingleDrivePhotoForCode(primaryCode)) ||
+                resolveBestPhotoForCode(primaryCode, lookedUp1.image) ||
+                ""
+            ),
+        photo2
+          ? Promise.resolve(photo2)
+          : Promise.resolve(findLocalOrCachedPhotoForCode(secCode)).then(
+              async (cached) =>
+                cached ||
+                (await fetchLocalFolderHandlePhotoForCode(secCode)) ||
+                (await fetchSingleDrivePhotoForCode(secCode)) ||
+                resolveBestPhotoForCode(secCode, lookedUp2.image) ||
+                ""
+            ),
+      ]);
+      photo1 = resolvedP1;
+      photo2 = resolvedP2;
       if (!newDesc) {
         const d1 = lookedUp1.description;
         const d2 = lookedUp2.description;
@@ -519,11 +533,11 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
       }
     } else {
       let lookedUp = lookupProductByCode(trimmed);
-      // Busca primeiro na Pasta Local conectada, cache local e pasta oficial do Google Drive antes do site Cescom
+      // Busca primeiro no cache instantâneo, depois Pasta Local e Google Drive antes do site Cescom
       if (!photo1) {
         photo1 =
-          (await fetchLocalFolderHandlePhotoForCode(trimmed)) ||
           findLocalOrCachedPhotoForCode(trimmed) ||
+          (await fetchLocalFolderHandlePhotoForCode(trimmed)) ||
           (await fetchSingleDrivePhotoForCode(trimmed)) || "";
       }
       // Se não estiver na planilha/catálogo local, consulta o site https://www.cescom.com.br/
