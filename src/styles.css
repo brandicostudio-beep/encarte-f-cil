@@ -69,6 +69,14 @@
 }
 
 :root {
+  --banner-ink: oklch(0.13 0.01 20);
+  --banner-paper: oklch(0.99 0 0);
+  --banner-edge: oklch(0.25 0.012 20);
+  --banner-neon-red: oklch(0.67 0.245 25);
+  --banner-neon-cyan: oklch(0.84 0.145 195);
+  --banner-neon-gold: oklch(0.88 0.16 85);
+  --banner-neon-green: oklch(0.8 0.2 145);
+  --banner-neon-pink: oklch(0.76 0.21 345);
   --radius: 0.5rem;
   --background: oklch(0.975 0.012 85);
   --brand: oklch(0.55 0.21 27);
@@ -235,3 +243,44 @@ button[data-lovable] {
   clip: rect(0, 0, 0, 0) !important;
   z-index: -9999 !important;
 }
+
+/* Banner editor is scoped: existing flyer colors and layouts stay unchanged. */
+.banner-workspace {
+  --background: oklch(0.17 0.004 50);
+  --foreground: oklch(0.94 0.005 50);
+  --card: oklch(0.215 0.004 50);
+  --card-foreground: var(--foreground);
+  --primary: var(--banner-neon-red);
+  --primary-foreground: var(--banner-paper);
+  --secondary: oklch(0.31 0.028 25);
+  --secondary-foreground: oklch(0.95 0.04 25);
+  --accent: oklch(0.29 0.015 25);
+  --accent-foreground: var(--foreground);
+  --muted: oklch(0.28 0.004 50);
+  --muted-foreground: oklch(0.73 0.005 50);
+  --input: oklch(0.36 0.006 50);
+  --border: oklch(0.32 0.005 50);
+  --ring: var(--banner-neon-red);
+  font-family: var(--font-sans);
+  letter-spacing: 0;
+}
+.banner-layout { display: grid; grid-template-columns: 260px minmax(0,1fr) 270px; align-items: start; }
+.banner-products, .banner-properties { min-width: 0; min-height: calc(100vh - 124px); }
+.banner-select { width: 100%; min-width: 0; border: 1px solid var(--border); border-radius: 6px; padding: 8px; background: var(--card); color: var(--foreground); font-size: 13px; }
+.banner-product-list { max-height: 470px; overflow: auto; }
+.banner-product-row { display: flex; gap: 8px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+.banner-product-row input { accent-color: var(--primary); flex-shrink: 0; }
+.banner-stage-area { display: flex; justify-content: center; align-items: start; min-height: 350px; padding: 20px 8px; }
+.banner-stage { width: 100%; position: relative; background: var(--banner-ink); isolation: isolate; }
+.banner-stage-story, .banner-stage-encarte { max-width: 440px; }
+.banner-selection { position: absolute; pointer-events: none; outline: 1.5px solid var(--banner-neon-cyan); z-index: 2; }
+.banner-resize-handle { position: absolute; right: -7px; bottom: -7px; width: 14px; height: 14px; padding: 0; pointer-events: auto; background: var(--banner-neon-cyan); border: 1px solid var(--banner-paper); border-radius: 2px; cursor: nwse-resize; touch-action: none; }
+.banner-swatch { width: 30px; height: 30px; color: var(--banner-ink); }
+.banner-swatch-red { background: var(--banner-neon-red); }
+.banner-swatch-cyan { background: var(--banner-neon-cyan); }
+.banner-swatch-gold { background: var(--banner-neon-gold); }
+.banner-swatch-green { background: var(--banner-neon-green); }
+.banner-swatch-pink { background: var(--banner-neon-pink); }
+.banner-properties label { font-size: 12px; }
+@media (max-width: 1190px) { .banner-layout { grid-template-columns: 230px minmax(0,1fr); } .banner-properties { grid-column: 1 / -1; min-height: 0; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 20px; border-top: 1px solid var(--border); } }
+@media (max-width: 700px) { .banner-layout { display: flex; flex-direction: column; } .banner-main { order: 0; width: 100%; } .banner-products { order: 1; width: 100%; min-height: 0; border-top: 1px solid var(--border); } .banner-properties { order: 2; display: block; width: 100%; } .banner-product-list { max-height: 240px; } .banner-stage-area { min-height: 0; padding: 8px 0; } .banner-stage-story, .banner-stage-encarte { max-width: 310px; } .banner-product-list { max-height: 240px; } }

@@ -501,7 +501,8 @@ export async function exportEncarteSemanalPageAsPng(
  */
 export async function exportAllEncarteSemanalPagesAsZip(
   pages: EncarteSemanalProduct[][],
-  config: EncarteSemanalConfig
+  config: EncarteSemanalConfig,
+  onProgress?: (current: number, total: number) => void
 ): Promise<void> {
   const JSZip = (await import("jszip")).default;
   const zip = new JSZip();
@@ -509,6 +510,7 @@ export async function exportAllEncarteSemanalPagesAsZip(
 
   for (let i = 0; i < pages.length; i++) {
     const pageNum = i + 1;
+    onProgress?.(pageNum, pages.length);
     const pageProducts = pages[i];
     const pageConfig: EncarteSemanalConfig = {
       ...config,

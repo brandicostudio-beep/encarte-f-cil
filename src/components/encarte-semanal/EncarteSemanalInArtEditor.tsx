@@ -474,8 +474,8 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
     let newDesc = isCodeChanged ? "" : description.trim();
 
     if (parts.length >= 2) {
-      primaryCode = parts[0];
-      secCode = parts[1];
+      primaryCode = parts[0] ?? trimmed;
+      secCode = parts[1] ?? "";
 
       let lookedUp1 = lookupProductByCode(primaryCode);
       let lookedUp2 = lookupProductByCode(secCode);
@@ -499,14 +499,14 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
           (await fetchLocalFolderHandlePhotoForCode(primaryCode)) ||
           findLocalOrCachedPhotoForCode(primaryCode) ||
           (await fetchSingleDrivePhotoForCode(primaryCode)) ||
-          resolveBestPhotoForCode(primaryCode, lookedUp1.image);
+          resolveBestPhotoForCode(primaryCode, lookedUp1.image) || "";
       }
       if (!photo2) {
         photo2 =
           (await fetchLocalFolderHandlePhotoForCode(secCode)) ||
           findLocalOrCachedPhotoForCode(secCode) ||
           (await fetchSingleDrivePhotoForCode(secCode)) ||
-          resolveBestPhotoForCode(secCode, lookedUp2.image);
+          resolveBestPhotoForCode(secCode, lookedUp2.image) || "";
       }
       if (!newDesc) {
         const d1 = lookedUp1.description;
@@ -524,7 +524,7 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
         photo1 =
           (await fetchLocalFolderHandlePhotoForCode(trimmed)) ||
           findLocalOrCachedPhotoForCode(trimmed) ||
-          (await fetchSingleDrivePhotoForCode(trimmed));
+          (await fetchSingleDrivePhotoForCode(trimmed)) || "";
       }
       // Se não estiver na planilha/catálogo local, consulta o site https://www.cescom.com.br/
       if (!newDesc || newDesc.startsWith("PRODUTO ") || !lookedUp.description || lookedUp.description.startsWith("PRODUTO ")) {
@@ -536,7 +536,7 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
         setIsSearchingCescom(false);
       }
       if (!newDesc || newDesc.startsWith("PRODUTO ")) newDesc = lookedUp.description;
-      if (!photo1) photo1 = resolveBestPhotoForCode(trimmed, lookedUp.image);
+      if (!photo1) photo1 = resolveBestPhotoForCode(trimmed, lookedUp.image) || "";
     }
 
     setDescription(newDesc);

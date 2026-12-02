@@ -1,5 +1,11 @@
 # Roadmap
 
+## Banners e Story — editor separado
+- [x] Usar artes Home 1920×480, Mobile 600×400 e Story 1080×1920, com fundo substituível
+- [x] Selecionar produtos por encarte/página ou código/nome, recorte de fundo, arrasto, tamanho e camadas
+- [x] Placa e datas do Story editáveis, selo neon personalizado e aplicação em cópia PNG de encarte
+- [x] Exportar PNG exato, salvar rascunhos isolados e verificar fluxo e regressões
+
 ## Edição do Encarte Semanal — isolada da validade
 - [x] Um ou vários códigos por box, buscar a foto de cada código e fonte da barra ajustável
 - [x] Desfazer Ctrl+Z, arrastar e redimensionar fotos, sobrepor fotos e descrição com quebras de linha

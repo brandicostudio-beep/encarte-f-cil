@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AcessoRouteImport } from './routes/acesso'
+import { Route as BannersRouteImport } from './routes/banners'
 import { Route as ColecoesRouteImport } from './routes/colecoes'
 import { Route as EncarteSemanalRouteImport } from './routes/encarte-semanal'
 import { Route as PainelValidadeRouteImport } from './routes/painel-validade'
@@ -23,6 +24,11 @@ const IndexRoute = IndexRouteImport.update({
 const AcessoRoute = AcessoRouteImport.update({
   id: '/acesso',
   path: '/acesso',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BannersRoute = BannersRouteImport.update({
+  id: '/banners',
+  path: '/banners',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ColecoesRoute = ColecoesRouteImport.update({
@@ -44,6 +50,7 @@ const PainelValidadeRoute = PainelValidadeRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/acesso': typeof AcessoRoute
+  '/banners': typeof BannersRoute
   '/colecoes': typeof ColecoesRoute
   '/encarte-semanal': typeof EncarteSemanalRoute
   '/painel-validade': typeof PainelValidadeRoute
@@ -51,6 +58,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/acesso': typeof AcessoRoute
+  '/banners': typeof BannersRoute
   '/colecoes': typeof ColecoesRoute
   '/encarte-semanal': typeof EncarteSemanalRoute
   '/painel-validade': typeof PainelValidadeRoute
@@ -59,6 +67,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/acesso': typeof AcessoRoute
+  '/banners': typeof BannersRoute
   '/colecoes': typeof ColecoesRoute
   '/encarte-semanal': typeof EncarteSemanalRoute
   '/painel-validade': typeof PainelValidadeRoute
@@ -66,13 +75,25 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/acesso' | '/colecoes' | '/encarte-semanal' | '/painel-validade'
+    | '/'
+    | '/acesso'
+    | '/banners'
+    | '/colecoes'
+    | '/encarte-semanal'
+    | '/painel-validade'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/acesso' | '/colecoes' | '/encarte-semanal' | '/painel-validade'
+  to:
+    | '/'
+    | '/acesso'
+    | '/banners'
+    | '/colecoes'
+    | '/encarte-semanal'
+    | '/painel-validade'
   id:
     | '__root__'
     | '/'
     | '/acesso'
+    | '/banners'
     | '/colecoes'
     | '/encarte-semanal'
     | '/painel-validade'
@@ -81,6 +102,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AcessoRoute: typeof AcessoRoute
+  BannersRoute: typeof BannersRoute
   ColecoesRoute: typeof ColecoesRoute
   EncarteSemanalRoute: typeof EncarteSemanalRoute
   PainelValidadeRoute: typeof PainelValidadeRoute
@@ -100,6 +122,13 @@ declare module '@tanstack/react-router' {
       path: '/acesso'
       fullPath: '/acesso'
       preLoaderRoute: typeof AcessoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/banners': {
+      id: '/banners'
+      path: '/banners'
+      fullPath: '/banners'
+      preLoaderRoute: typeof BannersRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/colecoes': {
@@ -129,6 +158,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AcessoRoute: AcessoRoute,
+  BannersRoute: BannersRoute,
   ColecoesRoute: ColecoesRoute,
   EncarteSemanalRoute: EncarteSemanalRoute,
   PainelValidadeRoute: PainelValidadeRoute,

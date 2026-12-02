@@ -641,20 +641,16 @@ describe("Encarte Semanal - Regras de Negócio e Testes Obrigatórios", () => {
       registerLocalFolderPhotos(
         [
           {
-            code: "25710",
+            extractedCode: "25710",
             filename: "25710.jpg",
             dataUrl: "data:image/jpeg;base64,LOCAL_JPG",
             source: "upload",
-            suffixOrder: 0,
-            suffixLabel: "",
           },
           {
-            code: "25710",
+            extractedCode: "25710",
             filename: "25710.png",
             dataUrl: "data:image/png;base64,LOCAL_PNG_TRANSPARENTE",
             source: "upload",
-            suffixOrder: 0,
-            suffixLabel: "",
           },
         ],
         "Fotos_Palm"
@@ -831,6 +827,7 @@ describe("Encarte Semanal - Regras de Negócio e Testes Obrigatórios", () => {
       code: "25710",
       description: "MAIONESE LIZA",
       image: "data:image/png;base64,maionese",
+      source: "custom",
     });
 
     expect(created.duplicatePhoto).toBe(true);

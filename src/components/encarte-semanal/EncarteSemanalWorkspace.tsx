@@ -68,6 +68,7 @@ import { EncarteSemanalProductModal } from "./EncarteSemanalProductModal";
 import { EncarteSemanalGridConfigModal } from "./EncarteSemanalGridConfigModal";
 import { EncarteSemanalSourceModal } from "./EncarteSemanalSourceModal";
 import { EncarteSemanalInArtEditor } from "./EncarteSemanalInArtEditor";
+import { cleanPrincipalDescription } from "@/lib/encarte-semanal-catalog";
 import { NavigationDrawer } from "@/components/encarte/NavigationDrawer";
 import { useNavigate } from "@tanstack/react-router";
 import { clearClientSession } from "@/lib/auth-constants";
@@ -490,9 +491,11 @@ export const EncarteSemanalWorkspace: React.FC = () => {
   const handleOpenRecentFlyer = (recent: RecentSemanalFlyer) => {
     applyLoadedProject({
       version: 1,
-      type: "encarte-semanal",
+      format: "encarte-semanal",
+      id: recent.id,
+      createdAt: recent.savedAt,
+      updatedAt: recent.savedAt,
       name: recent.name,
-      savedAt: recent.savedAt,
       products: recent.products,
       templateImage: recent.templateImage,
       footerText: recent.footerText,
@@ -1537,6 +1540,9 @@ export const EncarteSemanalWorkspace: React.FC = () => {
       <div className="bg-[#121212] border-b border-neutral-800/80 px-3 sm:px-5 py-1.5">
         <div className="max-w-[1920px] mx-auto flex flex-wrap items-center justify-between gap-2">
           {/* Abas: Visualizar Encarte / Lista de Produtos / Pendências */}
+          <Button size="sm" variant="outline" onClick={() => void navigate({ to: "/banners", search: { page: currentPage } })}>
+            <ImageIcon className="h-4 w-4" /> Gerar banner do encarte {currentPage}
+          </Button>
           <div className="flex items-center gap-1 bg-black/60 p-1 rounded-lg border border-neutral-800">
             <button
               type="button"
@@ -1873,7 +1879,6 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                           product={product}
                           cell={cell}
                           interactive={true}
-                          onTransform={updated => handleSaveSlotProduct(idx, updated)}
                           isSelected={isSelected}
                           previewZoom={previewZoom}
                           onUpdateProduct={(updated) => handleSaveSlotProduct(idx, updated)}

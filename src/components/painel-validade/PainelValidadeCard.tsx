@@ -12,6 +12,7 @@ import {
 import {
   gerarExplicacaoSobraLinha,
   formatarPrecoBR,
+  formatRitmoBR,
   getMetricasPorModo,
 } from "@/lib/painel-validade-analytics";
 import { PainelValidadeProductImage } from "./PainelValidadeProductImage";

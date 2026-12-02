@@ -95,7 +95,6 @@ export default {
             apiKey?: string;
           };
           const imageDataUrl = (body?.imageDataUrl || "").trim();
-          const DEFAULT_PHOTOROOM_KEY = "sk_pr_encartevalidade_5b58b034b2cfd8ad5c1885858dbf9738ca7e6439";
           const rawKey = (body?.apiKey || "").trim();
           const requestedProvider = body?.provider === "removebg" ? "removebg" : "photoroom";
           const provider =
@@ -105,8 +104,8 @@ export default {
           const apiKey = (
             rawKey ||
             (provider === "photoroom"
-              ? process.env.PHOTOROOM_API_KEY || DEFAULT_PHOTOROOM_KEY
-              : process.env.REMOVE_BG_API_KEY) ||
+              ? process.env['PHOTOROOM_API_KEY']
+              : process.env['REMOVE_BG_API_KEY']) ||
             ""
           ).trim();
 
@@ -214,7 +213,7 @@ export default {
         try {
           const fs = await import("node:fs");
           const path = await import("node:path");
-          const baseDir = process.env.LOCAL_PHOTOS_DIR || "C:\\Users\\JOAO_VITOR\\Desktop\\fotos";
+          const baseDir = process.env['LOCAL_PHOTOS_DIR'] || "C:\\Users\\JOAO_VITOR\\Desktop\\fotos";
           if (!fs.existsSync(baseDir)) {
             return new Response(JSON.stringify({ ok: false }), {
               status: 404,
@@ -337,7 +336,7 @@ export default {
           if (!foundName) {
             const allCards = root.querySelectorAll(".product-card");
             for (const card of allCards) {
-              if (card.text.includes(code)) {
+              if (code && card.text.includes(code)) {
                 const name = card.querySelector(".product-card__name a")?.text?.trim()
                   || card.querySelector("[data-nome]")?.getAttribute("data-nome")
                   || card.querySelector(".product-card__name")?.text?.trim();

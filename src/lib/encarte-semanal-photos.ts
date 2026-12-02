@@ -24,6 +24,7 @@ import {
 } from "./product.functions";
 import { fileToDataUrl, type LocalIndexedFile } from "./local-folder-service";
 import { autoTrimImageWhitespace } from "./image-normalizer";
+import { parsePhotoCodeAndSuffix } from "./drive-api";
 
 export async function trimEmptyMarginsSafe(dataUrl: string): Promise<string> {
   if (!dataUrl || typeof window === "undefined" || typeof document === "undefined") return dataUrl;
@@ -148,9 +149,9 @@ export function registerLocalFolderPhotos(
   localFolderTotalCount = photos.length;
 
   for (const photo of photos) {
-    if (!photo.code || !photo.dataUrl) continue;
-    const key = photo.code.trim().toLowerCase();
-    const suffixOrder = photo.suffixOrder ?? 0;
+    if (!photo.extractedCode || !photo.dataUrl) continue;
+    const key = photo.extractedCode.trim().toLowerCase();
+    const suffixOrder = parsePhotoCodeAndSuffix(photo.filename)?.suffixOrder ?? 0;
     const isPng = /\.png$/i.test(photo.filename || "");
     const existing = localFolderPhotoMap.get(key);
 
@@ -481,7 +482,7 @@ export async function syncSemanalPhotosFromDriveFolder(params: {
       const targetKey = wantedSet.has(codeLower) ? codeLower : codeStripped;
       const existing = bestByCode.get(targetKey);
       const itemOrder = item.suffixOrder ?? 0;
-      const isPng = /\.png$/i.test(item.filename || "");
+      const isPng = /\.png$/i.test(item.name || "");
       const existingIsPng = existing ? /\.png$/i.test(existing.filename || "") : false;
 
       if (
@@ -492,7 +493,7 @@ export async function syncSemanalPhotosFromDriveFolder(params: {
         bestByCode.set(targetKey, {
           id: item.id,
           code: item.code.trim(),
-          filename: item.filename,
+          filename: item.name,
           modifiedTime: item.modifiedTime,
           suffixOrder: itemOrder,
         });
