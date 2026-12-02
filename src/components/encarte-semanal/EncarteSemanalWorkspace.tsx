@@ -41,8 +41,12 @@ import {
   processPhotoBankUpload,
   OFFICIAL_PALM_CESCOM_DRIVE_FOLDER_URL,
   syncSemanalPhotosFromDriveFolder,
+  removePhotoBackgroundViaApi,
+  trimEmptyMarginsSafe,
+  getSemanalPhotoSettings,
   type LocalFolderPhotoStatus,
 } from "@/lib/encarte-semanal-photos";
+import { removeWhiteBackground } from "@/lib/colecoes-image-processor";
 import {
   isFileSystemAccessSupported,
   saveFolderHandle,
@@ -367,6 +371,86 @@ export const EncarteSemanalWorkspace: React.FC = () => {
   const [sourceModalOpen, setSourceModalOpen] = useState<boolean>(false);
   const [sourceModalInitialTab, setSourceModalInitialTab] = useState<"planilha" | "config">("planilha");
   const [globalSettingsOpen, setGlobalSettingsOpen] = useState<boolean>(false);
+  const [isRemovingBulkBg, setIsRemovingBulkBg] = useState<boolean>(false);
+  const [bulkBgProgress, setBulkBgProgress] = useState<{ done: number; total: number } | null>(null);
+
+  // Remover fundos em massa de todas as imagens com fundo sólido / AgileCDN / JPG
+  const handleBulkRemoveBackground = async () => {
+    const needsRemoval = (src?: string) => {
+      const s = (src || "").trim();
+      if (!s) return false;
+      return !s.startsWith("data:image/png");
+    };
+
+    const targetProducts = products.filter(
+      (p) => needsRemoval(p.image) || needsRemoval(p.secondaryImage)
+    );
+    if (targetProducts.length === 0) {
+      setExportMessage("✓ Todas as fotos já estão em PNG sem fundo!");
+      setTimeout(() => setExportMessage(null), 3500);
+      return;
+    }
+
+    setIsRemovingBulkBg(true);
+    setBulkBgProgress({ done: 0, total: targetProducts.length });
+
+    const removeSingle = async (src: string): Promise<string> => {
+      try {
+        const apiRes = await removePhotoBackgroundViaApi(src);
+        if (apiRes.ok && apiRes.dataUrl) {
+          return await trimEmptyMarginsSafe(apiRes.dataUrl);
+        }
+      } catch {
+        /* fallback local */
+      }
+      try {
+        const localRes = await removeWhiteBackground(src);
+        if (localRes) return await trimEmptyMarginsSafe(localRes);
+      } catch {
+        /* keep original */
+      }
+      return src;
+    };
+
+    try {
+      const updatedMap = new Map<string, EncarteSemanalProduct>();
+      let done = 0;
+      const BATCH_SIZE = 3;
+
+      for (let i = 0; i < targetProducts.length; i += BATCH_SIZE) {
+        const batch = targetProducts.slice(i, i + BATCH_SIZE);
+        await Promise.all(
+          batch.map(async (prod) => {
+            const nextImage = needsRemoval(prod.image)
+              ? await removeSingle(prod.image!)
+              : prod.image;
+            const nextSec = needsRemoval(prod.secondaryImage)
+              ? await removeSingle(prod.secondaryImage!)
+              : prod.secondaryImage;
+            updatedMap.set(prod.id, {
+              ...prod,
+              image: nextImage,
+              secondaryImage: nextSec,
+            });
+            done++;
+            setBulkBgProgress({ done, total: targetProducts.length });
+          })
+        );
+      }
+
+      const nextList = products.map((p) => updatedMap.get(p.id) || p);
+      commitProductsUpdate(nextList);
+      const nextCatalog = storedCatalog.map((p) => updatedMap.get(p.id) || p);
+      setStoredCatalog(nextCatalog);
+      saveStoredCatalog(nextCatalog);
+
+      setExportMessage(`✓ Fundo removido em massa de ${done} produto(s)!`);
+      setTimeout(() => setExportMessage(null), 5000);
+    } finally {
+      setIsRemovingBulkBg(false);
+      setBulkBgProgress(null);
+    }
+  };
   const [gridModalOpen, setGridModalOpen] = useState<boolean>(false);
   const [editingProduct, setEditingProduct] = useState<EncarteSemanalProduct | null>(null);
   const [productModalOpen, setProductModalOpen] = useState<boolean>(false);
@@ -1685,6 +1769,26 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                       type="button"
                       size="sm"
                       variant="ghost"
+                      onClick={() => void handleBulkRemoveBackground()}
+                      disabled={isRemovingBulkBg || products.length === 0}
+                      className="w-full justify-start bg-amber-500/10 border border-amber-500/30 text-amber-300 hover:bg-amber-500/20 hover:text-white text-xs h-8 px-2.5 font-semibold"
+                      title="Remove automaticamente o fundo branco de todas as fotos da arte de uma só vez"
+                      data-testid="btn-bulk-remove-bg"
+                    >
+                      {isRemovingBulkBg ? (
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin shrink-0" />
+                      ) : (
+                        <Sparkles className="h-4 w-4 mr-2 text-amber-400 shrink-0" />
+                      )}
+                      {isRemovingBulkBg && bulkBgProgress
+                        ? `Removendo (${bulkBgProgress.done}/${bulkBgProgress.total})...`
+                        : "Remover Fundos em Massa"}
+                    </Button>
+
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
                       onClick={() => setQualityModalOpen(true)}
                       className="w-full justify-between bg-emerald-950/30 border border-emerald-800/50 text-emerald-200 hover:bg-emerald-950/60 hover:text-white text-xs h-8 px-2.5 font-semibold"
                       title="Abrir checklist de qualidade pré-impressão"
@@ -2281,6 +2385,62 @@ export const EncarteSemanalWorkspace: React.FC = () => {
           setCurrentPage(1);
           setActiveTab("preview");
           setTimeout(() => setExportMessage(null), 5000);
+
+          // Sincroniza em segundo plano com a pasta oficial do Drive (FOTOS PALM CESCOM) para substituir eventuais URLs com fundo branco
+          const photoCfg = getSemanalPhotoSettings();
+          if (photoCfg.allowBackgroundDriveFallback) {
+            const codesToSync = Array.from(
+              new Set(
+                newProducts.flatMap((p) => {
+                  const list: string[] = [];
+                  const primary = (p.code || p.originalCode || "").trim();
+                  if (primary && (!p.image || p.image.includes("agilecdn.com.br"))) list.push(primary);
+                  const sec = (p.secondaryCode || "").trim();
+                  if (sec && (!p.secondaryImage || p.secondaryImage.includes("agilecdn.com.br"))) list.push(sec);
+                  return list;
+                })
+              )
+            );
+            if (codesToSync.length > 0) {
+              void syncSemanalPhotosFromDriveFolder({
+                url: photoCfg.driveFolderUrl || driveUrlInput || OFFICIAL_PALM_CESCOM_DRIVE_FOLDER_URL,
+                codes: codesToSync,
+              })
+                .then((driveRes) => {
+                  if (!driveRes.ok || driveRes.photoByCode.size === 0) return;
+                  const applyDrivePhotos = (list: EncarteSemanalProduct[]) =>
+                    list.map((p) => {
+                      const primary = (p.code || p.originalCode || "").trim().toLowerCase();
+                      const sec = (p.secondaryCode || "").trim().toLowerCase();
+                      const drivePhoto = primary ? driveRes.photoByCode.get(primary) : undefined;
+                      const driveSecPhoto = sec ? driveRes.photoByCode.get(sec) : undefined;
+                      if (!drivePhoto && !driveSecPhoto) return p;
+                      return {
+                        ...p,
+                        image: drivePhoto || p.image,
+                        secondaryImage: driveSecPhoto || p.secondaryImage,
+                        duplicatePhoto: driveSecPhoto ? false : p.duplicatePhoto,
+                      };
+                    });
+
+                  setStoredCatalog((prev) => {
+                    const updated = applyDrivePhotos(prev);
+                    saveStoredCatalog(updated);
+                    return updated;
+                  });
+                  if (mode === "auto") {
+                    setProducts((prev) => {
+                      const updated = applyDrivePhotos(prev);
+                      saveEncarteSemanalProducts(updated);
+                      return updated;
+                    });
+                  }
+                })
+                .catch(() => {
+                  /* fallback silencioso */
+                });
+            }
+          }
         }}
       />
 

@@ -393,6 +393,7 @@ export async function parseEncarteSemanalSpreadsheet(
       code,
       description,
       isPrincipal: false,
+      duplicatePhoto: true,
       limit,
       scale: 1.15,
       offsetX: 0,
@@ -465,7 +466,7 @@ export async function parseEncarteSemanalSpreadsheet(
         description: buildPrincipalDescriptionWithVolumes(origDesc, [vol]),
         secondaryCode: bestVar?.code || single.secondaryCode,
         secondaryImage: bestVar?.image || single.secondaryImage,
-        duplicatePhoto: bestVar ? false : single.duplicatePhoto,
+        duplicatePhoto: bestVar?.image || single.secondaryImage ? false : true,
       });
     }
   }
