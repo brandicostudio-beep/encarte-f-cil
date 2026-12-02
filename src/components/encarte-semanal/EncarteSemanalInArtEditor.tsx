@@ -20,6 +20,7 @@ import {
   trimEmptyMarginsSafe,
   removePhotoBackgroundViaApi,
 } from "@/lib/encarte-semanal-photos";
+import { removeWhiteBackground } from "@/lib/colecoes-image-processor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -720,30 +721,50 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
     }
   };
 
-  // Remove fundo usando a API configurada nas Configurações
+  // Remove fundo usando a API configurada ou fallback local gratuito se a cota da API acabar (402)
   const handleRemoveBackground = async (target: "photo1" | "photo2") => {
     const src = target === "photo1" ? image : secondaryImage;
     if (!src) return;
     setIsRemovingBgTarget(target);
-    const res = await removePhotoBackgroundViaApi(src);
+    let finalDataUrl: string | null = null;
+    try {
+      const res = await removePhotoBackgroundViaApi(src);
+      if (res.ok && res.dataUrl) {
+        finalDataUrl = await trimEmptyMarginsSafe(res.dataUrl);
+      } else {
+        const localRes = await removeWhiteBackground(src);
+        if (localRes && localRes.startsWith("data:image/png")) {
+          finalDataUrl = await trimEmptyMarginsSafe(localRes);
+        }
+      }
+    } catch {
+      try {
+        const localRes = await removeWhiteBackground(src);
+        if (localRes && localRes.startsWith("data:image/png")) {
+          finalDataUrl = await trimEmptyMarginsSafe(localRes);
+        }
+      } catch {
+        /* ignore */
+      }
+    }
     setIsRemovingBgTarget(null);
 
-    if (!res.ok || !res.dataUrl) {
-      setCopyToast(res.error || "Não foi possível remover o fundo.");
+    if (!finalDataUrl) {
+      setCopyToast("Não foi possível remover o fundo desta imagem.");
       if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
       copyToastTimerRef.current = setTimeout(() => setCopyToast(null), 5000);
       return;
     }
 
     if (target === "photo1") {
-      setImage(res.dataUrl);
+      setImage(finalDataUrl);
       if (product) {
-        onSaveProduct({ ...product, image: res.dataUrl });
+        onSaveProduct({ ...product, image: finalDataUrl });
       }
     } else {
-      setSecondaryImage(res.dataUrl);
+      setSecondaryImage(finalDataUrl);
       if (product) {
-        onSaveProduct({ ...product, secondaryImage: res.dataUrl, duplicatePhoto: false });
+        onSaveProduct({ ...product, secondaryImage: finalDataUrl, duplicatePhoto: false });
       }
     }
     setCopyToast("Fundo removido com sucesso!");

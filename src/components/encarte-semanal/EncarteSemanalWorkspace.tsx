@@ -394,14 +394,20 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     setIsRemovingBulkBg(true);
     setBulkBgProgress({ done: 0, total: targetProducts.length });
 
+    let apiQuotaExhausted = false;
     const removeSingle = async (src: string): Promise<string> => {
-      try {
-        const apiRes = await removePhotoBackgroundViaApi(src);
-        if (apiRes.ok && apiRes.dataUrl) {
-          return await trimEmptyMarginsSafe(apiRes.dataUrl);
+      if (!apiQuotaExhausted) {
+        try {
+          const apiRes = await removePhotoBackgroundViaApi(src);
+          if (apiRes.ok && apiRes.dataUrl) {
+            return await trimEmptyMarginsSafe(apiRes.dataUrl);
+          }
+          if (apiRes.error && (apiRes.error.includes("402") || apiRes.error.includes("exhausted"))) {
+            apiQuotaExhausted = true;
+          }
+        } catch {
+          apiQuotaExhausted = true;
         }
-      } catch {
-        /* fallback local */
       }
       try {
         const localRes = await removeWhiteBackground(src);
