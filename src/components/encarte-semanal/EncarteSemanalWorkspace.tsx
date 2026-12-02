@@ -1278,6 +1278,19 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                 )}
                 Salvar
               </Button>
+
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => handleSaveToComputer(true)}
+                disabled={isSavingFile || products.length === 0}
+                className="text-emerald-300 hover:text-white text-xs h-7 px-2"
+                title="Salvar como um novo arquivo no computador"
+                data-testid="btn-save-as-pc"
+              >
+                Salvar como
+              </Button>
             </div>
 
             {/* Desfazer / Refazer */}
@@ -1586,134 +1599,146 @@ export const EncarteSemanalWorkspace: React.FC = () => {
 
             {/* Layout Estúdio Profissional estilo Photoshop (Sidebar Ferramentas + Canvas Central + Inspetor Direito) */}
             <div className="flex flex-col lg:flex-row gap-3 items-start">
-              {/* BARRA LATERAL ESQUERDA (FERRAMENTAS DO ENCARTE) */}
-              <aside className="w-full lg:w-64 shrink-0 bg-[#161616] border border-neutral-800 rounded-xl p-2.5 space-y-3 lg:h-[calc(100vh-185px)] lg:min-h-[580px] overflow-y-auto">
-                {/* Seção 1: Fonte & Preenchimento */}
-                <div className="space-y-1.5">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 px-0.5">
-                    Fonte &amp; Preenchimento
-                  </p>
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => {
-                      setSourceModalInitialTab("planilha");
-                      setSourceModalOpen(true);
-                    }}
-                    className="w-full justify-start bg-amber-500 hover:bg-amber-600 text-neutral-950 font-bold text-xs h-8 shadow-sm"
-                    data-testid="btn-open-source-modal"
-                  >
-                    <FileSpreadsheet className="h-3.5 w-3.5 mr-2 shrink-0" />
-                    Carregar Planilha &amp; Fotos
-                  </Button>
-
-                  <div className="grid grid-cols-1 gap-1 bg-neutral-900/80 border border-neutral-800 p-1 rounded-lg">
+              {/* BARRA LATERAL ESQUERDA (3 BLOCOS COESOS + RODAPÉ SEGURO) */}
+              <aside className="w-full lg:w-64 shrink-0 bg-[#161616] border border-neutral-800 rounded-xl p-3 flex flex-col justify-between gap-4 lg:h-[calc(100vh-185px)] lg:min-h-[580px] overflow-y-auto">
+                <div className="space-y-4">
+                  {/* BLOCO 1: PLANILHA & PREENCHIMENTO */}
+                  <div className="space-y-2">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 px-0.5">
+                      Planilha &amp; Preenchimento
+                    </p>
                     <Button
                       type="button"
                       size="sm"
-                      variant={fillMode === "auto" ? "secondary" : "ghost"}
-                      onClick={handleSwitchToAutoMode}
-                      className={`w-full justify-start text-xs h-7 px-2 font-bold transition-all ${
-                        fillMode === "auto"
-                          ? "bg-amber-500 text-neutral-950 shadow-xs"
-                          : "text-neutral-400 hover:text-white"
-                      }`}
-                      title="Preenche todos os boxes da arte automaticamente em sequência"
-                      data-testid="btn-mode-auto"
+                      onClick={() => {
+                        setSourceModalInitialTab("planilha");
+                        setSourceModalOpen(true);
+                      }}
+                      className="w-full justify-center bg-gradient-to-r from-amber-500 via-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-neutral-950 font-black text-xs h-9 shadow-md"
+                      data-testid="btn-open-source-modal"
                     >
-                      <Zap className="h-3 w-3 mr-1.5 shrink-0" />
-                      Preencher Automático
+                      <FileSpreadsheet className="h-4 w-4 mr-2 shrink-0" />
+                      Carregar Planilha &amp; Fotos
                     </Button>
 
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={fillMode === "manual" ? "secondary" : "ghost"}
-                      onClick={handleSwitchToManualMode}
-                      className={`w-full justify-start text-xs h-7 px-2 font-bold transition-all ${
-                        fillMode === "manual"
-                          ? "bg-amber-500 text-neutral-950 shadow-xs"
-                          : "text-neutral-400 hover:text-white"
-                      }`}
-                      title="Deixa os boxes vazios para preenchimento manual, mantendo a planilha e fotos salvas na memória"
-                      data-testid="btn-mode-manual"
-                    >
-                      <MousePointerClick className="h-3 w-3 mr-1.5 shrink-0" />
-                      Modo Manual (Box por Box)
-                    </Button>
-                  </div>
-                </div>
+                    {/* Segmented Control: Auto vs Manual */}
+                    <div className="bg-neutral-900 border border-neutral-800 p-0.5 rounded-lg grid grid-cols-2 gap-1">
+                      <button
+                        type="button"
+                        onClick={handleSwitchToAutoMode}
+                        className={`flex items-center justify-center gap-1.5 h-7 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                          fillMode === "auto"
+                            ? "bg-amber-500 text-neutral-950 shadow-xs"
+                            : "text-neutral-400 hover:text-white"
+                        }`}
+                        title="Preenche todos os boxes com a planilha salva em memória"
+                        data-testid="btn-mode-auto"
+                      >
+                        <Zap className="h-3.5 w-3.5 shrink-0" />
+                        Auto
+                      </button>
 
-                {/* Seção 2: Origem Única das Fotos (Palm) */}
-                <div className="space-y-1.5 pt-2 border-t border-neutral-800/80">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 px-0.5">
-                    Origem das Fotos
-                  </p>
-                  <div className="px-2 py-1.5 rounded-lg bg-neutral-900/70 border border-neutral-800 text-[11px] flex items-center justify-between">
-                    <span className="text-neutral-300 font-semibold truncate">
-                      {localFolderStatus.connected
-                        ? `Palm Local (${localFolderStatus.photoCount} fotos)`
-                        : "Padrão: Palm / Drive"}
-                    </span>
-                    <span className="h-2 w-2 rounded-full bg-emerald-400 shrink-0" title="Origem ativa" />
+                      <button
+                        type="button"
+                        onClick={handleSwitchToManualMode}
+                        className={`flex items-center justify-center gap-1.5 h-7 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                          fillMode === "manual"
+                            ? "bg-amber-500 text-neutral-950 shadow-xs"
+                            : "text-neutral-400 hover:text-white"
+                        }`}
+                        title="Esvazia os boxes para digitação manual mantendo a planilha na memória"
+                        data-testid="btn-mode-manual"
+                      >
+                        <Edit2 className="h-3.5 w-3.5 shrink-0" />
+                        Manual
+                      </button>
+                    </div>
+                    <p className="text-[10px] text-neutral-500 leading-tight px-0.5">
+                      Auto: preenche pela planilha | Manual: boxes vazios p/ digitar
+                    </p>
                   </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      setSourceModalInitialTab("config");
-                      setSourceModalOpen(true);
-                    }}
-                    className="w-full justify-start text-xs h-8 px-2.5 font-semibold border bg-neutral-900/70 border-neutral-800 text-neutral-300 hover:text-white"
-                    title="Configurar pasta Palm, Drive em segundo plano e fallbacks"
-                    data-testid="btn-photo-origin-config"
-                  >
-                    <Sliders className="h-3.5 w-3.5 mr-2 text-amber-400 shrink-0" />
-                    Configurar Origem (Palm)
-                  </Button>
-                </div>
 
-                {/* Seção 3: Arte, Grade & Rodapé */}
-                <div className="space-y-1.5 pt-2 border-t border-neutral-800/80">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 px-0.5">
-                    Arte, Grade &amp; Rodapé
-                  </p>
-                  <div className="grid grid-cols-2 gap-1.5">
+                  {/* BLOCO 2: BANCO DE FOTOS PALM */}
+                  <div className="space-y-2 pt-3 border-t border-neutral-800/80">
+                    <div className="flex items-center justify-between px-0.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
+                        <Cloud className="h-3.5 w-3.5 text-blue-400" />
+                        Banco de Fotos Palm
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSourceModalInitialTab("config");
+                          setSourceModalOpen(true);
+                        }}
+                        className="text-[10px] text-neutral-500 hover:text-amber-300 underline cursor-pointer"
+                        title="Configurar origem das fotos"
+                        data-testid="btn-photo-origin-config"
+                      >
+                        Configurar
+                      </button>
+                    </div>
+
+                    <div className="rounded-lg bg-neutral-900/80 border border-neutral-800 p-2.5 space-y-2">
+                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-300">
+                        <span className="h-2 w-2 rounded-full bg-emerald-400 shrink-0" />
+                        <span className="truncate">
+                          {localFolderStatus.connected
+                            ? `Pasta Local: ${localFolderStatus.photoCount} fotos`
+                            : "Google Drive: FOTOS PALM Conectado"}
+                        </span>
+                      </div>
+
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void handleSyncDriveFromToolbar()}
+                        disabled={isSyncingDrive}
+                        className="w-full h-8 bg-blue-950/50 border-blue-800/70 text-blue-200 hover:bg-blue-900/60 hover:text-white text-xs font-semibold"
+                        data-testid="btn-sync-palm-photos"
+                      >
+                        {isSyncingDrive ? (
+                          <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                        ) : (
+                          <Cloud className="h-3.5 w-3.5 mr-1.5 text-blue-400" />
+                        )}
+                        Sincronizar Fotos
+                      </Button>
+
+                      <button
+                        type="button"
+                        onClick={handleQuickFolderConnect}
+                        className="w-full text-left text-[10px] text-neutral-400 hover:text-amber-300 transition-colors cursor-pointer flex items-center gap-1 pt-0.5"
+                        title="Selecionar pasta local de fotos do computador"
+                        data-testid="btn-connect-photo-folder"
+                      >
+                        <FolderOpen className="h-3 w-3 text-amber-400/80 shrink-0" />
+                        <span className="truncate">
+                          {savedFolderName && !localFolderStatus.connected
+                            ? `Reconectar pasta: ${savedFolderName}`
+                            : "Ou selecionar pasta local do PC"}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* BLOCO 3: ARTE & CONTROLE DE QUALIDADE */}
+                  <div className="space-y-2 pt-3 border-t border-neutral-800/80">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 px-0.5">
+                      Arte &amp; Qualidade
+                    </p>
+
                     <Button
                       type="button"
                       size="sm"
                       variant="ghost"
                       onClick={() => bgFileInputRef.current?.click()}
-                      className="justify-start bg-neutral-900/80 border border-neutral-800 text-neutral-200 hover:text-white text-[11px] h-8 px-2"
+                      className="w-full justify-start bg-neutral-900/80 border border-neutral-800 text-neutral-200 hover:text-white text-xs h-8 px-2.5"
                       title="Trocar modelo de arte do fundo (mantém a planilha e os produtos)"
                     >
-                      <ImageIcon className="h-3.5 w-3.5 mr-1.5 text-purple-400 shrink-0" />
-                      Fundo
-                    </Button>
-
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setGridModalOpen(true)}
-                      className="justify-start bg-neutral-900/80 border border-neutral-800 text-neutral-200 hover:text-white text-[11px] h-8 px-2"
-                      title="Ajustar coordenadas da grade, linhas, colunas e cores"
-                    >
-                      <Sliders className="h-3.5 w-3.5 mr-1.5 text-amber-400 shrink-0" />
-                      Grade
-                    </Button>
-
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={handleResetTemplate}
-                      className="justify-start bg-neutral-900/80 border border-neutral-800 text-neutral-300 hover:text-white text-[11px] h-8 px-2"
-                      title="Restaura a arte original padrão"
-                    >
-                      <RotateCcw className="h-3 w-3 mr-1.5 shrink-0" />
-                      Resetar Arte
+                      <ImageIcon className="h-4 w-4 mr-2 text-purple-400 shrink-0" />
+                      Trocar Template (KV)
                     </Button>
 
                     <Button
@@ -1721,79 +1746,75 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                       size="sm"
                       variant="ghost"
                       onClick={() => setQualityModalOpen(true)}
-                      className="justify-start bg-neutral-900/80 border border-neutral-800 text-amber-300 hover:text-white text-[11px] h-8 px-2"
+                      className="w-full justify-between bg-emerald-950/30 border border-emerald-800/50 text-emerald-200 hover:bg-emerald-950/60 hover:text-white text-xs h-8 px-2.5 font-semibold"
                       title="Abrir checklist de qualidade pré-impressão"
                     >
-                      <CheckCheck className="h-3.5 w-3.5 mr-1.5 text-emerald-400 shrink-0" />
-                      Checklist
+                      <span className="flex items-center">
+                        <CheckCheck className="h-4 w-4 mr-2 text-emerald-400 shrink-0" />
+                        Checklist de Qualidade
+                      </span>
+                      {pendingProducts.length > 0 && (
+                        <span className="text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 px-1.5 py-0.2 rounded-full">
+                          {pendingProducts.length}
+                        </span>
+                      )}
                     </Button>
-                  </div>
 
-                  <div className="space-y-1 pt-1">
-                    <Label
-                      htmlFor="footerOffer"
-                      className="text-[10px] font-bold text-neutral-400 flex items-center gap-1"
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setGridModalOpen(true)}
+                      className="w-full justify-start text-neutral-400 hover:text-white hover:bg-neutral-900 text-xs h-7 px-2"
+                      title="Ajustar coordenadas da grade, linhas, colunas e cores"
                     >
-                      <Calendar className="h-3 w-3 text-amber-400" />
-                      Datas no Rodapé
-                    </Label>
-                    <Input
-                      id="footerOffer"
-                      value={footerText}
-                      onChange={(e) => handleFooterTextChange(e.target.value)}
-                      placeholder="Ex: OFERTA VÁLIDA DO DIA 16/11 AO DIA 21/11..."
-                      className="h-8 bg-neutral-900 border-neutral-700 text-amber-300 font-semibold text-[11px] uppercase"
-                      data-testid="input-semanal-footer"
-                    />
+                      <LayoutGrid className="h-3.5 w-3.5 mr-2 shrink-0" />
+                      Ajustar Grade (4x5)
+                    </Button>
+
+                    <div className="rounded-lg bg-neutral-900/70 border border-neutral-800 p-2 space-y-1.5">
+                      <Label
+                        htmlFor="footerOffer"
+                        className="text-[11px] font-semibold text-neutral-300 flex items-center gap-1.5"
+                      >
+                        <Calendar className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                        Data no Rodapé da Arte
+                      </Label>
+                      <Input
+                        id="footerOffer"
+                        value={footerText}
+                        onChange={(e) => handleFooterTextChange(e.target.value)}
+                        placeholder="Ex: OFERTAS VÁLIDAS DE 01 A 07/12/2026"
+                        className="h-8 bg-neutral-950 border-neutral-700 text-amber-300 font-semibold text-[11px] uppercase"
+                        data-testid="input-semanal-footer"
+                      />
+                    </div>
                   </div>
                 </div>
 
-                {/* Seção 4: Projeto & Limpeza */}
-                <div className="space-y-1.5 pt-2 border-t border-neutral-800/80">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 px-0.5">
-                    Projeto &amp; Limpeza
-                  </p>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={handleNewEncarte}
-                      className="justify-start bg-neutral-900/80 border border-neutral-800 text-amber-300 hover:text-white text-[11px] h-8 px-2"
-                      title="Iniciar um novo encarte semanal em branco"
-                      data-testid="btn-new-encarte"
-                    >
-                      <Plus className="h-3.5 w-3.5 mr-1 shrink-0" />
-                      Novo
-                    </Button>
-
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => handleSaveToComputer(true)}
-                      disabled={isSavingFile || products.length === 0}
-                      className="justify-start bg-neutral-900/80 border border-neutral-800 text-emerald-300 hover:text-white text-[11px] h-8 px-2"
-                      title="Salvar como um novo arquivo no computador"
-                      data-testid="btn-save-as-pc"
-                    >
-                      <Save className="h-3 w-3 mr-1 shrink-0" />
-                      Salvar como
-                    </Button>
-                  </div>
-
+                {/* RODAPÉ DA BARRA (LIMPEZA SEGURA) */}
+                <div className="pt-3 border-t border-neutral-800/80">
                   <Button
                     type="button"
                     size="sm"
                     variant="ghost"
-                    onClick={handleClearAllSlots}
-                    disabled={products.length === 0}
+                    onClick={() => {
+                      if (
+                        typeof window !== "undefined" &&
+                        !window.confirm(
+                          "Deseja limpar todos os boxes da arte atual para começar um novo encarte?"
+                        )
+                      ) {
+                        return;
+                      }
+                      handleNewEncarte();
+                    }}
                     className="w-full justify-start text-neutral-400 hover:text-red-300 hover:bg-red-500/10 border border-neutral-800/80 text-xs h-8 px-2.5"
-                    title="Limpar todos os boxes da tela para começar do zero"
-                    data-testid="btn-clear-all-slots"
+                    title="Limpar todos os boxes e iniciar um novo encarte"
+                    data-testid="btn-new-encarte"
                   >
-                    <Trash2 className="h-3.5 w-3.5 mr-2 text-red-400/80 shrink-0" />
-                    Limpar Grade
+                    <RotateCcw className="h-3.5 w-3.5 mr-2 text-neutral-400 shrink-0" />
+                    Limpar Arte / Novo Encarte
                   </Button>
                 </div>
               </aside>
