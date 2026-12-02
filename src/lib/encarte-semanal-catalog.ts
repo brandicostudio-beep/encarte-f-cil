@@ -490,15 +490,15 @@ export function cleanPrincipalDescription(raw: string): string {
   // Extrai o nome-base removendo fragrâncias, sabores e recheios
   s = extractGenericBaseName(s);
 
-  // Remove expressões compostas de fragrâncias/variações (ex: "AROMAS DO CAMPO", "FLOR DE ROSAS", "BRISA DO MAR")
+  // Remove expressões compostas de fragrâncias/variações (ex: "AROMAS DO CAMPO", "FLOR DE ROSAS", "LEITE DE AMENDOAS", "MISTERIO DO JARDIM")
   s = s.replace(
-    /\b(?:aromas?|aroma|fragrância|fragrancia|essência|essencia|perfume|toque|brisa|campos?|flores?|flor|jardim)\s+(?:d[aoe]s?\s+)?[a-záàâãéêíóôõúç]+\b/gi,
+    /\b(?:aromas?|aroma|fragrância|fragrancia|essência|essencia|perfume|toque|brisa|campos?|flores?|flor|jardim|leite|misterio|mistério)\s+(?:d[aoe]s?\s+)?[a-záàâãéêíóôõúç]+\b/gi,
     " "
   );
 
   // Variações específicas comuns de limpeza, fragrâncias e sub-linhas
   s = s.replace(
-    /\b(cozinha|banheiro|rosas|eucalipto|pinho|jasmim|orquídea|orquidea|cerejeira|hortelã|hortela|citronela|marinho|marine|oceano|camomila|talco|bambú|bambu)\b/gi,
+    /\b(cozinha|banheiro|rosas|eucalipto|pinho|jasmim|orquídea|orquidea|cerejeira|hortelã|hortela|citronela|marinho|marine|oceano|camomila|talco|bambú|bambu|erva\s*doce|framboesa\s*negra|inspiradora|karite|karité|babosa|hidronutritivo|candy|incolor|cores|s\/cloro|mac[aã]\s*verde|suave|tinto|brut|carne|carnes\s*vermelho|churrasco|cookies|avel[aã]|original|verde\/lim[aã]o|amigo\s*c[aã]o|caes|cães)\b/gi,
     " "
   );
 
@@ -618,6 +618,24 @@ const NON_FOOD_KEYWORDS = [
   "LIMPA VIDRO",
   "LIMPA ALUMINIO",
   "SODA CAUSTICA",
+  "TIRA LIMO",
+  "TIRA MANCHAS",
+  "HIDR.",
+  "HIDR ",
+  "SAB.",
+  "SABAO TAB",
+  "AP.BAR",
+  "COND.",
+  "CR.PENTEAR",
+  "DES.AER",
+  "DUREPOXI",
+  "SUPER BONDER",
+  "COLA ",
+  "LAVA-ROUPAS",
+  "LAVA ROUPAS",
+  "PAPEL HIG",
+  "TOALHA DE PAPEL",
+  "CERA P/",
 ];
 
 /**

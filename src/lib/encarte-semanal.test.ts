@@ -1073,4 +1073,51 @@ describe("Encarte Semanal - Regras de Negócio e Testes Obrigatórios", () => {
     expect(pedra.code).toBe("");
     expect(pedra.description).toBe("PEDRA SANITARIA TRIEX 25G");
   });
+
+  it("Teste 34: lê CSV real com título na linha 1, coluna Obs (Principal e Limite 1.000 cx), une Q BOA 1L/2L e MONANGE 200ML/400ML e separa Alimentos vs Não-Alimentos", async () => {
+    const { parseEncarteSemanalSpreadsheet } = await import("./encarte-semanal-parser");
+    const csv = [
+      "Ação dia 09 a 14 de Novembro,,,,,,,",
+      "Codprod,Produto,Obs,ES,BA_ES,BA,RJ_ES,RJ",
+      "2110,ALVEJANTE Q BOA FLORAL - 12X1 LT,Principal,4.99,4.08,5.25,,4.99",
+      "11403,ALVEJANTE Q BOA FLORAL - 6X2 LT,Principal,9.35,7.58,9.68,,9.34",
+      "21172,HIDR.MONANGE LEITE DE AMENDOAS - 1X200 ML,Principal,6.75,6.75,8.28,6.74,8.39",
+      "21175,HIDR.MONANGE FLOR DE LAVANDA - 1X400 ML,Principal,9.88,9.88,11.99,9.89,12.09",
+      "17611,MILHO VERDE PREDILECTA LT - 24X170 GR,Limite 1.000 cx,2.49,2.48,3.15,2.48,3.24",
+      '25097,"SUCO DE UVA GALIOTTO PET INTEGRAL - 1X1,35 LT",,10.68,10.69,13.48,10.68,13.59',
+      "26203,SNACK YAMO CHURRASCO - 20X25GR,Principal,3.98,3.18,3.99,3.18,3.89",
+      "3238,DUREPOXI - 1X50 GR,,4.48,4.48,5.74,4.48,5.78",
+      "9651,COLA SUPER BONDER ORIGINAL - 24X3 GR,,4.99,4.99,6.08,4.99,6.58",
+    ].join("\n");
+
+    const buf = new TextEncoder().encode(csv).buffer;
+    const res = await parseEncarteSemanalSpreadsheet(buf, "acao_novembro.csv");
+    expect(res.success).toBe(true);
+
+    // Alimentos ficam na Página 1
+    const page1 = res.products.filter((p) => p.pageIndex === 1);
+    expect(page1.map((p) => p.originalCode)).toEqual(["17611", "25097", "26203"]);
+    const milho = page1.find((p) => p.code === "17611")!;
+    expect(milho.limit).toBe("1.000 CX");
+    const snack = page1.find((p) => p.originalCode === "26203")!;
+    expect(snack.isPrincipal).toBe(true);
+    expect(snack.code).toBe("");
+
+    // Não-Alimentos ficam na Página 2
+    const page2 = res.products.filter((p) => p.pageIndex === 2);
+    const qboa = page2.find((p) => p.originalCode === "2110")!;
+    expect(qboa.isPrincipal).toBe(true);
+    expect(qboa.code).toBe("");
+    expect(qboa.description).toBe("ALVEJANTE Q BOA 1L/2L");
+    expect(qboa.secondaryCode).toBe("11403");
+    expect(qboa.scale!).toBeLessThan(qboa.scale2!);
+
+    const monange = page2.find((p) => p.originalCode === "21172")!;
+    expect(monange.isPrincipal).toBe(true);
+    expect(monange.description).toBe("HIDR.MONANGE 200ML/400ML");
+    expect(monange.secondaryCode).toBe("21175");
+
+    expect(page2.some((p) => p.code === "3238")).toBe(true);
+    expect(page2.some((p) => p.code === "9651")).toBe(true);
+  });
 });

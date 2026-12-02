@@ -86,8 +86,13 @@ export async function parseEncarteSemanalSpreadsheet(
   const XLSX = await import("xlsx");
   let buffer: ArrayBuffer;
 
-  if (file instanceof ArrayBuffer) {
-    buffer = file;
+  if (
+    file instanceof ArrayBuffer ||
+    Object.prototype.toString.call(file) === "[object ArrayBuffer]"
+  ) {
+    buffer = file as ArrayBuffer;
+  } else if (ArrayBuffer.isView(file)) {
+    buffer = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer;
   } else if (typeof (file as any)?.arrayBuffer === "function") {
     buffer = await (file as File).arrayBuffer();
     fileName = (file as File).name;
@@ -124,9 +129,61 @@ export async function parseEncarteSemanalSpreadsheet(
   }
 
   const worksheet = workbook.Sheets[firstSheetName];
-  const rows: any[] = XLSX.utils.sheet_to_json(worksheet, {
+  const matrix: any[][] = XLSX.utils.sheet_to_json(worksheet, {
+    header: 1,
     raw: true,
     defval: "",
+  });
+
+  if (matrix.length === 0) {
+    return {
+      success: false,
+      products: [],
+      warnings: ["Nenhum registro encontrado na planilha."],
+      errors: ["Planilha sem linhas de produtos."],
+      totalRows: 0,
+      validRows: 0,
+    };
+  }
+
+  // Detecta a linha real do cabeçalho (suporta linha 1 de título como "Ação dia 09 a 14 de Novembro")
+  let headerRowIndex = 0;
+  for (let r = 0; r < Math.min(10, matrix.length); r++) {
+    const cells = (matrix[r] || []).map((c) => normalizeHeader(String(c || "")));
+    const hasCodeCol = cells.some(
+      (n) =>
+        n === "codprod" ||
+        n === "cod" ||
+        n === "codigo" ||
+        n === "código" ||
+        n === "cod_prod" ||
+        n === "cod_produto" ||
+        n === "sku"
+    );
+    const hasDescCol = cells.some(
+      (n) =>
+        n === "produto" ||
+        n === "descricao" ||
+        n === "descrição" ||
+        n === "descprod" ||
+        n === "nome"
+    );
+    if (hasCodeCol || hasDescCol) {
+      headerRowIndex = r;
+      break;
+    }
+  }
+
+  const headerCells = (matrix[headerRowIndex] || []).map((c, idx) => {
+    const text = String(c || "").trim();
+    return text || `__EMPTY_${idx}`;
+  });
+  const rows: any[] = matrix.slice(headerRowIndex + 1).map((rowArr) => {
+    const obj: Record<string, any> = {};
+    headerCells.forEach((key, idx) => {
+      obj[key] = rowArr?.[idx] ?? "";
+    });
+    return obj;
   });
 
   if (rows.length === 0) {
@@ -194,7 +251,7 @@ export async function parseEncarteSemanalSpreadsheet(
     return n.includes("limit") || n.includes("faixa");
   });
 
-  // 4. Identificar coluna de Principal opcional (ex: "Principal", "Destaque", "Flag")
+  // 4. Identificar coluna de Principal opcional (ex: "Principal", "Destaque", "Flag", "Obs")
   const principalKey = headerKeys.find((k) => {
     const n = normalizeHeader(k);
     return (
@@ -203,6 +260,11 @@ export async function parseEncarteSemanalSpreadsheet(
       n.includes("master") ||
       n === "flag"
     );
+  });
+
+  const obsKey = headerKeys.find((k) => {
+    const n = normalizeHeader(k);
+    return n === "obs" || n.includes("observa");
   });
 
   // 5. Identificar coluna de Categoria/Departamento opcional (Alimento vs Limpeza/Higiene)
@@ -223,12 +285,20 @@ export async function parseEncarteSemanalSpreadsheet(
   const seenCodes = new Set<string>();
 
   rows.forEach((row, index) => {
-    const rowNumber = index + 2; // Linha humana considerando cabeçalho na linha 1
+    const rowNumber = index + headerRowIndex + 2; // Linha humana considerando cabeçalho detectado
     const rawCode = row[codeKey];
     let code = normalizeProductCode(rawCode);
     let description = String(row[descKey] || "").trim();
-    const isPrincipalFlag = principalKey ? parseBooleanFlag(row[principalKey]) : false;
-    const limit = limitKey && row[limitKey] ? String(row[limitKey]).trim() : undefined;
+    const obsText = obsKey && row[obsKey] ? String(row[obsKey]).trim() : "";
+    const isPrincipalFlag =
+      (principalKey ? parseBooleanFlag(row[principalKey]) : false) ||
+      /\bprincipal\b/i.test(obsText);
+    const limitFromLimitCol = limitKey && row[limitKey] ? String(row[limitKey]).trim() : "";
+    const limitFromObs =
+      !limitFromLimitCol && /limite\s*[:\-]?\s*(.+)/i.test(obsText)
+        ? obsText.replace(/^.*limite\s*[:\-]?\s*/i, "").trim().toUpperCase()
+        : "";
+    const limit = limitFromLimitCol || limitFromObs || undefined;
     const category = categoryKey && row[categoryKey] ? String(row[categoryKey]).trim() : undefined;
 
     // Se ambos estão vazios, ignora
