@@ -509,6 +509,54 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     }
   };
 
+  // Ao abrir no servidor local, substitui automaticamente fotos antigas com fundo branco (agilecdn) pelos PNGs locais da pasta Palm
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const allCurrent = [...products, ...storedCatalog];
+    const codesToUpgrade = Array.from(
+      new Set(
+        allCurrent.flatMap((p) => {
+          const list: string[] = [];
+          const primary = (p.code || p.originalCode || "").trim();
+          if (primary && (!p.image || p.image.includes("agilecdn.com.br"))) list.push(primary);
+          const sec = (p.secondaryCode || "").trim();
+          if (sec && (!p.secondaryImage || p.secondaryImage.includes("agilecdn.com.br"))) list.push(sec);
+          return list;
+        })
+      )
+    );
+    if (codesToUpgrade.length === 0) return;
+
+    void syncSemanalPhotosFromLocalPalmEndpoint(codesToUpgrade).then((localMap) => {
+      if (localMap.size === 0) return;
+      const upgradeList = (list: EncarteSemanalProduct[]) =>
+        list.map((p) => {
+          const primary = (p.code || p.originalCode || "").trim().toLowerCase();
+          const sec = (p.secondaryCode || "").trim().toLowerCase();
+          const lp = primary ? localMap.get(primary) : undefined;
+          const ls = sec ? localMap.get(sec) : undefined;
+          if (!lp && !ls) return p;
+          return {
+            ...p,
+            image: lp || p.image,
+            secondaryImage: ls || p.secondaryImage,
+            duplicatePhoto: ls ? false : p.duplicatePhoto,
+          };
+        });
+
+      setProducts((prev) => {
+        const updated = upgradeList(prev);
+        saveEncarteSemanalProducts(updated);
+        return updated;
+      });
+      setStoredCatalog((prev) => {
+        const updated = upgradeList(prev);
+        saveStoredCatalog(updated);
+        return updated;
+      });
+    });
+  }, []);
+
   // Estados de Salvamento na Pasta do Computador (File System Access)
   const [currentFileName, setCurrentFileName] = useState<string | null>(null);
   const [fileHandle, setFileHandle] = useState<any>(null);
