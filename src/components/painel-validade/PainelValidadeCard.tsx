@@ -91,7 +91,7 @@ export const PainelValidadeCard: React.FC<PainelValidadeCardProps> = ({
           handleOpenDetail();
         }
       }}
-      className={`rounded-2xl border bg-white p-5 shadow-xs hover:shadow-md transition-all cursor-pointer text-left flex flex-col justify-between gap-4 group ${
+      className={`rounded-2xl border bg-white p-4 shadow-xs hover:shadow-md transition-all cursor-pointer text-left flex flex-col justify-between gap-3 group ${
         isSemEstoque
           ? "border-neutral-200 bg-neutral-50/50 opacity-90"
           : lote.isVencido
@@ -280,63 +280,32 @@ export const PainelValidadeCard: React.FC<PainelValidadeCardProps> = ({
               </div>
             </div>
 
-            {/* 4. EXPLICAÇÃO EM FRASES SIMPLES EM EVIDÊNCIA DIRETA NO CARD (DESPOLUÍDO) */}
+            {/* 4. RESUMO LIMPO DA PREVISÃO NO CARD */}
             <div
-              className={`p-3 rounded-xl border space-y-1.5 ${
+              className={`px-3 py-2.5 rounded-xl border space-y-1 ${
                 lote.acelerouPosAcao &&
                 lote.diasParaZerarRitmoRecente !== undefined &&
                 lote.diasParaZerarRitmoRecente <= lote.diasParaVencer
-                  ? "bg-emerald-50/80 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-900/50"
-                  : "bg-amber-50/70 dark:bg-amber-950/20 border-amber-200/80 dark:border-amber-900/40"
+                  ? "bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/50"
+                  : "bg-neutral-50/80 dark:bg-slate-800/40 border-neutral-200/80 dark:border-slate-700/60"
               }`}
             >
-              {lote.acelerouPosAcao && lote.ritmoRecenteDia !== undefined && (
-                <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-black tracking-wide">
-                  <span>
-                    🚀 Vendas Aceleradas Pós-Ação: {formatRitmoBR(lote.ritmoRecenteDia)} un/dia nos últimos{" "}
-                    {lote.diasIntervaloSnapshots ?? 1} dias (vendeu {lote.vendasNoIntervalo ?? 0} un entre as importações)
-                  </span>
-                </div>
-              )}
-              {!lote.acelerouPosAcao &&
-                lote.noEncarte &&
-                lote.ritmoRecenteDia !== undefined && (
-                  <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-200/90 text-amber-950 text-[10px] font-bold">
-                    <span>
-                      📊 Comparativo ({lote.diasIntervaloSnapshots ?? 1}d): {formatRitmoBR(lote.ritmoRecenteDia)} un/dia
-                      {" "}(necessário: {formatRitmoBR(lote.ritmoNecessarioDia)} un/dia)
-                    </span>
-                  </div>
-                )}
-              <div
-                className={`text-[10px] uppercase font-black tracking-wider flex items-center justify-between ${
-                  lote.acelerouPosAcao &&
-                  lote.diasParaZerarRitmoRecente !== undefined &&
-                  lote.diasParaZerarRitmoRecente <= lote.diasParaVencer
-                    ? "text-emerald-800 dark:text-emerald-300"
-                    : "text-amber-800 dark:text-amber-300"
-                }`}
-              >
-                <span className="flex items-center gap-1.5">
-                  <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                  <span>Previsão:</span>
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-bold uppercase tracking-wider text-neutral-600 dark:text-neutral-300 flex items-center gap-1">
+                  <Sparkles className="h-3 w-3 text-amber-500 shrink-0" />
+                  Previsão
                 </span>
                 {!isSemEstoque && !isReservadoTotal && (
-                  <span className={`font-mono text-[11px] font-bold ${escoaBar.textClass}`}>
+                  <span className={`font-mono font-bold ${escoaBar.textClass}`}>
                     {Math.round(metricasModo.escoaTempoPercent)}% escoa
                   </span>
                 )}
               </div>
-              {(lote.diasAtrasoFefo ?? 0) > 0 && !isReservadoTotal && !isSemEstoque && (
-                <div className="text-[10px] font-bold text-amber-800 dark:text-amber-300">
-                  ⏳ Fila FEFO: aguarda ~{lote.diasAtrasoFefo}d do lote anterior ({lote.diasUteisVendaFefo}d úteis)
-                </div>
-              )}
-              <p className="text-xs sm:text-sm font-semibold text-neutral-800 dark:text-neutral-200 leading-snug">
+              <p className="text-xs font-medium text-neutral-700 dark:text-neutral-300 leading-snug line-clamp-2">
                 {isReservadoTotal
-                  ? `Lote com ${lote.qtreserv ?? lote.estoqueFisico} un já reservadas em pedido (sem sobra livre).`
+                  ? `Lote com ${lote.qtreserv ?? lote.estoqueFisico} un já reservadas em pedido.`
                   : isSemEstoque
-                  ? "Sem estoque disponível no Winthor. Não gera alerta de sobra."
+                  ? "Sem estoque disponível no Winthor."
                   : motivoLinha}
               </p>
             </div>

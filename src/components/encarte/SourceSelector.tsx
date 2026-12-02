@@ -344,6 +344,7 @@ export const SourceSelector: React.FC<SourceSelectorProps> = ({
   const [driveUrl, setDriveUrl] = useState("");
   const [loadingDrivePhotos, setLoadingDrivePhotos] = useState(false);
   const [driveError, setDriveError] = useState<string | null>(null);
+  const [showAdvancedPhotoBank, setShowAdvancedPhotoBank] = useState<boolean>(false);
   const [driveFolderName, setDriveFolderName] = useState<string | null>(null);
   const [driveImagesCount, setDriveImagesCount] = useState<number | null>(null);
   const [driveProgressMessage, setDriveProgressMessage] = useState<string | null>(null);
@@ -1086,23 +1087,47 @@ export const SourceSelector: React.FC<SourceSelectorProps> = ({
         />
       )}
 
-      {/* BANCO DE FOTOS EM LOTE (Opcional: Upload do Computador ou Link do Google Drive) */}
-      <div className="rounded-xl border bg-neutral-50/70 p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Images className="h-5 w-5 text-neutral-700 shrink-0" />
-            <div>
-              <div className="text-sm font-bold text-neutral-900">
-                Banco de Fotos em Lote (Opcional)
-              </div>
-              <p className="text-xs text-neutral-500">
-                Puxe fotos por upload local ou informe o link de uma pasta/arquivo do Google Drive.
-              </p>
+      {/* BANCO DE FOTOS UNIFICADO (Padrão Palm automático, opções avançadas recolhidas) */}
+      <div className="rounded-xl border border-neutral-200/90 bg-neutral-50/70 px-4 py-3 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 shrink-0" />
+            <div className="text-xs">
+              <span className="font-bold text-neutral-900">
+                Banco de Fotos Automático (Palm / Drive / CDN)
+              </span>
+              <span className="text-neutral-500 ml-2 hidden sm:inline">
+                • As fotos dos produtos são puxadas automaticamente ao importar.
+              </span>
             </div>
           </div>
 
-          {/* Abas de Escolha da Origem das Fotos (Pasta do computador, Gerar busca para o Windows, Computador / .ZIP, Link do Google Drive) */}
-          <div className="inline-flex rounded-lg border bg-neutral-200/60 p-1 self-start sm:self-auto flex-wrap gap-1">
+          <button
+            type="button"
+            onClick={() => setShowAdvancedPhotoBank((prev) => !prev)}
+            className="text-xs font-semibold text-neutral-600 hover:text-neutral-900 underline cursor-pointer"
+          >
+            {showAdvancedPhotoBank ? "Ocultar opções avançadas" : "Opções avançadas de pasta / ZIP"}
+          </button>
+        </div>
+
+        {showAdvancedPhotoBank && (
+          <div className="space-y-4 pt-3 border-t border-neutral-200/80">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Images className="h-5 w-5 text-neutral-700 shrink-0" />
+                <div>
+                  <div className="text-sm font-bold text-neutral-900">
+                    Banco de Fotos em Lote (Opcional)
+                  </div>
+                  <p className="text-xs text-neutral-500">
+                    Puxe fotos por upload local ou informe o link de uma pasta/arquivo do Google Drive.
+                  </p>
+                </div>
+              </div>
+
+              {/* Abas de Escolha da Origem das Fotos (Pasta do computador, Gerar busca para o Windows, Computador / .ZIP, Link do Google Drive) */}
+              <div className="inline-flex rounded-lg border bg-neutral-200/60 p-1 self-start sm:self-auto flex-wrap gap-1">
             <button
               type="button"
               onClick={() => setPhotoBankSource("folder")}
@@ -2043,6 +2068,8 @@ export const SourceSelector: React.FC<SourceSelectorProps> = ({
                 Dica alternativa: Se sua pasta corporativa for bloqueada para acesso externo, clique com o botão direito na pasta no Drive e selecione <strong>Fazer download</strong> (o Drive baixa um .zip) e envie na aba "Computador / .ZIP".
               </div>
             </div>
+          </div>
+        )}
           </div>
         )}
       </div>
