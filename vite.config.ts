@@ -27,6 +27,7 @@ export default defineConfig({
             const index = new Map<string, { filePath: string; isPng: boolean; suffixOrder: number }>();
             const candidates = [
               process.env.LOCAL_PALM_DIR,
+              path.join(os.homedir(), "Desktop", "fotos"),
               path.join(os.homedir(), "Desktop", "Fotos_Palm"),
               path.join(os.homedir(), "Desktop", "Fotos_Palm", "fotos"),
             ].filter(Boolean) as string[];
