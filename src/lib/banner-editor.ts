@@ -5,6 +5,10 @@ import story from '@/assets/banners/story.asset.json';
 export type BannerFormat = 'home' | 'mobile' | 'story' | 'encarte';
 export type BannerGroup = 'limpeza' | 'alimentos';
 export type NeonTone = 'red' | 'cyan' | 'gold' | 'green' | 'pink';
+export type PodiumPresetId = 'stairs' | 'linear' | 'pyramid';
+
+export const PODIUM_SAFE_TOP_PX = 15;
+
 export const BANNER_FORMATS = {
   home: { label: 'Home', width: 1920, height: 480, background: home.url, podium: { x: 1410, y: 250, width: 340, height: 175 } },
   mobile: { label: 'Mobile', width: 600, height: 400, background: mobile.url, podium: { x: 385, y: 217, width: 120, height: 145 } },
@@ -15,17 +19,20 @@ export const NEON_TONES: NeonTone[] = ['red', 'cyan', 'gold', 'green', 'pink'];
 export interface BannerLayer {
   id: string; kind: 'photo' | 'neon'; name: string; x: number; y: number; width: number; height: number;
   src: string; originalSrc: string; text: string; subtitle: string; tone: NeonTone; visible: boolean; flip: boolean;
+  hasManualNudge?: boolean; aspect?: number; slotZ?: number;
 }
 export interface BannerDocument {
   version: 1; format: BannerFormat; group: BannerGroup; background: string; layers: BannerLayer[];
   plateEnabled: boolean; plateTitle: string; plateSubtitle: string; plateTone: NeonTone;
   footerEnabled: boolean; start: string; end: string; replaceTemplateText: boolean;
+  podiumPreset?: PodiumPresetId; podiumSpacing?: number; podiumEqualized?: boolean;
 }
 export function createBannerDocument(format: BannerFormat, group: BannerGroup): BannerDocument {
   return { version: 1, format, group, background: BANNER_FORMATS[format].background, layers: [],
     plateEnabled: format !== 'encarte', plateTitle: format === 'story' ? 'PRODUTO' : 'PRODUTOS',
     plateSubtitle: format === 'story' ? 'MARCA' : group === 'limpeza' ? 'LIMPEZA E HIGIENE' : 'ALIMENTOS E USO DOMÉSTICO',
-    plateTone: 'red', footerEnabled: format === 'story', start: '', end: '', replaceTemplateText: true };
+    plateTone: 'red', footerEnabled: format === 'story', start: '', end: '', replaceTemplateText: true,
+    podiumPreset: 'stairs', podiumSpacing: 1, podiumEqualized: true };
 }
 export function bannerFooter(start: string, end: string): string {
   const format = (value: string) => { const parts = value.split('-'); return parts.length === 3 ? `${parts[2]}/${parts[1]}` : value || '[X]'; };
@@ -37,14 +44,203 @@ export function moveBannerLayer(layers: BannerLayer[], id: string, direction: 'f
   if (index < 0 || target < 0 || target >= layers.length) return layers;
   const next = [...layers]; const item = next[index]; const other = next[target];
   if (!item || !other) return layers;
-  next[index] = other; next[target] = item; return next;
+  next[index] = other; next[target] = { ...item, hasManualNudge: true }; return next;
 }
 export function bannerPhotoLayer(id: string, name: string, src: string, aspect: number, format: BannerFormat, index: number): BannerLayer {
+  const safeAspect = Math.max(.05, aspect);
   const podium = BANNER_FORMATS[format].podium;
-  const height = podium.height; const width = Math.min(podium.width, height * Math.max(.05, aspect));
-  const actualHeight = width / Math.max(.05, aspect);
+  const height = podium.height; const width = Math.min(podium.width, height * safeAspect);
+  const actualHeight = width / safeAspect;
   return { id, kind: 'photo', name, src, originalSrc: src, text: '', subtitle: '', tone: 'red', visible: true, flip: false,
-    x: podium.x + (index % 4) * width * .65, y: podium.y - actualHeight, width, height: actualHeight };
+    aspect: safeAspect, hasManualNudge: false, slotZ: 20,
+    x: podium.x + (index % 4) * width * .65, y: Math.max(PODIUM_SAFE_TOP_PX, podium.y - actualHeight), width, height: actualHeight };
+}
+
+export interface PodiumSlotSpec {
+  xPct: number;
+  floorYPct: number;
+  scale: number;
+  zIndex: number;
+}
+
+interface PodiumZonePct {
+  centerXPct: number;
+  spanXPct: number;
+  floorLowPct: number;
+  floorMidPct: number;
+  floorHighPct: number;
+  baseHeightPct: number;
+  maxWidthPct: number;
+}
+
+const PODIUM_ZONES: Record<BannerFormat, PodiumZonePct> = {
+  home: { centerXPct: 0.77, spanXPct: 0.24, floorLowPct: 0.63, floorMidPct: 0.56, floorHighPct: 0.48, baseHeightPct: 0.36, maxWidthPct: 0.16 },
+  mobile: { centerXPct: 0.74, spanXPct: 0.28, floorLowPct: 0.62, floorMidPct: 0.55, floorHighPct: 0.47, baseHeightPct: 0.36, maxWidthPct: 0.20 },
+  story: { centerXPct: 0.50, spanXPct: 0.56, floorLowPct: 0.64, floorMidPct: 0.60, floorHighPct: 0.55, baseHeightPct: 0.24, maxWidthPct: 0.28 },
+  encarte: { centerXPct: 0.50, spanXPct: 0.56, floorLowPct: 0.44, floorMidPct: 0.40, floorHighPct: 0.36, baseHeightPct: 0.18, maxWidthPct: 0.28 },
+};
+
+export function getPodiumSlots(
+  format: BannerFormat,
+  preset: PodiumPresetId,
+  count: number,
+  spacing = 1.0
+): PodiumSlotSpec[] {
+  const zone = PODIUM_ZONES[format];
+  const n = Math.max(1, count);
+  const clampedSpacing = Math.max(0.5, Math.min(1.6, spacing));
+  const halfSpan = (zone.spanXPct * clampedSpacing) / 2;
+
+  if (preset === 'linear') {
+    return Array.from({ length: n }, (_, i) => {
+      const t = n === 1 ? 0 : (i / (n - 1)) * 2 - 1;
+      return {
+        xPct: zone.centerXPct + t * halfSpan * (n === 2 ? 0.65 : 1),
+        floorYPct: zone.floorMidPct,
+        scale: n >= 4 ? 0.92 : 1.0,
+        zIndex: 10 + i * 5,
+      };
+    });
+  }
+
+  if (preset === 'pyramid') {
+    const slots: PodiumSlotSpec[] = [
+      { xPct: zone.centerXPct, floorYPct: zone.floorHighPct, scale: 1.15, zIndex: 15 },
+    ];
+    for (let i = 1; i < n; i++) {
+      const side = i % 2 === 1 ? -1 : 1;
+      const tier = Math.ceil(i / 2);
+      const offset = Math.min(1.15, (tier * 0.65) / Math.max(1, Math.ceil((n - 1) / 2)));
+      slots.push({
+        xPct: zone.centerXPct + side * halfSpan * offset,
+        floorYPct: zone.floorLowPct,
+        scale: tier > 1 ? 0.82 : 0.90,
+        zIndex: 25 + tier * 2,
+      });
+    }
+    return slots;
+  }
+
+  // Default: 'stairs' (Escada 3 Degraus)
+  if (n === 1) {
+    return [{ xPct: zone.centerXPct, floorYPct: zone.floorMidPct, scale: 1.1, zIndex: 20 }];
+  }
+  if (n === 2) {
+    return [
+      { xPct: zone.centerXPct - halfSpan * 0.45, floorYPct: zone.floorHighPct, scale: 0.90, zIndex: 10 },
+      { xPct: zone.centerXPct + halfSpan * 0.50, floorYPct: zone.floorLowPct, scale: 1.05, zIndex: 30 },
+    ];
+  }
+  if (n === 3) {
+    return [
+      { xPct: zone.centerXPct + 0.01, floorYPct: zone.floorHighPct, scale: 0.88, zIndex: 10 },
+      { xPct: zone.centerXPct - halfSpan * 0.85, floorYPct: zone.floorMidPct, scale: 0.96, zIndex: 20 },
+      { xPct: zone.centerXPct + halfSpan * 0.80, floorYPct: zone.floorLowPct, scale: 1.05, zIndex: 30 },
+    ];
+  }
+
+  // 4 a 5+ produtos: distribuição em cascata mantendo visibilidade de rótulos
+  return Array.from({ length: n }, (_, i) => {
+    const t = (i / (n - 1)) * 2 - 1;
+    const stepFrac = i / (n - 1);
+    const floorYPct = zone.floorHighPct + (zone.floorLowPct - zone.floorHighPct) * stepFrac;
+    return {
+      xPct: zone.centerXPct + t * halfSpan,
+      floorYPct,
+      scale: 0.84 + 0.22 * stepFrac,
+      zIndex: 10 + Math.round(stepFrac * 20),
+    };
+  });
+}
+
+export function layoutPodiumLayers(
+  layers: BannerLayer[],
+  format: BannerFormat,
+  preset: PodiumPresetId = 'stairs',
+  options?: { spacing?: number; equalizeHeights?: boolean; forceAll?: boolean }
+): BannerLayer[] {
+  const size = BANNER_FORMATS[format];
+  const zone = PODIUM_ZONES[format];
+  const spacing = options?.spacing ?? 1.0;
+  const equalize = options?.equalizeHeights ?? true;
+  const forceAll = options?.forceAll ?? false;
+
+  const photoLayers = layers.filter(l => l.kind === 'photo');
+  if (photoLayers.length === 0) return layers;
+
+  const manualLayers = forceAll ? [] : photoLayers.filter(l => l.hasManualNudge);
+  const autoLayers = forceAll ? photoLayers : photoLayers.filter(l => !l.hasManualNudge);
+
+  const slots = getPodiumSlots(format, preset, photoLayers.length, spacing);
+
+  // Aloca os itens automáticos nos primeiros slots livres (evitando colisão com itens manuais)
+  const usedSlotIndices = new Set<number>();
+  for (const ml of manualLayers) {
+    const mlCenterPct = (ml.x + ml.width / 2) / size.width;
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    slots.forEach((s, idx) => {
+      if (usedSlotIndices.has(idx)) return;
+      const d = Math.abs(s.xPct - mlCenterPct);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = idx;
+      }
+    });
+    usedSlotIndices.add(bestIdx);
+  }
+
+  const freeSlots = slots.filter((_, idx) => !usedSlotIndices.has(idx));
+  const updatedById = new Map<string, BannerLayer>();
+
+  autoLayers.forEach((layer, autoIdx) => {
+    const slot = freeSlots[autoIdx] ?? slots[autoIdx % slots.length];
+    const aspect = Math.max(.05, layer.aspect || (layer.width / Math.max(1, layer.height)));
+
+    let targetH = size.height * zone.baseHeightPct * slot.scale;
+    let targetW = targetH * aspect;
+
+    // Normalização visual para formatos extremos (ex: caixa muito larga vs garrafa alta)
+    const maxSlotW = size.width * zone.maxWidthPct * (equalize ? 1.05 : 1.25);
+    if (targetW > maxSlotW) {
+      targetW = maxSlotW;
+      targetH = targetW / aspect;
+    }
+
+    const floorY = size.height * slot.floorYPct;
+    let y = floorY - targetH;
+
+    // Blindagem BUG 3: Clamping de margem superior segura (nunca cortar acima de top: 15px)
+    if (y < PODIUM_SAFE_TOP_PX) {
+      const safeH = Math.max(24, floorY - PODIUM_SAFE_TOP_PX);
+      targetH = safeH;
+      targetW = targetH * aspect;
+      y = PODIUM_SAFE_TOP_PX;
+    }
+
+    // Clamp horizontal dentro do canvas
+    const rawX = size.width * slot.xPct - targetW / 2;
+    const x = Math.max(8, Math.min(size.width - targetW - 8, rawX));
+
+    updatedById.set(layer.id, {
+      ...layer,
+      aspect,
+      x,
+      y,
+      width: targetW,
+      height: targetH,
+      slotZ: slot.zIndex,
+      hasManualNudge: false,
+    });
+  });
+
+  // Mantém z-index natural da perspectiva (slotZ menor = trás, slotZ maior = frente)
+  const resolvedPhotos = photoLayers.map(l => updatedById.get(l.id) ?? l);
+  if (manualLayers.length === 0) {
+    resolvedPhotos.sort((a, b) => (a.slotZ ?? 20) - (b.slotZ ?? 20));
+  }
+  const neonLayers = layers.filter(l => l.kind !== 'photo');
+  return [...resolvedPhotos, ...neonLayers];
 }
 export function bannerNeonLayer(id: string, format: BannerFormat): BannerLayer {
   const size = BANNER_FORMATS[format]; const width = size.width * (format === 'home' ? .23 : .65);

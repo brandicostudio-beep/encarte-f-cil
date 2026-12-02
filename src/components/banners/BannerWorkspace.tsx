@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Link } from '@tanstack/react-router';
-import { ArrowLeft, Check, Download, Eye, EyeOff, FlipHorizontal2, ImagePlus, Layers, Loader2, Plus, Redo2, Scissors, Search, Sparkles, Trash2, Undo2, Upload, ArrowUp, ArrowDown, Copy, Monitor, Smartphone } from 'lucide-react';
+import { ArrowLeft, Check, Download, Eye, EyeOff, FlipHorizontal2, ImagePlus, Layers, Loader2, Plus, Redo2, Scissors, Search, Sparkles, Trash2, Undo2, Upload, ArrowUp, ArrowDown, Copy, Monitor, Smartphone, Wand2, Scale } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { BANNER_FORMATS, NEON_TONES, bannerChange, bannerUndo, bannerRedo, bannerPhotoLayer, bannerNeonLayer, createBannerDocument, moveBannerLayer, readBannerDraft, saveBannerDraft, type BannerDocument, type BannerFormat, type BannerGroup, type BannerHistory, type BannerLayer } from '@/lib/banner-editor';
+import { BANNER_FORMATS, NEON_TONES, bannerChange, bannerUndo, bannerRedo, bannerPhotoLayer, bannerNeonLayer, createBannerDocument, layoutPodiumLayers, moveBannerLayer, readBannerDraft, saveBannerDraft, type BannerDocument, type BannerFormat, type BannerGroup, type BannerHistory, type BannerLayer, type PodiumPresetId } from '@/lib/banner-editor';
 import { bannerBlob, bannerFileDataUrl, downloadBanner, loadBannerImage, removeBannerBackground, renderBanner, renderNeonFile, trimBannerPhoto } from '@/lib/banner-render';
 import { loadEncarteSemanalProducts, loadStoredCatalog, listRecentSemanalFlyers, type RecentSemanalFlyer } from '@/lib/encarte-semanal-storage';
 import type { EncarteSemanalProduct } from '@/types/encarte-semanal';
@@ -39,7 +39,32 @@ export function BannerWorkspace({ initialPage = 1 }: { initialPage?: number }) {
   const viewDoc = live ?? doc; const size = BANNER_FORMATS[doc.format];
   const layer = doc.layers.find(item => item.id === selected);
   const commit = useCallback((next: BannerDocument) => { setHistory(previous => bannerChange(previous, next)); }, []);
-  const changeLayer = (patch: Partial<BannerLayer>) => { if (selected) commit({ ...doc, layers: doc.layers.map(item => item.id === selected ? { ...item, ...patch } : item) }); };
+  const changeLayer = (patch: Partial<BannerLayer>) => {
+    if (!selected) return;
+    const isSpatial = 'x' in patch || 'y' in patch || 'width' in patch || 'height' in patch;
+    commit({
+      ...doc,
+      layers: doc.layers.map(item =>
+        item.id === selected ? { ...item, ...patch, ...(isSpatial ? { hasManualNudge: true } : {}) } : item
+      ),
+    });
+  };
+  const applyPodiumPreset = (preset: PodiumPresetId, forceAll = false, spacingOverride?: number, equalizeOverride?: boolean) => {
+    const nextSpacing = spacingOverride ?? doc.podiumSpacing ?? 1;
+    const nextEqualized = equalizeOverride ?? doc.podiumEqualized ?? true;
+    const nextLayers = layoutPodiumLayers(doc.layers, doc.format, preset, {
+      spacing: nextSpacing,
+      equalizeHeights: nextEqualized,
+      forceAll,
+    });
+    commit({
+      ...doc,
+      podiumPreset: preset,
+      podiumSpacing: nextSpacing,
+      podiumEqualized: nextEqualized,
+      layers: nextLayers,
+    });
+  };
   useEffect(() => {
     const active = photosFrom(loadEncarteSemanalProducts()); setProducts(active);
     setCatalog(photosFrom(loadStoredCatalog()));
@@ -99,7 +124,11 @@ export function BannerWorkspace({ initialPage = 1 }: { initialPage?: number }) {
         const item = bannerPhotoLayer(crypto.randomUUID(), product.name, src, image.naturalWidth / image.naturalHeight, doc.format, doc.layers.filter(l => l.kind === 'photo').length + next.length);
         next.push({ ...item, originalSrc: product.src });
       }
-      commit({ ...doc, layers: [...doc.layers, ...next] }); setSelected(next.at(-1)?.id ?? null); setPicked([]);
+      const positioned = layoutPodiumLayers([...doc.layers, ...next], doc.format, doc.podiumPreset ?? 'stairs', {
+        spacing: doc.podiumSpacing ?? 1,
+        equalizeHeights: doc.podiumEqualized ?? true,
+      });
+      commit({ ...doc, layers: positioned }); setSelected(next.at(-1)?.id ?? null); setPicked([]);
     } catch (err) { setError(`${err instanceof Error ? err.message : 'Não foi possível adicionar as fotos.'} Tente novamente ou envie um PNG transparente.`); }
     finally { setBusy(''); }
   }
@@ -117,7 +146,7 @@ export function BannerWorkspace({ initialPage = 1 }: { initialPage?: number }) {
   function moveGesture(event: PointerEvent<HTMLElement>) {
     const g = gesture.current; if (!g) return; const p = point(event); const dx = p.x - g.x; const dy = p.y - g.y;
     const scale = Math.max(.1, Math.min(8, 1 + dx / Math.max(1, g.layer.width)));
-    const changed = g.resize ? { ...g.layer, width: g.layer.width * scale, height: g.layer.height * scale } : { ...g.layer, x: g.layer.x + dx, y: g.layer.y + dy };
+    const changed = g.resize ? { ...g.layer, width: g.layer.width * scale, height: g.layer.height * scale, hasManualNudge: true } : { ...g.layer, x: g.layer.x + dx, y: g.layer.y + dy, hasManualNudge: true };
     g.current = { ...g.original, layers: g.original.layers.map(l => l.id === changed.id ? changed : l) }; setLive(g.current);
   }
   function finishGesture(cancel = false) { const g = gesture.current; gesture.current = null; setLive(null); if (g && !cancel) commit(g.current); }
@@ -187,7 +216,71 @@ export function BannerWorkspace({ initialPage = 1 }: { initialPage?: number }) {
         <Button className="w-full" variant="outline" disabled={!!busy} onClick={() => photoInput.current?.click()}><ImagePlus className="size-4" /> Enviar foto</Button>
       </aside>
       <main className="banner-main min-w-0 p-4">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-sm font-semibold">{doc.group === 'limpeza' ? 'Limpeza e higiene' : 'Alimentos e uso doméstico'} · {size.label}</h2><span className="text-xs text-muted-foreground">{size.width} × {size.height} px</span></div><Button variant="outline" size="sm" disabled={!!busy} onClick={() => backgroundInput.current?.click()}><Upload className="size-4" /> {doc.format === 'encarte' ? 'Enviar PNG do encarte' : 'Trocar arte de fundo'}</Button></div>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-sm font-semibold">{doc.group === 'limpeza' ? 'Limpeza e higiene' : 'Alimentos e uso doméstico'} · {size.label}</h2><span className="text-xs text-muted-foreground">{size.width} × {size.height} px</span></div><Button variant="outline" size="sm" disabled={!!busy} onClick={() => backgroundInput.current?.click()}><Upload className="size-4" /> {doc.format === 'encarte' ? 'Enviar PNG do encarte' : 'Trocar arte de fundo'}</Button></div>
+        {/* Barra de Layout do Pódio (Presets, Auto-Ajustar, Equalizar Alturas, Espaçamento) */}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2">
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Layout do Pódio">
+            <span className="text-xs font-semibold text-muted-foreground mr-1">Layout do Pódio:</span>
+            {([
+              { id: 'stairs', label: '📐 Escada 3 Níveis' },
+              { id: 'linear', label: '📏 Lado a Lado' },
+              { id: 'pyramid', label: '👑 Centro Destaque' },
+            ] as const).map(p => (
+              <Button
+                key={p.id}
+                type="button"
+                size="sm"
+                variant={(doc.podiumPreset ?? 'stairs') === p.id ? 'secondary' : 'ghost'}
+                disabled={!!busy}
+                aria-pressed={(doc.podiumPreset ?? 'stairs') === p.id}
+                onClick={() => applyPodiumPreset(p.id, true)}
+                className="h-7 px-2.5 text-xs"
+              >
+                {p.label}
+              </Button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!!busy || !doc.layers.some(l => l.kind === 'photo')}
+              onClick={() => applyPodiumPreset(doc.podiumPreset ?? 'stairs', true)}
+              className="h-7 px-2.5 text-xs"
+              title="Recalcular e centralizar todos os produtos no preset ativo"
+            >
+              <Wand2 className="size-3.5 mr-1" />
+              Auto-Ajustar
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={(doc.podiumEqualized ?? true) ? 'secondary' : 'outline'}
+              disabled={!!busy || !doc.layers.some(l => l.kind === 'photo')}
+              aria-pressed={doc.podiumEqualized ?? true}
+              onClick={() => applyPodiumPreset(doc.podiumPreset ?? 'stairs', true, undefined, !(doc.podiumEqualized ?? true))}
+              className="h-7 px-2.5 text-xs"
+              title="Equalizar impacto visual de produtos com formatos diferentes"
+            >
+              <Scale className="size-3.5 mr-1" />
+              Equalizar Alturas
+            </Button>
+            <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span>Espaçamento</span>
+              <input
+                type="range"
+                aria-label="Espaçamento do pódio"
+                min="0.6"
+                max="1.5"
+                step="0.05"
+                value={doc.podiumSpacing ?? 1}
+                onChange={e => applyPodiumPreset(doc.podiumPreset ?? 'stairs', false, Number(e.target.value))}
+                className="w-20 accent-primary"
+              />
+            </label>
+          </div>
+        </div>
         <div className="banner-stage-area"><div className={`banner-stage banner-stage-${doc.format}`} style={{ aspectRatio: `${size.width}/${size.height}` }}>
           <canvas ref={canvas} aria-label="Arte do banner" tabIndex={0} className="block h-full w-full touch-none" onPointerDown={e => startGesture(e)} onPointerMove={moveGesture} onPointerUp={() => finishGesture()} onPointerCancel={() => finishGesture(true)} />
           {rendering && <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-background/60"><Loader2 className="size-6 animate-spin" /></div>}
