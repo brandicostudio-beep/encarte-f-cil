@@ -20,6 +20,7 @@ import {
 import { extractProductCodeFromFilename } from "./photo-bank";
 import type { LoadedPhoto } from "./photo-bank";
 import type { EncarteProduct } from "@/types/encarte";
+import { collectRemainingCategoryProducts, planCategoryPagination } from "./category-pagination";
 
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
@@ -183,6 +184,9 @@ export const extractCategoryProducts = createServerFn({ method: "POST" })
       }
     }
 
+    const paginationPlan = planCategoryPagination(targetUrl);
+    targetUrl = paginationPlan.startUrl;
+
     let firstPage = await fetchCategoryPageHtml(targetUrl.toString());
     if (
       (!firstPage.ok || parseCategoryHtml(firstPage.html, targetUrl.toString()).length === 0) &&
@@ -206,40 +210,25 @@ export const extractCategoryProducts = createServerFn({ method: "POST" })
       };
     }
 
-    const rawProducts = parseCategoryHtml(firstPage.html, targetUrl.toString());
-    if (rawProducts.length === 0) {
+    const firstPageProducts = parseCategoryHtml(firstPage.html, targetUrl.toString());
+    if (firstPageProducts.length === 0) {
       return {
         ok: false as const,
         error: "Nenhum produto foi detectado automaticamente nesta página. Você pode adicionar manualmente ou colar a lista.",
       };
     }
 
-    // Paginação automática (?page=2, ?page=3...) quando o link não fixa uma página específica
-    if (!targetUrl.searchParams.has("page")) {
-      const seenKeys = new Set<string>(
-        rawProducts.map((p) => (p.code || p.productUrl || p.name || "").trim().toLowerCase()).filter(Boolean)
-      );
-
-      for (let pageNum = 2; pageNum <= 25; pageNum++) {
-        const nextUrl = new URL(targetUrl.toString());
-        nextUrl.searchParams.set("page", String(pageNum));
-        const nextRes = await fetchCategoryPageHtml(nextUrl.toString());
-        if (!nextRes.ok) break;
-
-        const nextProducts = parseCategoryHtml(nextRes.html, nextUrl.toString());
-        if (nextProducts.length === 0) break;
-
-        const fresh = nextProducts.filter((p) => {
-          const key = (p.code || p.productUrl || p.name || "").trim().toLowerCase();
-          if (!key || seenKeys.has(key)) return false;
-          seenKeys.add(key);
-          return true;
-        });
-
-        if (fresh.length === 0) break;
-        rawProducts.push(...fresh);
-      }
-    }
+    // Na validade próxima, links com ?page=N são apenas o ponto em que o usuário
+    // parou de rolar. A importação sempre reúne a listagem desde o início.
+    const rawProducts = paginationPlan.readAllPages
+      ? await collectRemainingCategoryProducts(targetUrl, firstPageProducts, async (pageUrl) => {
+          const response = await fetchCategoryPageHtml(pageUrl);
+          return {
+            ok: response.ok,
+            products: response.ok ? parseCategoryHtml(response.html, pageUrl) : [],
+          };
+        })
+      : firstPageProducts;
 
     // Processar produtos com concorrência controlada:
     // 1. Converter imagens para Data URL para evitar bloqueios de CORS no canvas/PDF

@@ -1,5 +1,10 @@
 # Roadmap
 
+## Importação da listagem de validade
+- [x] Recomeçar na primeira página quando o link mudar ao rolar e reunir todos os itens sem duplicação
+- [x] Confirmar aba fixa da Validade Próxima e atualização automática ao abrir, sem colar o link novamente
+- [x] Testar a paginação e validar o fluxo sem alterar editor, planilha, PDF ou dados da validade
+
 ## Banners e Story — editor separado
 - [x] Usar artes Home 1920×480, Mobile 600×400 e Story 1080×1920, com fundo substituível
 - [x] Selecionar produtos por encarte/página ou código/nome, recorte de fundo, arrasto, tamanho e camadas

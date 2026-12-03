@@ -472,9 +472,11 @@ export async function syncSemanalPhotosFromLocalPalmEndpoint(
           try {
             setCachedPhoto({
               code: code.trim(),
-              driveFileId: `local_palm_${code.trim()}`,
+              fileId: `local_palm_${code.trim()}`,
+              modifiedTime: "",
               filename: `${code.trim()}.png`,
               dataUrl,
+              cachedAt: Date.now(),
             });
           } catch {
             /* ignore */
