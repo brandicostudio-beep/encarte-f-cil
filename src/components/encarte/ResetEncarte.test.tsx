@@ -5,8 +5,7 @@ import * as LucideIcons from "lucide-react";
 import { renderToString } from "react-dom/server";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { EditorStepper } from "./EditorStepper";
-import { SourceSelector } from "./SourceSelector";
+import { EditorStepper, type EditorStep } from "./EditorStepper";
 import { DEFAULT_CAMPAIGN } from "@/types/encarte";
 
 describe("Novo Encarte e Zerar Dados (ResetEncarte)", () => {
@@ -14,42 +13,13 @@ describe("Novo Encarte e Zerar Dados (ResetEncarte)", () => {
     const html = renderToString(
       React.createElement(EditorStepper, {
         currentStep: "precos",
-        completedSteps: new Set(["origem", "dados"]) as any,
+        completedSteps: new Set<EditorStep>(["dados"]),
         onStepClick: () => {},
         onReset: () => {},
       })
     );
 
     expect(html).toContain("Novo Encarte");
-  });
-
-  it("SourceSelector renderiza o botão 'Novo Encarte (Zerar Dados)' quando hasExistingProducts é true", () => {
-    const html = renderToString(
-      React.createElement(SourceSelector, {
-        onDataLoaded: () => {},
-        onExtractCategoryUrl: async () => ({ ok: true, products: [] }),
-        onLoadSample: () => {},
-        hasExistingProducts: true,
-        existingProducts: [
-          {
-            id: "p1",
-            code: "123",
-            name: "PRODUTO TESTE",
-            packaging: "1 UN",
-            validity: "20/12/2026",
-            price: "5,99",
-            unit: "UND",
-            stock: "10",
-            badge: "nenhum",
-            image: "",
-            included: true,
-          },
-        ],
-        onReset: () => {},
-      })
-    );
-
-    expect(html).toContain("Novo Encarte (Zerar Dados)");
   });
 
   it("Limpeza de dados remove chaves do localStorage e restaura estado inicial padrão", () => {
@@ -85,18 +55,11 @@ describe("Novo Encarte e Zerar Dados (ResetEncarte)", () => {
     expect(fakeSessionStorage["encarte-active-step"]).toBeUndefined();
   });
 
-  it("Ao abrir novo link (sem sessionStorage de sessão ativa), inicia na etapa 'origem' e não em 'precos'", () => {
-    // Simula abertura de link em nova aba onde sessionStorage não possui 'encarte-active-step'
+  it("Ao abrir sem etapa ativa, inicia diretamente na revisão de preços", () => {
     const sessionStep = undefined;
-    const hasLegacyProductsInStorage = true;
+    const initialStep = sessionStep || "precos";
 
-    let initialStep = "origem";
-    if (sessionStep) {
-      initialStep = sessionStep;
-    }
-
-    expect(initialStep).toBe("origem");
-    expect(hasLegacyProductsInStorage).toBe(true);
+    expect(initialStep).toBe("precos");
   });
 
   it("Componentes Checkbox e Label renderizam sem erros de referência na etapa de campanha", () => {

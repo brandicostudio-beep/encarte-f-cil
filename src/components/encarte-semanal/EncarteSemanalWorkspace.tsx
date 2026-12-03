@@ -446,7 +446,9 @@ export const EncarteSemanalWorkspace: React.FC = () => {
       }
 
       const nextList = products.map((p) => updatedMap.get(p.id) || p);
-      commitProductsUpdate(nextList);
+      setProducts(nextList);
+      saveEncarteSemanalProducts(nextList);
+      pushHistoryState(nextList);
       const nextCatalog = storedCatalog.map((p) => updatedMap.get(p.id) || p);
       setStoredCatalog(nextCatalog);
       saveStoredCatalog(nextCatalog);

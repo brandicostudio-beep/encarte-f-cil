@@ -472,7 +472,7 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
     const parts = trimmed.split(/[/,]+/).map((p) => p.trim()).filter(Boolean);
 
     let primaryCode = trimmed;
-    let secCode: string | undefined = undefined;
+    let secCode = "";
     const isCodeChanged = trimmed !== (product?.code || "").trim();
     let photo1 = isCodeChanged ? "" : image;
     let photo2 = isCodeChanged ? "" : secondaryImage;
