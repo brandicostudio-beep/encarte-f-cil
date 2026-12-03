@@ -198,7 +198,10 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
     [products, selectedProductId]
   );
 
-  const currentCustom = selectedProduct?.customStyle || {};
+  const currentCustom = useMemo(
+    () => selectedProduct?.customStyle || {},
+    [selectedProduct?.customStyle]
+  );
   const currentGlobalStyle = campaign.globalStyle || {};
 
   // Auto-select first product if none selected
@@ -497,14 +500,14 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
 
   const measureCurrentBoundingBox = useCallback(() => {
     if (!selectedProductId || typeof document === "undefined") {
-      setCurrentBoundingBox(null);
+      setCurrentBoundingBox((prev) => (prev === null ? prev : null));
       return;
     }
 
     const cardEl = document.getElementById(`product-card-${selectedProductId}`);
     const storyPageEl = document.getElementById(`story-page-editor-${activePage}`);
     if (!cardEl || !storyPageEl) {
-      setCurrentBoundingBox(null);
+      setCurrentBoundingBox((prev) => (prev === null ? prev : null));
       return;
     }
 
@@ -518,7 +521,7 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
     const targetRect = targetEl.getBoundingClientRect();
 
     if (pageRect.width === 0 || pageRect.height === 0) {
-      setCurrentBoundingBox(null);
+      setCurrentBoundingBox((prev) => (prev === null ? prev : null));
       return;
     }
 
@@ -530,13 +533,23 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
     const width = Math.round(targetRect.width * scaleX);
     const height = Math.round(targetRect.height * scaleY);
 
-    setCurrentBoundingBox({
+    const nextBox = {
       x,
       y,
       width: Math.max(20, width),
       height: Math.max(16, height),
       rotation: currentCustom.photoRotation || 0,
-    });
+    };
+    setCurrentBoundingBox((prev) =>
+      prev &&
+      prev.x === nextBox.x &&
+      prev.y === nextBox.y &&
+      prev.width === nextBox.width &&
+      prev.height === nextBox.height &&
+      prev.rotation === nextBox.rotation
+        ? prev
+        : nextBox
+    );
   }, [selectedProductId, selectedElement, activePage, currentCustom.photoRotation]);
 
   useLayoutEffect(() => {
