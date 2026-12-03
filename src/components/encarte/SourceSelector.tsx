@@ -96,9 +96,8 @@ export const SourceSelector: React.FC<SourceSelectorProps> = ({
   const [spreadsheetSuccessInfo, setSpreadsheetSuccessInfo] = useState<string | null>(null);
   const [pendingProducts, setPendingProducts] = useState<EncarteProduct[]>([]);
 
-  // Estados de Link da Categoria (com URL fixa de Validade Próxima e atualização automática)
-  const DEFAULT_CESCOM_VALIDADE_URL =
-    "https://www.cescom.com.br/c/1818172067743909/validade-proxima";
+  // Estados de Link da Categoria (descoberta automática da aba Validade Próxima na Cescom)
+  const DEFAULT_CESCOM_VALIDADE_URL = "https://www.cescom.com.br/";
   const [categoryUrl, setCategoryUrl] = useState<string>(() => {
     if (typeof window !== "undefined" && window.localStorage) {
       const saved = window.localStorage.getItem("cescom_validade_pinned_url");
@@ -924,7 +923,24 @@ export const SourceSelector: React.FC<SourceSelectorProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setSourceMode("link");
+              setCategoryUrl(DEFAULT_CESCOM_VALIDADE_URL);
+              void runCategoryExtraction(DEFAULT_CESCOM_VALIDADE_URL);
+            }}
+            disabled={loadingLink}
+            className="min-h-[44px] text-xs bg-red-50 text-red-900 border-red-300 hover:bg-red-100 font-bold"
+            title="Descobre e puxa automaticamente todas as páginas da aba Validade Próxima no site da Cescom"
+          >
+            <Link2 className="h-3.5 w-3.5 mr-1.5 text-red-600" />
+            {loadingLink ? "Puxando Validade Próxima..." : "Puxar Validade Próxima (Cescom)"}
+          </Button>
+
           {hasExistingProducts && (
             <Button
               size="sm"

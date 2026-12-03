@@ -150,7 +150,53 @@ export const extractCategoryProducts = createServerFn({ method: "POST" })
       }
     };
 
-    const firstPage = await fetchCategoryPageHtml(u.toString());
+    const discoverValidadeProximaFromHome = async (): Promise<string | null> => {
+      const home = await fetchCategoryPageHtml("https://www.cescom.com.br/");
+      if (!home.ok) return null;
+      const root = parse(home.html);
+      const links = root.querySelectorAll("a[href]");
+      for (const a of links) {
+        const href = a.getAttribute("href") || "";
+        if (/validade[-_]?proxima/i.test(href)) {
+          return new URL(href, "https://www.cescom.com.br/").toString();
+        }
+      }
+      // Fallback: procura heading/seção "VALIDADE PRÓXIMA" e pega o link "Veja mais" próximo
+      const headings = root.querySelectorAll("h1, h2, h3, h4, div, section");
+      for (const el of headings) {
+        if (/validade\s+pr[óo]xima/i.test(el.text || "")) {
+          const anchor = el.querySelector("a[href*='/c/'], a[href*='validade']");
+          const href = anchor?.getAttribute("href");
+          if (href) {
+            return new URL(href, "https://www.cescom.com.br/").toString();
+          }
+        }
+      }
+      return null;
+    };
+
+    let targetUrl = u;
+    if (u.hostname.includes("cescom.com.br") && (u.pathname === "/" || u.pathname === "")) {
+      const discovered = await discoverValidadeProximaFromHome();
+      if (discovered) {
+        targetUrl = new URL(discovered);
+      }
+    }
+
+    let firstPage = await fetchCategoryPageHtml(targetUrl.toString());
+    if (
+      (!firstPage.ok || parseCategoryHtml(firstPage.html, targetUrl.toString()).length === 0) &&
+      targetUrl.hostname.includes("cescom.com.br") &&
+      targetUrl.pathname.includes("validade-proxima")
+    ) {
+      // Se o ID da URL antiga mudou no site, descobre automaticamente o novo link na home da Cescom
+      const discovered = await discoverValidadeProximaFromHome();
+      if (discovered && discovered !== targetUrl.toString()) {
+        targetUrl = new URL(discovered);
+        firstPage = await fetchCategoryPageHtml(targetUrl.toString());
+      }
+    }
+
     if (!firstPage.ok) {
       return {
         ok: false as const,
@@ -160,7 +206,7 @@ export const extractCategoryProducts = createServerFn({ method: "POST" })
       };
     }
 
-    const rawProducts = parseCategoryHtml(firstPage.html, u.toString());
+    const rawProducts = parseCategoryHtml(firstPage.html, targetUrl.toString());
     if (rawProducts.length === 0) {
       return {
         ok: false as const,
@@ -169,13 +215,13 @@ export const extractCategoryProducts = createServerFn({ method: "POST" })
     }
 
     // Paginação automática (?page=2, ?page=3...) quando o link não fixa uma página específica
-    if (!u.searchParams.has("page")) {
+    if (!targetUrl.searchParams.has("page")) {
       const seenKeys = new Set<string>(
         rawProducts.map((p) => (p.code || p.productUrl || p.name || "").trim().toLowerCase()).filter(Boolean)
       );
 
       for (let pageNum = 2; pageNum <= 25; pageNum++) {
-        const nextUrl = new URL(u.toString());
+        const nextUrl = new URL(targetUrl.toString());
         nextUrl.searchParams.set("page", String(pageNum));
         const nextRes = await fetchCategoryPageHtml(nextUrl.toString());
         if (!nextRes.ok) break;
