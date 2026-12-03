@@ -130,37 +130,69 @@ export const extractCategoryProducts = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const u = new URL(data.url);
     if (!/^https?:$/.test(u.protocol)) return { ok: false as const, error: "Use um link http(s) válido." };
-    let html: string;
-    try {
-      const r = await fetch(u.toString(), {
-        headers: {
-          "User-Agent": UA,
-          Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-          "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
-        },
-        redirect: "follow",
-        signal: AbortSignal.timeout(12000),
-      });
-      if (!r.ok) {
-        return {
-          ok: false as const,
-          error: `O site bloqueou o acesso à categoria (código ${r.status}). Adicione os produtos manualmente ou cole uma lista.`,
-        };
+    const fetchCategoryPageHtml = async (pageUrl: string): Promise<{ ok: true; html: string } | { ok: false; status?: number }> => {
+      try {
+        const r = await fetch(pageUrl, {
+          headers: {
+            "User-Agent": UA,
+            Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
+          },
+          redirect: "follow",
+          signal: AbortSignal.timeout(12000),
+        });
+        if (!r.ok) {
+          return { ok: false, status: r.status };
+        }
+        return { ok: true, html: (await r.text()).slice(0, 5_000_000) };
+      } catch {
+        return { ok: false };
       }
-      html = (await r.text()).slice(0, 5_000_000);
-    } catch {
+    };
+
+    const firstPage = await fetchCategoryPageHtml(u.toString());
+    if (!firstPage.ok) {
       return {
         ok: false as const,
-        error: "Não foi possível acessar a página da categoria. Verifique o link ou adicione produtos manualmente.",
+        error: firstPage.status
+          ? `O site bloqueou o acesso à categoria (código ${firstPage.status}). Adicione os produtos manualmente ou cole uma lista.`
+          : "Não foi possível acessar a página da categoria. Verifique o link ou adicione produtos manualmente.",
       };
     }
 
-    const rawProducts = parseCategoryHtml(html, u.toString());
+    const rawProducts = parseCategoryHtml(firstPage.html, u.toString());
     if (rawProducts.length === 0) {
       return {
         ok: false as const,
         error: "Nenhum produto foi detectado automaticamente nesta página. Você pode adicionar manualmente ou colar a lista.",
       };
+    }
+
+    // Paginação automática (?page=2, ?page=3...) quando o link não fixa uma página específica
+    if (!u.searchParams.has("page")) {
+      const seenKeys = new Set<string>(
+        rawProducts.map((p) => (p.code || p.productUrl || p.name || "").trim().toLowerCase()).filter(Boolean)
+      );
+
+      for (let pageNum = 2; pageNum <= 25; pageNum++) {
+        const nextUrl = new URL(u.toString());
+        nextUrl.searchParams.set("page", String(pageNum));
+        const nextRes = await fetchCategoryPageHtml(nextUrl.toString());
+        if (!nextRes.ok) break;
+
+        const nextProducts = parseCategoryHtml(nextRes.html, nextUrl.toString());
+        if (nextProducts.length === 0) break;
+
+        const fresh = nextProducts.filter((p) => {
+          const key = (p.code || p.productUrl || p.name || "").trim().toLowerCase();
+          if (!key || seenKeys.has(key)) return false;
+          seenKeys.add(key);
+          return true;
+        });
+
+        if (fresh.length === 0) break;
+        rawProducts.push(...fresh);
+      }
     }
 
     // Processar produtos com concorrência controlada:

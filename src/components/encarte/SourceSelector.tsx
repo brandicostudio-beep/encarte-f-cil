@@ -96,10 +96,25 @@ export const SourceSelector: React.FC<SourceSelectorProps> = ({
   const [spreadsheetSuccessInfo, setSpreadsheetSuccessInfo] = useState<string | null>(null);
   const [pendingProducts, setPendingProducts] = useState<EncarteProduct[]>([]);
 
-  // Estados de Link da Categoria
-  const [categoryUrl, setCategoryUrl] = useState("");
+  // Estados de Link da Categoria (com URL fixa de Validade Próxima e atualização automática)
+  const DEFAULT_CESCOM_VALIDADE_URL =
+    "https://www.cescom.com.br/c/1818172067743909/validade-proxima";
+  const [categoryUrl, setCategoryUrl] = useState<string>(() => {
+    if (typeof window !== "undefined" && window.localStorage) {
+      const saved = window.localStorage.getItem("cescom_validade_pinned_url");
+      if (saved && saved.trim()) return saved.trim();
+    }
+    return DEFAULT_CESCOM_VALIDADE_URL;
+  });
+  const [autoSyncCategoryLink, setAutoSyncCategoryLink] = useState<boolean>(() => {
+    if (typeof window !== "undefined" && window.localStorage) {
+      return window.localStorage.getItem("cescom_validade_auto_sync") === "true";
+    }
+    return false;
+  });
   const [loadingLink, setLoadingLink] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
+  const autoSyncedOnOpenRef = useRef(false);
 
   // Estados do Banco de Fotos
   const [processingPhotos, setProcessingPhotos] = useState(false);
@@ -787,16 +802,24 @@ export const SourceSelector: React.FC<SourceSelectorProps> = ({
     }
   };
 
-  // Extrair Link da Categoria
-  const handleExtractLink = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!categoryUrl.trim()) return;
+  // Extrair Link da Categoria (com suporte a paginação automática no backend e PNGs locais)
+  const runCategoryExtraction = async (targetUrl: string) => {
+    const cleanUrl = targetUrl.trim();
+    if (!cleanUrl) return;
+
+    if (typeof window !== "undefined" && window.localStorage) {
+      try {
+        window.localStorage.setItem("cescom_validade_pinned_url", cleanUrl);
+      } catch {
+        /* ignore */
+      }
+    }
 
     setLoadingLink(true);
     setLinkError(null);
 
     try {
-      const res = await onExtractCategoryUrl(categoryUrl);
+      const res = await onExtractCategoryUrl(cleanUrl);
       if (!res.ok || !res.products || res.products.length === 0) {
         setLinkError(
           res.error ||
@@ -818,6 +841,29 @@ export const SourceSelector: React.FC<SourceSelectorProps> = ({
           unmatched = matchResult.unmatchedPhotos;
         }
 
+        // Atualiza fotos com PNGs transparentes da pasta local Palm se rodando no servidor local
+        try {
+          const codes = Array.from(new Set(prods.map((p) => p.code?.trim()).filter(Boolean) as string[]));
+          if (codes.length > 0) {
+            const localRes = await fetch("/api/local-palm-batch", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ codes }),
+            });
+            if (localRes.ok) {
+              const json = (await localRes.json()) as { ok?: boolean; found?: Record<string, string> };
+              if (json?.ok && json.found) {
+                prods = prods.map((p) => {
+                  const localImg = p.code ? json.found?.[p.code.trim()] : undefined;
+                  return localImg ? { ...p, image: localImg } : p;
+                });
+              }
+            }
+          }
+        } catch {
+          /* ignora silenciosamente se estiver na nuvem */
+        }
+
         onDataLoaded(prods, "link", unmatched);
       }
     } catch {
@@ -828,6 +874,24 @@ export const SourceSelector: React.FC<SourceSelectorProps> = ({
       setLoadingLink(false);
     }
   };
+
+  const handleExtractLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await runCategoryExtraction(categoryUrl);
+  };
+
+  useEffect(() => {
+    if (
+      sourceMode === "link" &&
+      autoSyncCategoryLink &&
+      !autoSyncedOnOpenRef.current &&
+      !loadingLink &&
+      categoryUrl.trim()
+    ) {
+      autoSyncedOnOpenRef.current = true;
+      void runCategoryExtraction(categoryUrl);
+    }
+  }, [sourceMode, autoSyncCategoryLink]);
 
   // Baixar modelo CSV
   const handleDownloadTemplate = () => {
@@ -1032,18 +1096,31 @@ export const SourceSelector: React.FC<SourceSelectorProps> = ({
         </div>
       )}
 
-      {/* ÁREA DA OPÇÃO B: LINK DA CATEGORIA */}
+      {/* ÁREA DA OPÇÃO B: LINK DA CATEGORIA (FIXO EM VALIDADE PRÓXIMA COM PAGINAÇÃO AUTOMÁTICA) */}
       {sourceMode === "link" && (
         <div className="space-y-4">
           <form onSubmit={handleExtractLink} className="space-y-3">
-            <Label htmlFor="category-link" className="text-xs font-bold text-neutral-900">
-              Cole a URL da categoria do fornecedor
-            </Label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Label htmlFor="category-link" className="text-xs font-bold text-neutral-900">
+                Link fixo da categoria (puxa todas as páginas automaticamente)
+              </Label>
+              <button
+                type="button"
+                onClick={() => {
+                  setCategoryUrl(DEFAULT_CESCOM_VALIDADE_URL);
+                  void runCategoryExtraction(DEFAULT_CESCOM_VALIDADE_URL);
+                }}
+                disabled={loadingLink}
+                className="text-xs font-bold text-red-700 hover:text-red-800 underline cursor-pointer"
+              >
+                Usar link padrão Validade Próxima (Cescom)
+              </button>
+            </div>
             <div className="flex flex-col sm:flex-row gap-2">
               <Input
                 id="category-link"
                 type="url"
-                placeholder="https://fornecedor.com.br/categoria/validade-proxima..."
+                placeholder={DEFAULT_CESCOM_VALIDADE_URL}
                 value={categoryUrl}
                 onChange={(e) => setCategoryUrl(e.target.value)}
                 required
@@ -1054,9 +1131,28 @@ export const SourceSelector: React.FC<SourceSelectorProps> = ({
                 disabled={loadingLink}
                 className="min-h-[44px] px-6 bg-red-600 hover:bg-red-700 text-white font-bold text-xs shrink-0"
               >
-                {loadingLink ? "Lendo página..." : "Importar produtos"}
+                {loadingLink ? "Lendo todas as páginas..." : "Importar todos os itens"}
               </Button>
             </div>
+            <label className="inline-flex items-center gap-2 text-xs text-neutral-700 cursor-pointer pt-1">
+              <input
+                type="checkbox"
+                checked={autoSyncCategoryLink}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setAutoSyncCategoryLink(checked);
+                  if (typeof window !== "undefined" && window.localStorage) {
+                    try {
+                      window.localStorage.setItem("cescom_validade_auto_sync", String(checked));
+                    } catch {
+                      /* ignore */
+                    }
+                  }
+                }}
+                className="accent-red-600"
+              />
+              <span>Atualizar automaticamente ao abrir esta aba (sem precisar colar o link)</span>
+            </label>
           </form>
 
           {/* Estado de Falha no Link: Mensagem Clara + Alternativa da Planilha */}
