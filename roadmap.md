@@ -5,6 +5,11 @@
 - [x] Confirmar aba fixa da Validade Próxima e atualização automática ao abrir, sem colar o link novamente
 - [x] Testar a paginação e validar o fluxo sem alterar editor, planilha, PDF ou dados da validade
 
+## Entrada direta do Encarte de Validade
+- [x] Remover Origem, planilha, PDF e demonstração dessa etapa; abrir direto nos preços
+- [x] Buscar automaticamente a listagem fixa ao iniciar sem produtos e permitir atualização manual
+- [x] Testar primeiro acesso, dados salvos, falha/repetição e regressões
+
 ## Banners e Story — editor separado
 - [x] Usar artes Home 1920×480, Mobile 600×400 e Story 1080×1920, com fundo substituível
 - [x] Selecionar produtos por encarte/página ou código/nome, recorte de fundo, arrasto, tamanho e camadas

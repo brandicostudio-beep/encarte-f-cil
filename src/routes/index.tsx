@@ -20,7 +20,6 @@ import {
 } from "@/types/encarte";
 import {
   isDateExpired,
-  getSampleProducts,
   getValidityTimestamp,
   sortProductsByValidityAsc,
 } from "@/lib/encarte-helpers";
@@ -38,8 +37,6 @@ import {
 import { EditorStepper, type EditorStep } from "@/components/encarte/EditorStepper";
 import { PendingSidebar, type IssueFilter } from "@/components/encarte/PendingSidebar";
 import { ReviewTable } from "@/components/encarte/ReviewTable";
-import { SourceSelector } from "@/components/encarte/SourceSelector";
-import { EmptyState } from "@/components/encarte/EmptyState";
 import { A4Page } from "@/components/encarte/A4Page";
 import { StoryPage916 } from "@/components/encarte/StoryPage916";
 import { TemplateAreaAdjuster } from "@/components/encarte/TemplateAreaAdjuster";
@@ -129,6 +126,10 @@ import {
   Menu,
 } from "lucide-react";
 import { ColecoesWorkspace } from "@/components/colecoes/ColecoesWorkspace";
+import {
+  VALIDADE_CATEGORY_URL,
+  restoreValidadeWorkflowStep,
+} from "@/lib/validade-source";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -190,8 +191,8 @@ function EncarteApp() {
     navigate({ to: "/acesso", search: { redirect: undefined } });
   };
 
-  // FLUXO DE ETAPAS (Origem, Dados, Preços, Campanha, Exportar)
-  const [currentStep, setCurrentStep] = useState<EditorStep>("origem");
+  // A validade entra direto na revisão e usa somente a listagem fixa do site.
+  const [currentStep, setCurrentStep] = useState<EditorStep>("precos");
   const [completedSteps, setCompletedSteps] = useState<Set<EditorStep>>(
     new Set()
   );
@@ -201,6 +202,11 @@ function EncarteApp() {
   const [undoStack, setUndoStack] = useState<EncarteProduct[][]>([]);
   const [unmatchedPhotos, setUnmatchedPhotos] = useState<string[]>([]);
   const [savedNotice, setSavedNotice] = useState<string>("Salvo agora há pouco");
+  const [initialStorageLoaded, setInitialStorageLoaded] = useState(false);
+  const [isAutoLoadingSite, setIsAutoLoadingSite] = useState(false);
+  const [autoSiteError, setAutoSiteError] = useState<string | null>(null);
+  const [siteLoadRequest, setSiteLoadRequest] = useState(0);
+  const autoSiteAttemptedRef = useRef(false);
 
   // Configurações da Loja e da Campanha
   const [store, setStore] = useState<StoreConfig>(DEFAULT_STORE);
@@ -442,22 +448,22 @@ function EncarteApp() {
 
           setProducts(sanitized);
 
-          // Restaura a etapa apenas em caso de recarregamento (F5) na mesma aba via sessionStorage.
-          // Ao abrir o link em uma nova janela ou aba, inicia sempre na etapa "origem", sem forçar ida para preços.
-          let stepToSet: EditorStep = "origem";
+          // A antiga etapa de origem deixa de existir; recargas válidas continuam onde estavam.
+          let stepToSet: EditorStep = "precos";
           try {
-            const sessionStep = sessionStorage.getItem("encarte-active-step") as EditorStep | null;
-            if (sessionStep && ["origem", "dados", "precos", "campanha", "edicao_final", "exportar"].includes(sessionStep)) {
-              stepToSet = sessionStep;
-            }
+            stepToSet = restoreValidadeWorkflowStep(
+              sessionStorage.getItem("encarte-active-step"),
+            );
           } catch {}
 
           setCurrentStep(stepToSet);
-          setCompletedSteps(new Set(["origem", "dados"]));
+          setCompletedSteps(new Set(["dados"]));
         }
       }
     } catch (err) {
       console.error("Aviso ao carregar localStorage:", err);
+    } finally {
+      setInitialStorageLoaded(true);
     }
   }, []);
 
@@ -646,7 +652,7 @@ function EncarteApp() {
           setMissingPhotosNotice(null);
         }
 
-        setCompletedSteps(new Set(["origem", "dados", "precos"]));
+        setCompletedSteps(new Set(["dados", "precos"]));
         navigateToStep("precos");
         setProjectSaveStatus("synced");
         setProjectStatusNotice(
@@ -702,7 +708,10 @@ function EncarteApp() {
       localStorage.setItem("encarte-active-project-id", newProjId);
       localStorage.removeItem("encarte-products-v2");
     } catch {}
-    navigateToStep("origem");
+    autoSiteAttemptedRef.current = false;
+    setAutoSiteError(null);
+    setSiteLoadRequest((value) => value + 1);
+    navigateToStep("precos");
     setProjectSaveStatus("synced");
     setProjectStatusNotice("Novo projeto pronto");
     isDirtyRef.current = false;
@@ -828,10 +837,9 @@ function EncarteApp() {
     }
   };
 
-  // Carregar produtos de qualquer origem (Planilha, Link ou PDF Escaneado)
+  // Carregar a listagem fixa do site diretamente na revisão de preços.
   const handleDataLoaded = (
     loaded: EncarteProduct[],
-    sourceType: "spreadsheet" | "link" | "sample" | "pdf_scanned",
     unmatched: string[]
   ) => {
     // 0. Guarda backup da importação anterior para desfazer com segurança
@@ -841,17 +849,11 @@ function EncarteApp() {
 
     // 1. Atualizar navegação e etapas concluídas imediatamente
     setUnmatchedPhotos(unmatched);
-    setCompletedSteps((prev) => new Set([...prev, "origem", "dados"]));
+    setCompletedSteps((prev) => new Set([...prev, "dados"]));
     navigateToStep("precos");
 
-    // Regra: se a fonte for pdf_scanned, só puxa os produtos com preço na frente; os sem preço não considerar
-    const itemsToLoad =
-      sourceType === "pdf_scanned"
-        ? loaded.filter((p) => p.included !== false && Boolean(p.price || p.precoManuscrito))
-        : loaded;
-
     const nowIso = new Date().toISOString();
-    const enrichedItems = itemsToLoad.map((p) => {
+    const enrichedItems = loaded.map((p) => {
       const stockQty = extractStockQuantity(p.stock);
       return {
         ...p,
@@ -873,87 +875,12 @@ function EncarteApp() {
     }
   };
 
-  // Atualizar fotos dos produtos da campanha via Pasta do Computador ou Banco de Fotos
-  const handleUpdateProductsPhotos = (
-    updated: EncarteProduct[],
-    unmatched: string[]
-  ) => {
-    setUnmatchedPhotos(unmatched);
-    updateProductsState(updated);
-    setSavedNotice("Fotos da pasta do computador atualizadas com sucesso!");
-  };
-
   // Navegação segura entre etapas persistindo na sessão ativa
   const navigateToStep = (step: EditorStep) => {
     setCurrentStep(step);
     try {
       sessionStorage.setItem("encarte-active-step", step);
     } catch {}
-  };
-
-  // Carregar dados de demonstração (16 produtos com codes, fotos, validade e giro)
-  const handleLoadSample = () => {
-    const samples = getSampleProducts();
-    const now = new Date();
-    const daysAgo = (d: number) => {
-      const dt = new Date(now);
-      dt.setDate(dt.getDate() - d);
-      return dt.toISOString();
-    };
-    const daysAhead = (d: number) => {
-      const dt = new Date(now);
-      dt.setDate(dt.getDate() + d);
-      return `${String(dt.getDate()).padStart(2, "0")}/${String(dt.getMonth() + 1).padStart(2, "0")}/${dt.getFullYear()}`;
-    };
-
-    const enriched = samples.map((p, idx) => {
-      const stockNum = extractStockQuantity(p.stock);
-      // Item 3 (LEITE UHT INTEGRAL): Vence em 4 dias (≤ 5 dias crítico)
-      if (idx === 2) {
-        return {
-          ...p,
-          validity: daysAhead(4),
-          registeredAt: daysAgo(2),
-          initialStockQuantity: 240,
-          currentStockQuantity: 220,
-        };
-      }
-      // Item 6 (MAIONESE TRADICIONAL): Cadastrado há 6 dias com 0 vendas (estagnado)
-      if (idx === 5) {
-        return {
-          ...p,
-          registeredAt: daysAgo(6),
-          initialStockQuantity: 95,
-          currentStockQuantity: 95,
-        };
-      }
-      // Item 8 (SUCO INTEGRAL): Vendeu 3 de 60 = 5% em 5 dias (baixo giro ≤ 10%)
-      if (idx === 7) {
-        return {
-          ...p,
-          registeredAt: daysAgo(5),
-          initialStockQuantity: 60,
-          currentStockQuantity: 57,
-          stock: "57 UND",
-        };
-      }
-      return {
-        ...p,
-        registeredAt: daysAgo(2),
-        initialStockQuantity: stockNum > 0 ? stockNum + 10 : 0,
-        currentStockQuantity: stockNum,
-      };
-    });
-
-    updateProductsState(enriched);
-    setUnmatchedPhotos([]);
-    setCompletedSteps((prev) => new Set([...prev, "origem", "dados"]));
-    navigateToStep("precos");
-  };
-
-  // Abrir modal de confirmação para zerar dados e iniciar novo encarte
-  const handleResetEncarte = () => {
-    setResetModalOpen(true);
   };
 
   // Executa o reset completo: limpa localStorage, estado da memória e sessão
@@ -972,7 +899,10 @@ function EncarteApp() {
     setProducts([]);
     setUndoStack([]);
     setUnmatchedPhotos([]);
-    setCurrentStep("origem");
+    autoSiteAttemptedRef.current = false;
+    setAutoSiteError(null);
+    setSiteLoadRequest((value) => value + 1);
+    setCurrentStep("precos");
     setCompletedSteps(new Set());
     setCampaign(DEFAULT_CAMPAIGN);
     setCurrentPage(1);
@@ -1014,6 +944,36 @@ function EncarteApp() {
       return { ok: false, error: e?.message || "Erro ao consultar o site." };
     }
   };
+
+  const loadFixedValiditySite = async () => {
+    if (isAutoLoadingSite) return;
+    autoSiteAttemptedRef.current = true;
+    setIsAutoLoadingSite(true);
+    setAutoSiteError(null);
+    navigateToStep("precos");
+
+    const result = await handleExtractCategoryUrl(VALIDADE_CATEGORY_URL);
+    if (result.ok && result.products) {
+      handleDataLoaded(result.products, []);
+      setSavedNotice(`${result.products.length} produtos atualizados do site`);
+    } else {
+      setAutoSiteError(
+        result.error || "Não foi possível carregar a Validade Próxima do site.",
+      );
+    }
+    setIsAutoLoadingSite(false);
+  };
+
+  useEffect(() => {
+    if (
+      !initialStorageLoaded ||
+      products.length > 0 ||
+      autoSiteAttemptedRef.current
+    ) {
+      return;
+    }
+    void loadFixedValiditySite();
+  }, [initialStorageLoaded, products.length, siteLoadRequest]);
 
   // Preenchimento em massa de preços pela planilha
   const handleApplySpreadsheetPrices = (
@@ -1898,43 +1858,44 @@ function EncarteApp() {
               <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
               <span>{missingPhotosNotice}</span>
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              className="text-xs h-7 border-amber-300 bg-white hover:bg-amber-100 text-amber-900 font-bold"
-              onClick={() => navigateToStep("origem")}
-            >
-              Vincular Fotos
+          </div>
+        )}
+        {autoSiteError && products.length > 0 && (
+          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="text-sm text-red-800">
+              <strong>Não foi possível atualizar o site.</strong> {autoSiteError}
+            </div>
+            <Button variant="outline" onClick={() => void loadFixedValiditySite()} disabled={isAutoLoadingSite}>
+              Tentar novamente
             </Button>
           </div>
         )}
-        {/* ETAPA 1: ESCOLHA DA ORIGEM (Quando na etapa de origem ou sem produtos) */}
-        {currentStep === "origem" && (
-          <SourceSelector
-            onDataLoaded={handleDataLoaded}
-            onExtractCategoryUrl={handleExtractCategoryUrl}
-            onLoadSample={handleLoadSample}
-            hasExistingProducts={products.length > 0}
-            existingProducts={products}
-            onReset={handleResetEncarte}
-            onUpdateExistingProductsPhotos={handleUpdateProductsPhotos}
-          />
-        )}
 
-        {/* ETAPA 2, 3, 4 E 5: QUANDO HÁ PRODUTOS OU NA ETAPA CORRESPONDENTE */}
-        {currentStep !== "origem" && products.length === 0 && (
-          <EmptyState
-            type="no_products"
-            primaryAction={{
-              label: "Escolher Origem dos Dados",
-              onClick: () => navigateToStep("origem"),
-              icon: <Sparkles className="h-4 w-4" />,
-            }}
-            secondaryAction={{
-              label: "Carregar Dados de Demonstração",
-              onClick: handleLoadSample,
-            }}
-          />
+        {products.length === 0 && currentStep !== "edicao_final" && (
+          <div className="rounded-xl border bg-white px-6 py-16 text-center shadow-xs" aria-live="polite">
+            {isAutoLoadingSite ? (
+              <Loader2 className="mx-auto h-10 w-10 animate-spin text-red-600" />
+            ) : (
+              <Globe className="mx-auto h-10 w-10 text-red-600" />
+            )}
+            <h2 className="mt-5 text-lg font-bold text-neutral-900">
+              {isAutoLoadingSite
+                ? "Buscando a Validade Próxima no site"
+                : autoSiteError
+                  ? "Não foi possível carregar os produtos"
+                  : "Preparando a revisão de preços"}
+            </h2>
+            <p className="mx-auto mt-2 max-w-xl text-sm text-neutral-600">
+              {isAutoLoadingSite
+                ? "Reunindo todas as páginas da listagem. Você não precisa informar o link."
+                : autoSiteError || "A listagem fixa do Cescom será carregada automaticamente."}
+            </p>
+            {autoSiteError && !isAutoLoadingSite && (
+              <Button className="mt-6 bg-red-600 hover:bg-red-700 text-white" onClick={() => void loadFixedValiditySite()}>
+                Tentar novamente
+              </Button>
+            )}
+          </div>
         )}
 
         {/* ETAPA 4: EDIÇÃO FINAL (STUDIO WYSIWYG EM 3 COLUNAS) */}
@@ -1958,7 +1919,7 @@ function EncarteApp() {
           />
         )}
 
-        {products.length > 0 && currentStep !== "origem" && currentStep !== "edicao_final" && (
+        {products.length > 0 && currentStep !== "edicao_final" && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* PAINEL LATERAL DE PENDÊNCIAS (SEMPRE VISÍVEL NO DESKTOP, 3 COLUNAS) */}
             <div className="lg:col-span-3 space-y-4 lg:sticky lg:top-[128px]">
@@ -1969,6 +1930,22 @@ function EncarteApp() {
                 onFilterChange={(f) => setActiveIssueFilter(f)}
                 onOpenSpreadsheetModal={() => setSpreadsheetOpen(true)}
               />
+
+              {currentStep === "precos" && (
+                <Button
+                  variant="outline"
+                  onClick={() => void loadFixedValiditySite()}
+                  disabled={isAutoLoadingSite}
+                  className="w-full min-h-[44px] bg-white text-xs font-bold"
+                >
+                  {isAutoLoadingSite ? (
+                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Globe className="mr-1.5 h-4 w-4" />
+                  )}
+                  Atualizar do site
+                </Button>
+              )}
 
               {/* Ação Primária da Etapa: Avançar */}
               {currentStep === "precos" && (
