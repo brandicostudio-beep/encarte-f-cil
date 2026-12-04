@@ -733,22 +733,28 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const targetSlot = cellIndex;
+    const targetProduct = product;
+    const pendingCode = codeQuery.trim();
 
     setIsLoadingPhoto(true);
     const reader = new FileReader();
     reader.onload = async (ev) => {
       const rawDataUrl = ev.target?.result as string;
       const dataUrl = await trimEmptyMarginsSafe(rawDataUrl);
-      setImage(dataUrl);
-      setIsLoadingPhoto(false);
+      if (activeSlotRef.current === targetSlot) {
+        setImage(dataUrl);
+        setIsLoadingPhoto(false);
+      }
 
-      if (product) {
+      if (targetProduct) {
         onSaveProduct({
-          ...product,
+          ...targetProduct,
+          pageSlotIndex: targetSlot,
           image: dataUrl,
         });
-      } else if (codeQuery.trim()) {
-        handleApplyManualCode();
+      } else if (pendingCode && activeSlotRef.current === targetSlot) {
+        void handleApplyManualCode(false);
       }
     };
     reader.readAsDataURL(file);
@@ -758,20 +764,27 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
   const handleSecondaryImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const targetSlot = cellIndex;
+    const targetProduct = product;
 
     setIsLoadingPhoto(true);
     const reader = new FileReader();
     reader.onload = async (ev) => {
       const rawDataUrl = ev.target?.result as string;
       const dataUrl = await trimEmptyMarginsSafe(rawDataUrl);
-      setSecondaryImage(dataUrl);
-      setScale2(scale);
-      setIsLoadingPhoto(false);
+      if (activeSlotRef.current === targetSlot) {
+        setSecondaryImage(dataUrl);
+        setDuplicatePhoto(false);
+        setScale2(scale);
+        setIsLoadingPhoto(false);
+      }
 
-      if (product) {
+      if (targetProduct) {
         onSaveProduct({
-          ...product,
+          ...targetProduct,
+          pageSlotIndex: targetSlot,
           secondaryImage: dataUrl,
+          duplicatePhoto: false,
           scale2: scale,
           offsetX: 0,
           offsetY: 0,
@@ -857,6 +870,8 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
   const handleRemoveBackground = async (target: "photo1" | "photo2") => {
     const src = target === "photo1" ? image : secondaryImage;
     if (!src) return;
+    const targetSlot = cellIndex;
+    const targetProduct = product;
     setIsRemovingBgTarget(target);
     let finalDataUrl: string | null = null;
     try {
@@ -892,29 +907,38 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
         /* ignore */
       }
     }
-    setIsRemovingBgTarget(null);
+    if (activeSlotRef.current === targetSlot) {
+      setIsRemovingBgTarget(null);
+    }
 
     if (!finalDataUrl) {
-      setCopyToast("Não foi possível remover o fundo desta imagem.");
-      if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
-      copyToastTimerRef.current = setTimeout(() => setCopyToast(null), 5000);
+      if (activeSlotRef.current === targetSlot) {
+        setCopyToast("Não foi possível remover o fundo desta imagem.");
+        if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
+        copyToastTimerRef.current = setTimeout(() => setCopyToast(null), 5000);
+      }
       return;
     }
 
     if (target === "photo1") {
-      setImage(finalDataUrl);
-      if (product) {
-        onSaveProduct({ ...product, image: finalDataUrl });
+      if (activeSlotRef.current === targetSlot) setImage(finalDataUrl);
+      if (targetProduct) {
+        onSaveProduct({ ...targetProduct, pageSlotIndex: targetSlot, image: finalDataUrl });
       }
     } else {
-      setSecondaryImage(finalDataUrl);
-      if (product) {
-        onSaveProduct({ ...product, secondaryImage: finalDataUrl, duplicatePhoto: false });
+      if (activeSlotRef.current === targetSlot) {
+        setSecondaryImage(finalDataUrl);
+        setDuplicatePhoto(false);
+      }
+      if (targetProduct) {
+        onSaveProduct({ ...targetProduct, pageSlotIndex: targetSlot, secondaryImage: finalDataUrl, duplicatePhoto: false });
       }
     }
-    setCopyToast("Fundo removido com sucesso!");
-    if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
-    copyToastTimerRef.current = setTimeout(() => setCopyToast(null), 3500);
+    if (activeSlotRef.current === targetSlot) {
+      setCopyToast("Fundo removido com sucesso!");
+      if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
+      copyToastTimerRef.current = setTimeout(() => setCopyToast(null), 3500);
+    }
   };
 
   // Igualar tamanho da Foto 2 com a Foto 1
