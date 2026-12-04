@@ -19,6 +19,7 @@ import {
   copyProductCodeToClipboard,
   trimEmptyMarginsSafe,
   removePhotoBackgroundViaApi,
+  removePhotoBackgroundWithLocalAi,
 } from "@/lib/encarte-semanal-photos";
 import { removeWhiteBackground } from "@/lib/colecoes-image-processor";
 import { Button } from "@/components/ui/button";
@@ -721,7 +722,7 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
     }
   };
 
-  // Remove fundo usando a API configurada ou fallback local gratuito se a cota da API acabar (402)
+  // Remove fundo usando IA local (@imgly/background-removal) ou API se disponível, com fallback para recorte branco
   const handleRemoveBackground = async (target: "photo1" | "photo2") => {
     const src = target === "photo1" ? image : secondaryImage;
     if (!src) return;
@@ -732,16 +733,22 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
       if (res.ok && res.dataUrl) {
         finalDataUrl = await trimEmptyMarginsSafe(res.dataUrl);
       } else {
-        const localRes = await removeWhiteBackground(src);
-        if (localRes && localRes.startsWith("data:image/png")) {
-          finalDataUrl = await trimEmptyMarginsSafe(localRes);
+        finalDataUrl = await removePhotoBackgroundWithLocalAi(src);
+        if (!finalDataUrl) {
+          const localRes = await removeWhiteBackground(src);
+          if (localRes && localRes.startsWith("data:image/png")) {
+            finalDataUrl = await trimEmptyMarginsSafe(localRes);
+          }
         }
       }
     } catch {
       try {
-        const localRes = await removeWhiteBackground(src);
-        if (localRes && localRes.startsWith("data:image/png")) {
-          finalDataUrl = await trimEmptyMarginsSafe(localRes);
+        finalDataUrl = await removePhotoBackgroundWithLocalAi(src);
+        if (!finalDataUrl) {
+          const localRes = await removeWhiteBackground(src);
+          if (localRes && localRes.startsWith("data:image/png")) {
+            finalDataUrl = await trimEmptyMarginsSafe(localRes);
+          }
         }
       } catch {
         /* ignore */

@@ -871,4 +871,48 @@ export async function removePhotoBackgroundViaApi(
   }
 }
 
+/**
+ * Remove o fundo 100% localmente no navegador com IA (@imgly/background-removal),
+ * sem depender de cota do PhotoRoom ou remove.bg.
+ */
+export async function removePhotoBackgroundWithLocalAi(
+  imageSrc: string
+): Promise<string | null> {
+  if (!imageSrc || !imageSrc.trim() || typeof window === "undefined") return null;
+
+  const cacheKey = computeImageCacheKey(imageSrc);
+  const cached = getCachedBgRemovedImage(cacheKey);
+  if (cached) return cached;
+
+  try {
+    let fetchTarget = imageSrc.trim();
+    if (/^https?:\/\//i.test(fetchTarget)) {
+      fetchTarget = `/api/proxy-image?url=${encodeURIComponent(fetchTarget)}`;
+    }
+    const resp = await fetch(fetchTarget);
+    if (!resp.ok) return null;
+    const inputBlob = await resp.blob();
+
+    const { removeBackground } = await import("@imgly/background-removal");
+    const outputBlob = await removeBackground(inputBlob, {
+      model: "isnet_quint8",
+      device: "cpu",
+      proxyToWorker: false,
+    });
+
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new Error("Falha ao ler imagem recortada"));
+      reader.readAsDataURL(outputBlob);
+    });
+
+    const trimmed = await trimEmptyMarginsSafe(dataUrl);
+    setCachedBgRemovedImage(cacheKey, trimmed);
+    return trimmed;
+  } catch {
+    return null;
+  }
+}
+
 export { processPhotoBankUpload };

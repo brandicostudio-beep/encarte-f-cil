@@ -43,6 +43,7 @@ import {
   syncSemanalPhotosFromDriveFolder,
   syncSemanalPhotosFromLocalPalmEndpoint,
   removePhotoBackgroundViaApi,
+  removePhotoBackgroundWithLocalAi,
   trimEmptyMarginsSafe,
   getSemanalPhotoSettings,
   type LocalFolderPhotoStatus,
@@ -409,6 +410,12 @@ export const EncarteSemanalWorkspace: React.FC = () => {
         } catch {
           apiQuotaExhausted = true;
         }
+      }
+      try {
+        const aiLocal = await removePhotoBackgroundWithLocalAi(src);
+        if (aiLocal) return aiLocal;
+      } catch {
+        /* fallback simples abaixo */
       }
       try {
         const localRes = await removeWhiteBackground(src);
