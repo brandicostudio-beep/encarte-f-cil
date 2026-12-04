@@ -59,9 +59,18 @@ function RecorteStudioPage() {
   const [isExportingZip, setIsExportingZip] = useState(false);
   const [isBatchRunning, setIsBatchRunning] = useState(false);
 
-  // Pré-carrega automaticamente todas as fotos que já estão no Encarte Semanal
+  // Pré-carrega automaticamente todas as fotos que já estão no Encarte Semanal (memória, storage ou catálogo)
   useEffect(() => {
-    const semanalProducts = loadEncarteSemanalProducts();
+    const win =
+      typeof window !== "undefined"
+        ? (window as unknown as { __RECORTE_HANDOFF__?: ReturnType<typeof loadEncarteSemanalProducts> })
+        : {};
+    const handoff = Array.isArray(win.__RECORTE_HANDOFF__) ? win.__RECORTE_HANDOFF__ : [];
+    const fromStorage = loadEncarteSemanalProducts();
+    const fromCatalog = loadStoredCatalog();
+    const semanalProducts =
+      handoff.length > 0 ? handoff : fromStorage.length > 0 ? fromStorage : fromCatalog;
+
     const preloaded: RecorteItem[] = [];
     for (const p of semanalProducts) {
       if (p.image && p.image.trim()) {
@@ -190,6 +199,10 @@ function RecorteStudioPage() {
       }
     }
     if (cutoutByProduct.size === 0) return;
+
+    if (typeof window !== "undefined") {
+      (window as unknown as Record<string, unknown>).__RECORTE_APPLIED__ = cutoutByProduct;
+    }
 
     const applyUpdate = <T extends { id: string; image?: string; secondaryImage?: string }>(
       list: T[]

@@ -525,6 +525,41 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     }
   };
 
+  // Ao voltar do Estúdio de Recorte (/recorte), aplica os recortes sem depender do limite de 5MB do localStorage
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const win = window as unknown as {
+      __RECORTE_APPLIED__?: Map<string, { primary?: string; secondary?: string }>;
+    };
+    const applied = win.__RECORTE_APPLIED__;
+    if (!applied || applied.size === 0) return;
+    delete win.__RECORTE_APPLIED__;
+
+    const mergeCutouts = (list: EncarteSemanalProduct[]) =>
+      list.map((p) => {
+        const hit = applied.get(p.id);
+        if (!hit) return p;
+        return {
+          ...p,
+          image: hit.primary || p.image,
+          secondaryImage: hit.secondary || p.secondaryImage,
+        };
+      });
+
+    setProducts((prev) => {
+      const updated = mergeCutouts(prev);
+      saveEncarteSemanalProducts(updated);
+      return updated;
+    });
+    setStoredCatalog((prev) => {
+      const updated = mergeCutouts(prev);
+      saveStoredCatalog(updated);
+      return updated;
+    });
+    setExportMessage(`✂️ ${applied.size} recorte(s) aplicado(s) ao encarte!`);
+    setTimeout(() => setExportMessage(null), 4000);
+  }, []);
+
   // Ao abrir no servidor local, substitui automaticamente fotos antigas com fundo branco (agilecdn) pelos PNGs locais da pasta Palm
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -1481,7 +1516,13 @@ export const EncarteSemanalWorkspace: React.FC = () => {
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => void navigate({ to: "/recorte" })}
+              onClick={() => {
+                if (typeof window !== "undefined") {
+                  const sourceList = products.length > 0 ? products : storedCatalog;
+                  (window as unknown as Record<string, unknown>).__RECORTE_HANDOFF__ = sourceList;
+                }
+                void navigate({ to: "/recorte" });
+              }}
               className="bg-neutral-900 border-neutral-700 text-purple-300 hover:bg-neutral-800 hover:text-white text-xs h-8 px-2.5 font-semibold"
               title="Abrir Estúdio de Recorte IA (BiRefNet + rembg)"
             >
