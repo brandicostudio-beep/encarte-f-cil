@@ -886,7 +886,7 @@ export type RembgModelName =
 
 export async function removePhotoBackgroundWithRembg(
   imageSrc: string,
-  model: RembgModelName = "birefnet-general"
+  model: RembgModelName = "isnet-general-use"
 ): Promise<{ dataUrl: string; model: string } | null> {
   if (!imageSrc || !imageSrc.trim() || typeof fetch === "undefined") return null;
 

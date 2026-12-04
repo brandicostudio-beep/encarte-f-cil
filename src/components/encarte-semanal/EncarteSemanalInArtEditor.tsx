@@ -731,7 +731,7 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
     let finalDataUrl: string | null = null;
     try {
       // 1. Prioridade: danielgatis/rembg + BiRefNet local (sem limite e alta precisão)
-      const rembgRes = await removePhotoBackgroundWithRembg(src, "birefnet-general");
+      const rembgRes = await removePhotoBackgroundWithRembg(src, "isnet-general-use");
       if (rembgRes?.dataUrl) {
         finalDataUrl = rembgRes.dataUrl;
       } else {

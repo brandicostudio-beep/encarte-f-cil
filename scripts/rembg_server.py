@@ -10,22 +10,24 @@ import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Dict
 
+import numpy as np
 import requests
 from PIL import Image
 from rembg import new_session, remove
+from scipy.ndimage import binary_fill_holes
 
 PORT = int(os.environ.get("REMBG_PORT", "7123"))
 ALLOWED_MODELS = {
-    "birefnet-general",
-    "birefnet-general-lite",
     "isnet-general-use",
     "u2net",
+    "birefnet-general",
+    "birefnet-general-lite",
 }
 _SESSIONS: Dict[str, object] = {}
 
 
 def get_model_session(model_name: str):
-    model = model_name if model_name in ALLOWED_MODELS else "birefnet-general"
+    model = model_name if model_name in ALLOWED_MODELS else "isnet-general-use"
     if model not in _SESSIONS:
         _SESSIONS[model] = new_session(model)
     return _SESSIONS[model], model
@@ -49,8 +51,29 @@ def decode_image_bytes(src: str) -> bytes:
     return base64.b64decode(src)
 
 
-def trim_transparent_margins(png_bytes: bytes) -> bytes:
-    img = Image.open(io.BytesIO(png_bytes)).convert("RGBA")
+def protect_interior_and_trim(original_bytes: bytes, cut_png_bytes: bytes) -> bytes:
+    """
+    Preenche buracos internos na máscara alfa (para nunca apagar rótulos ou
+    partes brancas dentro da embalagem) e recorta margens transparentes.
+    """
+    orig = Image.open(io.BytesIO(original_bytes)).convert("RGBA")
+    cut = Image.open(io.BytesIO(cut_png_bytes)).convert("RGBA")
+    if orig.size != cut.size:
+        orig = orig.resize(cut.size, Image.Resampling.LANCZOS)
+
+    orig_arr = np.array(orig)
+    cut_arr = np.array(cut)
+    alpha = cut_arr[:, :, 3]
+
+    # Preenche qualquer região fechada dentro do produto que a IA tenha deixado transparente
+    fg_mask = alpha > 24
+    filled_mask = binary_fill_holes(fg_mask)
+    holes = filled_mask & (~fg_mask)
+    if np.any(holes):
+        cut_arr[holes, 0:3] = orig_arr[holes, 0:3]
+        cut_arr[holes, 3] = 255
+
+    img = Image.fromarray(cut_arr, mode="RGBA")
     bbox = img.getbbox()
     if bbox:
         img = img.crop(bbox)
@@ -95,7 +118,7 @@ class RembgHandler(BaseHTTPRequestHandler):
             raw = self.rfile.read(length)
             body = json.loads(raw.decode("utf-8") or "{}")
             image_src = body.get("imageDataUrl") or ""
-            model_req = str(body.get("model") or "birefnet-general").strip()
+            model_req = str(body.get("model") or "isnet-general-use").strip()
 
             if not image_src:
                 self._send_json(400, {"ok": False, "error": "imageDataUrl obrigatório"})
@@ -104,7 +127,7 @@ class RembgHandler(BaseHTTPRequestHandler):
             input_bytes = decode_image_bytes(image_src)
             session, model_used = get_model_session(model_req)
             cut_bytes = remove(input_bytes, session=session)
-            trimmed_bytes = trim_transparent_margins(cut_bytes)
+            trimmed_bytes = protect_interior_and_trim(input_bytes, cut_bytes)
             b64 = base64.b64encode(trimmed_bytes).decode("ascii")
             self._send_json(
                 200,

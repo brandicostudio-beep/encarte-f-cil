@@ -401,7 +401,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     let apiQuotaExhausted = false;
     const removeSingle = async (src: string): Promise<string> => {
       if (rembgAvailable) {
-        const rembgRes = await removePhotoBackgroundWithRembg(src, "birefnet-general");
+        const rembgRes = await removePhotoBackgroundWithRembg(src, "isnet-general-use");
         if (rembgRes?.dataUrl) return rembgRes.dataUrl;
         rembgAvailable = false;
       }
