@@ -2,23 +2,26 @@ import React, { useMemo, useState } from "react";
 import type { EncarteSemanalProduct, SemanalGroupItem } from "@/types/encarte-semanal";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
-import { Layers, Plus, Tag, X } from "lucide-react";
+import { Layers, Plus, Sparkles, Tag, ArrowRightLeft, X } from "lucide-react";
 import { getAllKnownProducts, lookupProductByCode } from "@/lib/encarte-semanal-catalog";
 import { resolveBestPhotoForCode } from "@/lib/encarte-semanal-photos";
 import {
+  SEMANAL_BRAND_MAX_ITEMS,
   SEMANAL_FAMILY_MAX_ITEMS,
   buildSemanalBrandFields,
   buildSemanalFamilyFields,
   canAddToSemanalFamily,
   extractSemanalBrand,
+  findMatchingBrandProducts,
   findSemanalFamilySizes,
+  formatSemanalBrandDescription,
   formatSemanalSizeLabel,
 } from "@/lib/encarte-semanal-groups";
 
 interface Props {
   product: EncarteSemanalProduct;
   allProducts?: EncarteSemanalProduct[];
-  onSave: (updated: EncarteSemanalProduct) => void;
+  onSave: (updated: EncarteSemanalProduct, absorbProductIds?: string[]) => void;
 }
 
 const NORMAL_RESET: Partial<EncarteSemanalProduct> = {
@@ -32,9 +35,11 @@ const NORMAL_RESET: Partial<EncarteSemanalProduct> = {
 /** Painel do Box Família / Box da Marca no editor do Encarte Semanal. */
 export const SemanalGroupBoxPanel: React.FC<Props> = ({ product, allProducts, onSave }) => {
   const [codeInput, setCodeInput] = useState("");
+  const [moveTargetId, setMoveTargetId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const kind = product.boxKind;
   const items = product.groupItems || [];
+  const maxItems = kind === "familia" ? SEMANAL_FAMILY_MAX_ITEMS : SEMANAL_BRAND_MAX_ITEMS;
 
   const catalog = useMemo(() => {
     const fromFlyer = (allProducts || []).flatMap((p) =>
@@ -49,6 +54,28 @@ export const SemanalGroupBoxPanel: React.FC<Props> = ({ product, allProducts, on
     return findSemanalFamilySizes(items[0], catalog).filter((s) => !used.has(s.code));
   }, [kind, items, catalog]);
 
+  const existingCodes = useMemo(() => new Set(items.map((i) => i.code.trim())), [items]);
+
+  const movableFlyerProducts = useMemo(() => {
+    if (kind !== "marca" || !allProducts?.length) return [];
+    return allProducts.filter(
+      (p) =>
+        p.id !== product.id &&
+        !p.boxKind &&
+        p.included !== false &&
+        !existingCodes.has((p.code || "").trim())
+    );
+  }, [kind, allProducts, product.id, existingCodes]);
+
+  const matchingBrandProducts = useMemo(() => {
+    if (kind !== "marca" || !allProducts?.length) return [];
+    const brand = product.brandName || extractSemanalBrand(items[0]?.description || product.description || "");
+    if (!brand) return [];
+    return findMatchingBrandProducts(brand, allProducts, product.id).filter(
+      (p) => !existingCodes.has((p.code || "").trim())
+    );
+  }, [kind, allProducts, product.brandName, product.description, product.id, items, existingCodes]);
+
   const toItem = (code: string, description?: string, image?: string): SemanalGroupItem => {
     const found = lookupProductByCode(code);
     return {
@@ -60,7 +87,7 @@ export const SemanalGroupBoxPanel: React.FC<Props> = ({ product, allProducts, on
 
   const selfItem = (): SemanalGroupItem => ({ code: product.code, description: product.originalDescription || product.description, image: product.image });
 
-  const applyItems = (nextKind: "familia" | "marca", next: SemanalGroupItem[]) => {
+  const applyItems = (nextKind: "familia" | "marca", next: SemanalGroupItem[], absorbIds?: string[]) => {
     const fields =
       nextKind === "familia"
         ? buildSemanalFamilyFields(next)
@@ -69,7 +96,10 @@ export const SemanalGroupBoxPanel: React.FC<Props> = ({ product, allProducts, on
       const prevIdx = items.findIndex((p) => p.code === it.code);
       return product.photoTransforms?.[prevIdx] ?? { x: 0, y: 0, scale: 1 };
     });
-    onSave({ ...product, ...fields, photoTransforms: transforms, secondaryCode: undefined, additionalProducts: undefined });
+    onSave(
+      { ...product, ...fields, photoTransforms: transforms, secondaryCode: undefined, additionalProducts: undefined },
+      absorbIds
+    );
   };
 
   const setKind = (next: "normal" | "familia" | "marca") => {
@@ -80,19 +110,62 @@ export const SemanalGroupBoxPanel: React.FC<Props> = ({ product, allProducts, on
       return;
     }
     const base = items.length ? items : product.code ? [selfItem()] : [];
-    applyItems(next, next === "familia" ? base.slice(0, SEMANAL_FAMILY_MAX_ITEMS) : base);
+    const maxForNext = next === "familia" ? SEMANAL_FAMILY_MAX_ITEMS : SEMANAL_BRAND_MAX_ITEMS;
+    applyItems(next, base.slice(0, maxForNext));
   };
 
-  const addItem = (item: SemanalGroupItem) => {
+  const addItem = (item: SemanalGroupItem, absorbId?: string) => {
     if (!kind) return;
     if (kind === "familia") {
       const check = canAddToSemanalFamily(items, item);
       if (!check.ok) return setError(check.reason);
-    } else if (items.some((i) => i.code === item.code)) {
-      return setError("Esse código já está no box.");
+    } else {
+      if (items.length >= SEMANAL_BRAND_MAX_ITEMS) {
+        return setError(`O Box da Marca aceita no máximo ${SEMANAL_BRAND_MAX_ITEMS} produtos.`);
+      }
+      if (items.some((i) => i.code === item.code)) {
+        return setError("Esse código já está no box.");
+      }
     }
     setError(null);
-    applyItems(kind, [...items, item]);
+    applyItems(kind, [...items, item], absorbId ? [absorbId] : undefined);
+  };
+
+  const handleMoveFlyerProduct = () => {
+    if (kind !== "marca" || !moveTargetId) return;
+    const target = movableFlyerProducts.find((p) => p.id === moveTargetId);
+    if (!target) return;
+    addItem(
+      {
+        code: target.code,
+        description: target.originalDescription || target.description,
+        image: resolveBestPhotoForCode(target.code, target.image) || target.image,
+      },
+      target.id
+    );
+    setMoveTargetId("");
+  };
+
+  const handleAutoGroupBrand = () => {
+    if (kind !== "marca") return;
+    const remainingSlots = SEMANAL_BRAND_MAX_ITEMS - items.length;
+    if (remainingSlots <= 0) {
+      return setError(`O Box da Marca já atingiu o limite de ${SEMANAL_BRAND_MAX_ITEMS} produtos.`);
+    }
+    const toAbsorb = matchingBrandProducts.slice(0, remainingSlots);
+    if (!toAbsorb.length) {
+      return setError("Nenhum outro item dessa marca encontrado no encarte.");
+    }
+    setError(null);
+    const nextItems: SemanalGroupItem[] = [
+      ...items,
+      ...toAbsorb.map((p) => ({
+        code: p.code,
+        description: p.originalDescription || p.description,
+        image: resolveBestPhotoForCode(p.code, p.image) || p.image,
+      })),
+    ];
+    applyItems("marca", nextItems, toAbsorb.map((p) => p.id));
   };
 
   const removeItem = (code: string) => {
@@ -127,14 +200,41 @@ export const SemanalGroupBoxPanel: React.FC<Props> = ({ product, allProducts, on
       {kind && (
         <>
           {kind === "marca" && (
-            <label className="block space-y-1">
-              <span className="text-[10px] font-bold text-neutral-400 flex items-center gap-1"><Tag className="h-3 w-3" /> Nome da marca no box</span>
-              <Input
-                value={product.brandName || ""}
-                onChange={(e) => onSave({ ...product, brandName: e.target.value.toUpperCase(), description: e.target.value.toUpperCase() })}
-                className="h-8 text-xs"
-              />
-            </label>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="block flex-1 space-y-1">
+                  <span className="text-[10px] font-bold text-neutral-400 flex items-center gap-1"><Tag className="h-3 w-3" /> Nome da marca no box</span>
+                  <Input
+                    value={product.brandName || ""}
+                    onChange={(e) => {
+                      const nextBrand = e.target.value.toUpperCase();
+                      onSave({
+                        ...product,
+                        brandName: nextBrand,
+                        description: formatSemanalBrandDescription(nextBrand),
+                      });
+                    }}
+                    className="h-8 text-xs"
+                  />
+                </label>
+                <span className="text-[10px] font-bold text-amber-300 pt-4 shrink-0">
+                  {items.length}/{SEMANAL_BRAND_MAX_ITEMS} itens
+                </span>
+              </div>
+
+              {items.length < SEMANAL_BRAND_MAX_ITEMS && (
+                <button
+                  type="button"
+                  onClick={handleAutoGroupBrand}
+                  disabled={!matchingBrandProducts.length}
+                  data-testid="btn-auto-group-brand"
+                  className="w-full px-2.5 py-1.5 rounded-md bg-amber-400/15 border border-amber-400/50 text-amber-300 text-[11px] font-black flex items-center justify-center gap-1.5 hover:bg-amber-400/25 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Agrupar itens da marca ({matchingBrandProducts.length})
+                </button>
+              )}
+            </div>
           )}
           {kind === "familia" && product.sizesLabel && (
             <p className="text-[10px] text-neutral-400">Tamanhos: <span className="text-amber-300 font-bold">{product.sizesLabel}</span></p>
@@ -166,7 +266,7 @@ export const SemanalGroupBoxPanel: React.FC<Props> = ({ product, allProducts, on
             ))}
           </ul>
 
-          {(kind === "marca" || items.length < SEMANAL_FAMILY_MAX_ITEMS) && (
+          {items.length < maxItems && (
             <form
               className="flex gap-1"
               onSubmit={(e) => {
@@ -181,6 +281,38 @@ export const SemanalGroupBoxPanel: React.FC<Props> = ({ product, allProducts, on
                 <Plus className="h-3.5 w-3.5" /> Adicionar
               </button>
             </form>
+          )}
+
+          {kind === "marca" && items.length < SEMANAL_BRAND_MAX_ITEMS && movableFlyerProducts.length > 0 && (
+            <div className="space-y-1 pt-1 border-t border-neutral-800/80">
+              <span className="text-[10px] font-bold text-neutral-400 flex items-center gap-1">
+                <ArrowRightLeft className="h-3 w-3" /> Mover item do encarte para este box
+              </span>
+              <div className="flex gap-1">
+                <select
+                  value={moveTargetId}
+                  onChange={(e) => setMoveTargetId(e.target.value)}
+                  data-testid="select-move-to-brand"
+                  className="h-8 flex-1 min-w-0 rounded-md border border-neutral-700 bg-neutral-900 px-2 text-[11px] text-neutral-200"
+                >
+                  <option value="">Selecione um item...</option>
+                  {movableFlyerProducts.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.code ? `${p.code} · ` : ""}{p.description}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={handleMoveFlyerProduct}
+                  disabled={!moveTargetId}
+                  data-testid="btn-move-to-brand"
+                  className="px-2.5 rounded-md bg-neutral-800 border border-neutral-700 text-neutral-200 text-[11px] font-bold hover:border-amber-400/60 disabled:opacity-40 shrink-0"
+                >
+                  Mover
+                </button>
+              </div>
+            </div>
           )}
 
           {suggestions.length > 0 && (

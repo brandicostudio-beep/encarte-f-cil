@@ -921,7 +921,11 @@ export const EncarteSemanalWorkspace: React.FC = () => {
   };
 
   // Salva ou atualiza um produto digitado diretamente dentro da arte (Figma/Canva)
-  const handleSaveSlotProduct = (slotIdx: number, updated: EncarteSemanalProduct) => {
+  const handleSaveSlotProduct = (
+    slotIdx: number,
+    updated: EncarteSemanalProduct,
+    absorbProductIds?: string[]
+  ) => {
     const targetGlobalIndex = getSemanalPageStartOffset(gridConfig, currentPage) + slotIdx;
     const existingAtSlot = getProductAtSlot(slotIdx);
     const productWithSlot: EncarteSemanalProduct = {
@@ -945,14 +949,16 @@ export const EncarteSemanalWorkspace: React.FC = () => {
       copy.push(productWithSlot);
     }
 
+    const absorbSet = new Set((absorbProductIds || []).filter((id) => id && id !== productWithSlot.id));
     const deduped = copy.filter(
       (p, idx) =>
-        idx === existingIdx ||
-        (existingIdx < 0 && idx === copy.length - 1) ||
-        !(
-          (p.pageIndex === currentPage && p.pageSlotIndex === slotIdx) ||
-          p.id === productWithSlot.id
-        )
+        !absorbSet.has(p.id) &&
+        (idx === existingIdx ||
+          (existingIdx < 0 && idx === copy.length - 1) ||
+          !(
+            (p.pageIndex === currentPage && p.pageSlotIndex === slotIdx) ||
+            p.id === productWithSlot.id
+          ))
     );
 
     setProducts(deduped);
@@ -960,11 +966,12 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     pushHistoryState(deduped);
   };
 
-  // Junta produtos da mesma marca em um Box da Marca, no lugar do primeiro selecionado
+  // Junta produtos da mesma marca em um Box da Marca (máx. 4 itens), no lugar do primeiro selecionado
   const handleCreateBrandBox = (brand: string, productIds: string[]) => {
-    const chosen = products.filter((p) => productIds.includes(p.id));
+    const chosen = products.filter((p) => productIds.includes(p.id)).slice(0, 4);
     const first = chosen[0];
     if (!first) return;
+    const chosenIds = new Set(chosen.map((p) => p.id));
     const fields = buildSemanalBrandFields(
       brand,
       chosen.map((p) => ({ code: p.code, description: p.originalDescription || p.description, image: p.image }))
@@ -978,7 +985,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
       additionalProducts: undefined,
       photoTransforms: chosen.map(() => ({ x: 0, y: 0, scale: 1 })),
     };
-    const next = products.flatMap((p) => (p.id === first.id ? [box] : productIds.includes(p.id) ? [] : [p]));
+    const next = products.flatMap((p) => (p.id === first.id ? [box] : chosenIds.has(p.id) ? [] : [p]));
     setProducts(next);
     saveEncarteSemanalProducts(next);
     pushHistoryState(next);
@@ -2275,7 +2282,9 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                     allProducts={products}
                     focusTrigger={inspectorFocusTick}
                     onSwapSlots={(targetSlotIdx) => handleSwapSlots(selectedSlotIndex, targetSlotIdx)}
-                    onSaveProduct={(updated) => handleSaveSlotProduct(selectedSlotIndex, updated)}
+                    onSaveProduct={(updated, absorbIds) =>
+                      handleSaveSlotProduct(selectedSlotIndex, updated, absorbIds)
+                    }
                     onClearProduct={() => {
                       handleClearSlotProduct(selectedSlotIndex);
                       setInspectorOpen(false);

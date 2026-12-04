@@ -60,7 +60,7 @@ export interface EncarteSemanalInArtEditorProps {
   totalSlots?: number;
   variant?: "sidebar" | "popover";
   allProducts?: EncarteSemanalProduct[];
-  onSaveProduct: (updated: EncarteSemanalProduct) => void;
+  onSaveProduct: (updated: EncarteSemanalProduct, absorbProductIds?: string[]) => void;
   onClearProduct: () => void;
   onClose: () => void;
   onOpenAdvancedModal?: (product: EncarteSemanalProduct) => void;
@@ -960,10 +960,10 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
         <SemanalGroupBoxPanel
           product={product}
           allProducts={allProducts}
-          onSave={(updated) => {
+          onSave={(updated, absorbIds) => {
             setDescription(updated.description || "");
             setCodeQuery(updated.code || "");
-            onSaveProduct(updated);
+            onSaveProduct(updated, absorbIds);
           }}
         />
       )}

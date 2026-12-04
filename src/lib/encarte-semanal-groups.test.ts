@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  SEMANAL_BRAND_MAX_ITEMS,
+  buildSemanalBrandFields,
   buildSemanalFamilyFields,
   canAddToSemanalFamily,
   computeSemanalGroupLayout,
   detectSemanalBrandSuggestions,
+  findMatchingBrandProducts,
   semanalGroupCodeLines,
+  semanalGroupCodes,
 } from "./encarte-semanal-groups";
 import type { EncarteSemanalProduct } from "@/types/encarte-semanal";
 
@@ -46,5 +50,40 @@ describe("Box da Marca", () => {
     expect(detectSemanalBrandSuggestions(four)).toHaveLength(0);
     const five = [...four, mk(5, "AMACIANTE YPE 2L")];
     expect(detectSemanalBrandSuggestions(five)[0]?.brand).toBe("YPE");
+  });
+
+  it("limita a 4 itens, oculta códigos e usa descrição PRODUTOS SELECIONADOS + marca", () => {
+    const six = [1, 2, 3, 4, 5, 6].map((i) => ({ code: String(i), description: `DETERGENTE YPE ${i}` }));
+    const fields = buildSemanalBrandFields("ype", six);
+    expect(fields.groupItems).toHaveLength(SEMANAL_BRAND_MAX_ITEMS);
+    expect(fields.description).toBe("PRODUTOS SELECIONADOS YPE");
+    expect(fields.brandName).toBe("YPE");
+    expect(semanalGroupCodes({ id: "b1", ...fields } as EncarteSemanalProduct)).toEqual([]);
+  });
+
+  it("encontra todos os itens da mesma marca no encarte para agrupar", () => {
+    const list = [
+      mk(1, "DETERGENTE YPE 500ML"),
+      mk(2, "SABAO OMO 1KG"),
+      mk(3, "AMACIANTE YPE 2L"),
+      mk(4, "AGUA SANITARIA YPE 1L"),
+    ];
+    const matches = findMatchingBrandProducts("YPE", list, "1");
+    expect(matches.map((m) => m.id)).toEqual(["3", "4"]);
+  });
+
+  it("faz pré-disposição lado a lado de até 4 itens dentro do box", () => {
+    const rects = computeSemanalGroupLayout({
+      kind: "marca",
+      boxWidth: 250,
+      photoAreaHeight: 180,
+      barY: 180,
+      aspects: [0.6, 0.6, 0.6, 0.6],
+      amounts: [0, 0, 0, 0],
+    });
+    expect(rects).toHaveLength(4);
+    expect(rects[0].x).toBeLessThan(rects[1].x);
+    expect(rects[1].x).toBeLessThan(rects[2].x);
+    expect(rects[2].x).toBeLessThan(rects[3].x);
   });
 });

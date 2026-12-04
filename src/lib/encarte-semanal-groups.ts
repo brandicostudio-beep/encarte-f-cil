@@ -14,6 +14,7 @@ import {
 } from "./encarte-semanal-catalog";
 
 export const SEMANAL_FAMILY_MAX_ITEMS = 3;
+export const SEMANAL_BRAND_MAX_ITEMS = 4;
 export const SEMANAL_BRAND_BOX_MIN_ITEMS = 5; // "mais de 4 itens do mesmo fornecedor"
 
 const KNOWN_BRANDS = [
@@ -133,25 +134,51 @@ export function buildSemanalFamilyFields(items: SemanalGroupItem[]): Pick<
   };
 }
 
+export function formatSemanalBrandDescription(brand: string): string {
+  const clean = (brand || "").trim().toUpperCase();
+  if (!clean) return "PRODUTOS SELECIONADOS";
+  if (clean.startsWith("PRODUTOS SELECIONADOS")) return clean;
+  return `PRODUTOS SELECIONADOS ${clean}`;
+}
+
 export function buildSemanalBrandFields(brand: string, items: SemanalGroupItem[]): Pick<
   EncarteSemanalProduct,
   "boxKind" | "groupItems" | "description" | "sizesLabel" | "brandName" | "code" | "image" | "isPrincipal"
 > {
+  const cleanBrand = (brand || "").trim().toUpperCase();
+  const limited = items.slice(0, SEMANAL_BRAND_MAX_ITEMS);
   return {
     boxKind: "marca",
-    groupItems: items,
-    description: brand,
+    groupItems: limited,
+    description: formatSemanalBrandDescription(cleanBrand),
     sizesLabel: undefined,
-    brandName: brand,
-    code: items[0]?.code || "",
-    image: items[0]?.image,
+    brandName: cleanBrand,
+    code: limited[0]?.code || "",
+    image: limited[0]?.image,
     isPrincipal: false,
   };
 }
 
-/** Códigos exibidos na barra do box agrupado (todos os códigos). */
+/** Códigos exibidos na barra do box agrupado (somente Box Família; Box da Marca exibe só descrição). */
 export function semanalGroupCodes(product: EncarteSemanalProduct): string[] {
+  if (product.boxKind === "marca") return [];
   return (product.groupItems || []).map((i) => i.code.trim()).filter(Boolean);
+}
+
+/** Encontra outros produtos normais do encarte que pertencem à marca informada. */
+export function findMatchingBrandProducts(
+  brand: string,
+  products: EncarteSemanalProduct[],
+  excludeId?: string
+): EncarteSemanalProduct[] {
+  const targetBrand = norm(brand.replace(/^PRODUTOS SELECIONADOS\s+/i, ""));
+  if (!targetBrand) return [];
+  return products.filter((p) => {
+    if (p.id === excludeId || p.boxKind || p.included === false) return false;
+    const detected = extractSemanalBrand(p.description || "");
+    if (detected === targetBrand) return true;
+    return ` ${norm(p.description || "")} `.includes(` ${targetBrand} `);
+  });
 }
 
 /** Linhas de código para a barra: até 3 linhas; com muitos códigos agrupa 2 por linha. */
