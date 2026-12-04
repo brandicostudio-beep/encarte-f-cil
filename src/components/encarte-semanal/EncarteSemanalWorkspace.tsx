@@ -920,6 +920,38 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     return getProductAtSlotForPage(currentPage, slotIdx);
   };
 
+  const compactPageSlots = (
+    list: EncarteSemanalProduct[],
+    cfg: EncarteSemanalGridConfig,
+    onlyPage?: number
+  ): EncarteSemanalProduct[] => {
+    const pagesToCompact = new Set<number>();
+    if (onlyPage !== undefined) {
+      pagesToCompact.add(onlyPage);
+    } else {
+      for (const p of list) {
+        if (p.pageIndex) pagesToCompact.add(p.pageIndex);
+      }
+    }
+
+    const updatedById = new Map<string, EncarteSemanalProduct>();
+    for (const pNum of pagesToCompact) {
+      const startOffset = getSemanalPageStartOffset(cfg, pNum);
+      const pageItems = list
+        .filter((p) => p.included !== false && (p.pageIndex || 1) === pNum)
+        .sort((a, b) => (a.pageSlotIndex ?? a.slotIndex ?? 0) - (b.pageSlotIndex ?? b.slotIndex ?? 0));
+      pageItems.forEach((p, idx) => {
+        updatedById.set(p.id, {
+          ...p,
+          pageIndex: pNum,
+          pageSlotIndex: idx,
+          slotIndex: startOffset + idx,
+        });
+      });
+    }
+    return list.map((p) => updatedById.get(p.id) ?? p);
+  };
+
   // Salva ou atualiza um produto digitado diretamente dentro da arte (Figma/Canva)
   const handleSaveSlotProduct = (
     slotIdx: number,
@@ -961,9 +993,11 @@ export const EncarteSemanalWorkspace: React.FC = () => {
           ))
     );
 
-    setProducts(deduped);
-    saveEncarteSemanalProducts(deduped);
-    pushHistoryState(deduped);
+    const finalProducts = absorbSet.size > 0 ? compactPageSlots(deduped, gridConfig) : deduped;
+
+    setProducts(finalProducts);
+    saveEncarteSemanalProducts(finalProducts);
+    pushHistoryState(finalProducts);
   };
 
   const handlePatchProductById = (productId: string, patch: Partial<EncarteSemanalProduct>) => {
@@ -999,7 +1033,8 @@ export const EncarteSemanalWorkspace: React.FC = () => {
       additionalProducts: undefined,
       photoTransforms: chosen.map(() => ({ x: 0, y: 0, scale: 1 })),
     };
-    const next = products.flatMap((p) => (p.id === first.id ? [box] : removeIds.has(p.id) ? [] : [p]));
+    const nextRaw = products.flatMap((p) => (p.id === first.id ? [box] : removeIds.has(p.id) ? [] : [p]));
+    const next = compactPageSlots(nextRaw, gridConfig);
     setProducts(next);
     saveEncarteSemanalProducts(next);
     pushHistoryState(next);
@@ -1875,6 +1910,20 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                       };
                       setGridConfig(updated);
                       saveEncarteSemanalGridConfig(updated);
+
+                      // Se existirem produtos além de `count` enquanto há buracos vazios na página, compacta os slots para não esconder produtos
+                      const hasOutOfRange = products.some(
+                        (p) =>
+                          p.included !== false &&
+                          (p.pageIndex || 1) === currentPage &&
+                          (p.pageSlotIndex ?? 0) >= count
+                      );
+                      if (hasOutOfRange) {
+                        const compacted = compactPageSlots(products, updated, currentPage);
+                        setProducts(compacted);
+                        saveEncarteSemanalProducts(compacted);
+                        pushHistoryState(compacted);
+                      }
                     }}
                     className="w-11 bg-neutral-900 border border-neutral-700 rounded px-1.5 py-0.5 text-center text-amber-300 font-bold text-xs focus:outline-none focus:border-amber-400"
                     title="Quantidade de boxes apenas nesta página"
