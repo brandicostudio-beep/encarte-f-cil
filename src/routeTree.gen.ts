@@ -15,6 +15,7 @@ import { Route as BannersRouteImport } from './routes/banners'
 import { Route as ColecoesRouteImport } from './routes/colecoes'
 import { Route as EncarteSemanalRouteImport } from './routes/encarte-semanal'
 import { Route as PainelValidadeRouteImport } from './routes/painel-validade'
+import { Route as RecorteRouteImport } from './routes/recorte'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -46,6 +47,11 @@ const PainelValidadeRoute = PainelValidadeRouteImport.update({
   path: '/painel-validade',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RecorteRoute = RecorteRouteImport.update({
+  id: '/recorte',
+  path: '/recorte',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -54,6 +60,7 @@ export interface FileRoutesByFullPath {
   '/colecoes': typeof ColecoesRoute
   '/encarte-semanal': typeof EncarteSemanalRoute
   '/painel-validade': typeof PainelValidadeRoute
+  '/recorte': typeof RecorteRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -62,6 +69,7 @@ export interface FileRoutesByTo {
   '/colecoes': typeof ColecoesRoute
   '/encarte-semanal': typeof EncarteSemanalRoute
   '/painel-validade': typeof PainelValidadeRoute
+  '/recorte': typeof RecorteRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -71,6 +79,7 @@ export interface FileRoutesById {
   '/colecoes': typeof ColecoesRoute
   '/encarte-semanal': typeof EncarteSemanalRoute
   '/painel-validade': typeof PainelValidadeRoute
+  '/recorte': typeof RecorteRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -81,6 +90,7 @@ export interface FileRouteTypes {
     | '/colecoes'
     | '/encarte-semanal'
     | '/painel-validade'
+    | '/recorte'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -89,6 +99,7 @@ export interface FileRouteTypes {
     | '/colecoes'
     | '/encarte-semanal'
     | '/painel-validade'
+    | '/recorte'
   id:
     | '__root__'
     | '/'
@@ -97,6 +108,7 @@ export interface FileRouteTypes {
     | '/colecoes'
     | '/encarte-semanal'
     | '/painel-validade'
+    | '/recorte'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -106,6 +118,7 @@ export interface RootRouteChildren {
   ColecoesRoute: typeof ColecoesRoute
   EncarteSemanalRoute: typeof EncarteSemanalRoute
   PainelValidadeRoute: typeof PainelValidadeRoute
+  RecorteRoute: typeof RecorteRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -152,6 +165,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PainelValidadeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/recorte': {
+      id: '/recorte'
+      path: '/recorte'
+      fullPath: '/recorte'
+      preLoaderRoute: typeof RecorteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -162,6 +182,7 @@ const rootRouteChildren: RootRouteChildren = {
   ColecoesRoute: ColecoesRoute,
   EncarteSemanalRoute: EncarteSemanalRoute,
   PainelValidadeRoute: PainelValidadeRoute,
+  RecorteRoute: RecorteRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -220,6 +220,79 @@ export default defineConfig({
                 res.statusCode = 200;
                 res.end(JSON.stringify({ ok: false, found: {}, error: err?.message || "Batch error" }));
               }
+            } else if (req.url && req.url.startsWith("/api/rembg-local") && req.method === "POST") {
+              try {
+                const path = await import("node:path");
+                const { spawn } = await import("node:child_process");
+                const rembgPort = process.env.REMBG_PORT || "7123";
+                const rembgBase = `http://127.0.0.1:${rembgPort}`;
+
+                const ensureRembgServer = async () => {
+                  try {
+                    const h = await fetch(`${rembgBase}/health`, {
+                      signal: AbortSignal.timeout(800),
+                    });
+                    if (h.ok) return true;
+                  } catch {
+                    /* não está rodando ainda */
+                  }
+
+                  const scriptPath = path.resolve(process.cwd(), "scripts", "rembg_server.py");
+                  const child = spawn("python", [scriptPath], {
+                    detached: true,
+                    stdio: "ignore",
+                    windowsHide: true,
+                  });
+                  child.unref();
+
+                  for (let i = 0; i < 20; i++) {
+                    await new Promise((r) => setTimeout(r, 400));
+                    try {
+                      const h = await fetch(`${rembgBase}/health`, {
+                        signal: AbortSignal.timeout(800),
+                      });
+                      if (h.ok) return true;
+                    } catch {
+                      /* aguardando boot */
+                    }
+                  }
+                  return false;
+                };
+
+                const chunks: Buffer[] = [];
+                for await (const chunk of req) {
+                  chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+                }
+                const rawBody = Buffer.concat(chunks).toString("utf8") || "{}";
+
+                const ready = await ensureRembgServer();
+                if (!ready) {
+                  res.statusCode = 503;
+                  res.setHeader("Content-Type", "application/json");
+                  res.end(
+                    JSON.stringify({
+                      ok: false,
+                      error: "Servidor local rembg/BiRefNet não respondeu.",
+                    })
+                  );
+                  return;
+                }
+
+                const upstream = await fetch(`${rembgBase}/remove`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: rawBody,
+                  signal: AbortSignal.timeout(120000),
+                });
+                const text = await upstream.text();
+                res.statusCode = upstream.status;
+                res.setHeader("Content-Type", "application/json");
+                res.end(text);
+              } catch (err: any) {
+                res.statusCode = 500;
+                res.setHeader("Content-Type", "application/json");
+                res.end(JSON.stringify({ ok: false, error: err?.message || "Erro rembg-local" }));
+              }
             } else {
               next();
             }

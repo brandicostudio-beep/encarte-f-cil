@@ -43,6 +43,7 @@ import {
   syncSemanalPhotosFromDriveFolder,
   syncSemanalPhotosFromLocalPalmEndpoint,
   removePhotoBackgroundViaApi,
+  removePhotoBackgroundWithRembg,
   removePhotoBackgroundWithLocalAi,
   trimEmptyMarginsSafe,
   getSemanalPhotoSettings,
@@ -396,8 +397,14 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     setIsRemovingBulkBg(true);
     setBulkBgProgress({ done: 0, total: targetProducts.length });
 
+    let rembgAvailable = true;
     let apiQuotaExhausted = false;
     const removeSingle = async (src: string): Promise<string> => {
+      if (rembgAvailable) {
+        const rembgRes = await removePhotoBackgroundWithRembg(src, "birefnet-general");
+        if (rembgRes?.dataUrl) return rembgRes.dataUrl;
+        rembgAvailable = false;
+      }
       if (!apiQuotaExhausted) {
         try {
           const apiRes = await removePhotoBackgroundViaApi(src);
@@ -1469,6 +1476,18 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                 <Redo2 className="h-3.5 w-3.5" />
               </Button>
             </div>
+
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void navigate({ to: "/recorte" })}
+              className="bg-neutral-900 border-neutral-700 text-purple-300 hover:bg-neutral-800 hover:text-white text-xs h-8 px-2.5 font-semibold"
+              title="Abrir Estúdio de Recorte IA (BiRefNet + rembg)"
+            >
+              <Sparkles className="h-3.5 w-3.5 mr-1.5" />
+              Estúdio Recorte
+            </Button>
 
             <Button
               type="button"

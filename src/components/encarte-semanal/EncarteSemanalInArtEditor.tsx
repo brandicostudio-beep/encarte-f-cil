@@ -19,6 +19,7 @@ import {
   copyProductCodeToClipboard,
   trimEmptyMarginsSafe,
   removePhotoBackgroundViaApi,
+  removePhotoBackgroundWithRembg,
   removePhotoBackgroundWithLocalAi,
 } from "@/lib/encarte-semanal-photos";
 import { removeWhiteBackground } from "@/lib/colecoes-image-processor";
@@ -729,16 +730,23 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
     setIsRemovingBgTarget(target);
     let finalDataUrl: string | null = null;
     try {
-      const res = await removePhotoBackgroundViaApi(src);
-      if (res.ok && res.dataUrl) {
-        finalDataUrl = await trimEmptyMarginsSafe(res.dataUrl);
+      // 1. Prioridade: danielgatis/rembg + BiRefNet local (sem limite e alta precisão)
+      const rembgRes = await removePhotoBackgroundWithRembg(src, "birefnet-general");
+      if (rembgRes?.dataUrl) {
+        finalDataUrl = rembgRes.dataUrl;
       } else {
-        finalDataUrl = await removePhotoBackgroundWithLocalAi(src);
-        if (!finalDataUrl) {
-          const localRes = await removeWhiteBackground(src);
-          if (localRes && localRes.startsWith("data:image/png")) {
-            finalDataUrl = await trimEmptyMarginsSafe(localRes);
-          }
+        // 2. Fallback: API externa ou IA local no navegador (@imgly/background-removal)
+        const res = await removePhotoBackgroundViaApi(src);
+        if (res.ok && res.dataUrl) {
+          finalDataUrl = await trimEmptyMarginsSafe(res.dataUrl);
+        } else {
+          finalDataUrl = await removePhotoBackgroundWithLocalAi(src);
+        }
+      }
+      if (!finalDataUrl) {
+        const localRes = await removeWhiteBackground(src);
+        if (localRes && localRes.startsWith("data:image/png")) {
+          finalDataUrl = await trimEmptyMarginsSafe(localRes);
         }
       }
     } catch {

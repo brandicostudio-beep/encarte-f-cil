@@ -875,6 +875,43 @@ export async function removePhotoBackgroundViaApi(
 }
 
 /**
+ * Remove o fundo usando o servidor local danielgatis/rembg + ZhengPeng7/BiRefNet (/api/rembg-local).
+ * Retorna null silenciosamente se estiver rodando na nuvem sem o servidor Python local.
+ */
+export type RembgModelName =
+  | "birefnet-general"
+  | "birefnet-general-lite"
+  | "isnet-general-use"
+  | "u2net";
+
+export async function removePhotoBackgroundWithRembg(
+  imageSrc: string,
+  model: RembgModelName = "birefnet-general"
+): Promise<{ dataUrl: string; model: string } | null> {
+  if (!imageSrc || !imageSrc.trim() || typeof fetch === "undefined") return null;
+
+  const cacheKey = `${model}_${computeImageCacheKey(imageSrc)}`;
+  const cached = getCachedBgRemovedImage(cacheKey);
+  if (cached) return { dataUrl: cached, model };
+
+  try {
+    const res = await fetch("/api/rembg-local", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ imageDataUrl: imageSrc, model }),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { ok?: boolean; dataUrl?: string; model?: string };
+    if (!json?.ok || !json.dataUrl) return null;
+
+    setCachedBgRemovedImage(cacheKey, json.dataUrl);
+    return { dataUrl: json.dataUrl, model: json.model || model };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Remove o fundo 100% localmente no navegador com IA (@imgly/background-removal),
  * sem depender de cota do PhotoRoom ou remove.bg.
  */
