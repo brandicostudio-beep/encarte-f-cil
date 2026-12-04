@@ -224,7 +224,7 @@ export default defineConfig({
               try {
                 const path = await import("node:path");
                 const { spawn } = await import("node:child_process");
-                const rembgPort = process.env.REMBG_PORT || "7123";
+                const rembgPort = process.env['REMBG_PORT'] || "7123";
                 const rembgBase = `http://127.0.0.1:${rembgPort}`;
 
                 const ensureRembgServer = async () => {
