@@ -717,9 +717,12 @@ export interface BgRemovalConfig {
 }
 
 const BG_REMOVAL_STORAGE_KEY = "encarte_semanal_bg_removal_config";
+const OLD_EXHAUSTED_PHOTOROOM_KEY =
+  "sk_pr_encartevalidade_5b58b034b2cfd8ad5c1885858dbf9738ca7e6439";
+
 export const DEFAULT_BG_REMOVAL_CONFIG: BgRemovalConfig = {
   provider: "photoroom",
-  apiKey: "sk_pr_encartevalidade_5b58b034b2cfd8ad5c1885858dbf9738ca7e6439",
+  apiKey: "sandbox_sk_pr_recorte_2392ea2673a178b77d67b91988599bc2a438d007",
 };
 
 export function getBgRemovalConfig(): BgRemovalConfig {
@@ -729,7 +732,7 @@ export function getBgRemovalConfig(): BgRemovalConfig {
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<BgRemovalConfig>;
         const savedKey = (parsed.apiKey || "").trim();
-        if (savedKey) {
+        if (savedKey && savedKey !== OLD_EXHAUSTED_PHOTOROOM_KEY) {
           return {
             provider: inferBgProviderFromKey(
               savedKey,
