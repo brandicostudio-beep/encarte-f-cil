@@ -461,6 +461,9 @@ export function createSemanalProductFromSuggestion(
   existingProduct?: EncarteSemanalProduct | null
 ): EncarteSemanalProduct {
   const image = suggestion.image || findKnownPhotoForCode(suggestion.code);
+  const isSameCode =
+    Boolean(existingProduct?.code) &&
+    existingProduct!.code.trim().toLowerCase() === suggestion.code.trim().toLowerCase();
 
   return {
     id: existingProduct?.id || `semanal-prod-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -477,9 +480,10 @@ export function createSemanalProductFromSuggestion(
     offsetY2: existingProduct?.offsetY2 ?? 0,
     overlapY: existingProduct?.overlapY ?? 2,
     included: true,
-    originalCode: existingProduct?.originalCode || suggestion.code,
-    originalDescription: existingProduct?.originalDescription || suggestion.description,
-    originalImage: existingProduct?.originalImage || image,
+    isPrincipal: isSameCode ? existingProduct?.isPrincipal : false,
+    originalCode: isSameCode ? (existingProduct?.originalCode || suggestion.code) : suggestion.code,
+    originalDescription: isSameCode ? (existingProduct?.originalDescription || suggestion.description) : suggestion.description,
+    originalImage: isSameCode ? (existingProduct?.originalImage || image) : image,
   };
 }
 
@@ -505,8 +509,9 @@ export function cleanPrincipalDescription(raw: string): string {
   s = extractGenericBaseName(s);
 
   // Remove expressões compostas de fragrâncias/variações (ex: "AROMAS DO CAMPO", "FLOR DE ROSAS", "LEITE DE AMENDOAS", "MISTERIO DO JARDIM")
+  // Preserva nomes de linha/marca como "FLOR DE YPE"
   s = s.replace(
-    /\b(?:aromas?|aroma|fragrância|fragrancia|essência|essencia|perfume|toque|brisa|campos?|flores?|flor|jardim|leite|misterio|mistério)\s+(?:d[aoe]s?\s+)?[a-záàâãéêíóôõúç]+\b/gi,
+    /\b(?:aromas?|aroma|fragrância|fragrancia|essência|essencia|perfume|toque|brisa|campos?|flores?|flor|jardim|leite|misterio|mistério)\s+(?:d[aoe]s?\s+)?(?!(?:yp[eê]|nivea|dove|lux|monange|paix[aã]o|q\s*boa)\b)[a-záàâãéêíóôõúç]+\b/gi,
     " "
   );
 

@@ -620,9 +620,10 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
       offsetY2: isCodeChanged ? 0 : (product?.offsetY2 ?? 0),
       overlapY: product?.overlapY ?? 2,
       included: true,
-      originalCode: product?.originalCode || primaryCode,
-      originalDescription: product?.originalDescription || newDesc,
-      originalImage: product?.originalImage || photo1,
+      isPrincipal: isCodeChanged ? false : product?.isPrincipal,
+      originalCode: isCodeChanged ? primaryCode : (product?.originalCode || primaryCode),
+      originalDescription: isCodeChanged ? newDesc : (product?.originalDescription || newDesc),
+      originalImage: isCodeChanged ? photo1 : (product?.originalImage || photo1),
     };
 
     setShowSuggestions(false);
@@ -1033,14 +1034,15 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
               setDescription(restoredDesc);
               onSaveProduct({
                 ...product,
+                pageSlotIndex: cellIndex,
                 isPrincipal: false,
                 code: restoredCode,
                 description: restoredDesc,
               });
             } else {
               const targetSlot = cellIndex;
-              const origCode = (product?.originalCode || codeQuery).trim();
-              const origDesc = (product?.originalDescription || description).trim();
+              const origCode = (product?.code || product?.originalCode || codeQuery).trim();
+              const origDesc = (product?.originalDescription || description || product?.description || "").trim();
               const cleanDesc = cleanPrincipalDescription(description || origDesc);
               setCodeQuery("");
               setDescription(cleanDesc);

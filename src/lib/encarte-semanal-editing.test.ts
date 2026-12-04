@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { parseSemanalCodes, semanalCodes, semanalPhotos, semanalPhotoBounds, changeSemanalHistory, undoSemanalHistory, redoSemanalHistory } from "./encarte-semanal-editing";
-import { findSemanalVariations, getNormalizedVolumeAmount } from "./encarte-semanal-catalog";
+import { findSemanalVariations, getNormalizedVolumeAmount, cleanPrincipalDescription } from "./encarte-semanal-catalog";
 
 describe("Edição isolada do Semanal", () => {
   it("aceita um código", () => expect(parseSemanalCodes("14352")).toEqual(["14352"]));
@@ -53,5 +53,6 @@ describe("Edição isolada do Semanal", () => {
     ];
     const vars = findSemanalVariations("SABONETE FLOR DE YPE ROSA 85G", "19226", catalog);
     expect(vars.map((v) => v.code)).toEqual(["19227"]);
+    expect(cleanPrincipalDescription("SABONETE FLOR DE YPE ROSA 85G")).toBe("SABONETE YPE");
   });
 });
