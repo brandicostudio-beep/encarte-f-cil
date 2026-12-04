@@ -300,6 +300,7 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
                 setSuggestions([
                   {
                     code: cleanTerm,
+                    source: "custom" as const,
                     description: `PRODUTO ${cleanTerm}`,
                     image: instantPhoto,
                   },
