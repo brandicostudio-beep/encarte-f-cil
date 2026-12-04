@@ -264,7 +264,7 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
         };
       }
 
-      // Se for código de 3+ dígitos, verifica primeiro Pasta Local rápida (/api/local-palm-batch) antes de consultar rede
+      // Se for código de 3+ dígitos: aplica a foto da pasta local INSTANTANEAMENTE e busca só descrição/variação no site em 2º plano
       if (cleanTerm.length >= 3) {
         const hasMissingOrCescomImg =
           results.length === 0 ||
@@ -274,51 +274,79 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
         if (results.length === 0 || hasMissingOrCescomImg || missingGramatura) {
           const timer = setTimeout(async () => {
             if (!active) return;
-            setIsSearchingCescom(true);
-            try {
-              const localCached =
-                findLocalOrCachedPhotoForCode(cleanTerm) ||
-                (await fetchLocalFolderHandlePhotoForCode(cleanTerm));
-              const localPalmMap =
-                !localCached ? await syncSemanalPhotosFromLocalPalmEndpoint([cleanTerm]) : null;
-              const instantPhoto =
-                localCached || localPalmMap?.get(cleanTerm.toLowerCase()) || undefined;
+            // 1. Puxa e exibe a foto da pasta local imediatamente (sem esperar o site)
+            const localCached =
+              findLocalOrCachedPhotoForCode(cleanTerm) ||
+              (await fetchLocalFolderHandlePhotoForCode(cleanTerm));
+            const localPalmMap =
+              !localCached ? await syncSemanalPhotosFromLocalPalmEndpoint([cleanTerm]) : null;
+            const instantPhoto =
+              localCached || localPalmMap?.get(cleanTerm.toLowerCase()) || undefined;
 
-              const withTimeout = <T,>(p: Promise<T>, ms = 3500): Promise<T | null> =>
-                Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), ms))]);
+            if (!active) return;
 
-              const [online, driveFallback] = await Promise.all([
-                results.length === 0 || missingGramatura
-                  ? withTimeout(fetchCescomProductOnline(cleanTerm), 3500)
-                  : Promise.resolve(null),
-                instantPhoto ? Promise.resolve(instantPhoto) : withTimeout(fetchSingleDrivePhotoForCode(cleanTerm), 3500),
-              ]);
-
-              if (!active) return;
-              const priorityPhoto = instantPhoto || driveFallback;
-              if (online && results.length === 0) {
+            if (instantPhoto) {
+              if (results.length > 0) {
+                setSuggestions(
+                  results.map((r) =>
+                    r.code.trim().toLowerCase() === cleanTerm.toLowerCase()
+                      ? { ...r, image: instantPhoto }
+                      : r
+                  )
+                );
+              } else {
+                // Já mostra o item com a foto local na hora enquanto busca só a descrição no site
                 setSuggestions([
                   {
-                    ...online,
-                    image: priorityPhoto || resolveBestPhotoForCode(cleanTerm, online.image),
+                    code: cleanTerm,
+                    description: `PRODUTO ${cleanTerm}`,
+                    image: instantPhoto,
                   },
                 ]);
                 setShowSuggestions(true);
-              } else if (results.length > 0) {
-                let updated = online ? mergeSuggestionsWithCescomGramatura(results, [online]) : results;
-                if (priorityPhoto) {
-                  updated = updated.map((r) =>
-                    r.code.trim().toLowerCase() === cleanTerm.toLowerCase()
-                      ? { ...r, image: priorityPhoto }
-                      : r
-                  );
-                }
-                setSuggestions(updated);
               }
-            } finally {
-              if (active) setIsSearchingCescom(false);
             }
-          }, 260);
+
+            // 2. Em segundo plano, busca no site apenas a descrição/gramatura ou fallback se faltou foto
+            if (results.length === 0 || missingGramatura || !instantPhoto) {
+              setIsSearchingCescom(true);
+              try {
+                const withTimeout = <T,>(p: Promise<T>, ms = 3000): Promise<T | null> =>
+                  Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), ms))]);
+
+                const [online, driveFallback] = await Promise.all([
+                  results.length === 0 || missingGramatura
+                    ? withTimeout(fetchCescomProductOnline(cleanTerm), 3000)
+                    : Promise.resolve(null),
+                  instantPhoto ? Promise.resolve(instantPhoto) : withTimeout(fetchSingleDrivePhotoForCode(cleanTerm), 3000),
+                ]);
+
+                if (!active) return;
+                const priorityPhoto = instantPhoto || driveFallback;
+                if (online && results.length === 0) {
+                  setSuggestions([
+                    {
+                      ...online,
+                      image: priorityPhoto || resolveBestPhotoForCode(cleanTerm, online.image),
+                    },
+                  ]);
+                  setShowSuggestions(true);
+                } else if (results.length > 0) {
+                  let updated = online ? mergeSuggestionsWithCescomGramatura(results, [online]) : results;
+                  if (priorityPhoto) {
+                    updated = updated.map((r) =>
+                      r.code.trim().toLowerCase() === cleanTerm.toLowerCase()
+                        ? { ...r, image: priorityPhoto }
+                        : r
+                    );
+                  }
+                  setSuggestions(updated);
+                }
+              } finally {
+                if (active) setIsSearchingCescom(false);
+              }
+            }
+          }, 180);
           return () => {
             active = false;
             clearTimeout(timer);
@@ -559,29 +587,37 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
       }
     } else {
       let lookedUp = lookupProductByCode(trimmed);
-      // Busca primeiro no cache instantâneo e pasta local Palm (/api/local-palm-batch) antes do Google Drive
+      // 1. Puxa a foto da pasta local instantaneamente e já coloca na tela sem esperar o site
       if (!photo1) {
         photo1 =
           findLocalOrCachedPhotoForCode(trimmed) ||
           (await fetchLocalFolderHandlePhotoForCode(trimmed)) ||
           (await syncSemanalPhotosFromLocalPalmEndpoint([trimmed])).get(trimmed.toLowerCase()) ||
-          (await Promise.race([
-            fetchSingleDrivePhotoForCode(trimmed),
-            new Promise<undefined>((r) => setTimeout(() => r(undefined), 3500)),
-          ])) ||
           "";
+        if (photo1) setImage(photo1);
       }
-      // Se não estiver na planilha/catálogo local, consulta o site https://www.cescom.com.br/
+      // 2. Se ainda não tem descrição no catálogo local, busca só a descrição no site em segundo plano
       if (!newDesc || newDesc.startsWith("PRODUTO ") || !lookedUp.description || lookedUp.description.startsWith("PRODUTO ")) {
         setIsSearchingCescom(true);
-        const online = await fetchCescomProductOnline(trimmed);
+        const online = await Promise.race([
+          fetchCescomProductOnline(trimmed),
+          new Promise<null>((r) => setTimeout(() => r(null), 3000)),
+        ]);
         if (online) {
           lookedUp = online;
         }
         setIsSearchingCescom(false);
       }
       if (!newDesc || newDesc.startsWith("PRODUTO ")) newDesc = lookedUp.description;
-      if (!photo1) photo1 = resolveBestPhotoForCode(trimmed, lookedUp.image) || "";
+      if (!photo1) {
+        photo1 =
+          (await Promise.race([
+            fetchSingleDrivePhotoForCode(trimmed),
+            new Promise<undefined>((r) => setTimeout(() => r(undefined), 3000)),
+          ])) ||
+          resolveBestPhotoForCode(trimmed, lookedUp.image) ||
+          "";
+      }
     }
 
     setDescription(newDesc);
