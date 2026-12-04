@@ -53,8 +53,8 @@ def decode_image_bytes(src: str) -> bytes:
 
 def protect_interior_and_trim(original_bytes: bytes, cut_png_bytes: bytes) -> bytes:
     """
-    Preenche buracos internos na máscara alfa (para nunca apagar rótulos ou
-    partes brancas dentro da embalagem) e recorta margens transparentes.
+    Protege o interior e áreas coloridas da embalagem contra transparência parcial da IA,
+    preenche buracos internos e recorta margens transparentes.
     """
     orig = Image.open(io.BytesIO(original_bytes)).convert("RGBA")
     cut = Image.open(io.BytesIO(cut_png_bytes)).convert("RGBA")
@@ -65,13 +65,29 @@ def protect_interior_and_trim(original_bytes: bytes, cut_png_bytes: bytes) -> by
     cut_arr = np.array(cut)
     alpha = cut_arr[:, :, 3]
 
-    # Preenche qualquer região fechada dentro do produto que a IA tenha deixado transparente
-    fg_mask = alpha > 24
+    # 1. Endurece pixels semitransparentes internos (ex: amarelo/creme da Liza que a IA deixou com alpha 40-180)
+    fg_mask = alpha >= 75
     filled_mask = binary_fill_holes(fg_mask)
-    holes = filled_mask & (~fg_mask)
-    if np.any(holes):
-        cut_arr[holes, 0:3] = orig_arr[holes, 0:3]
-        cut_arr[holes, 3] = 255
+
+    # 2. Se o fundo original nos cantos for branco de estúdio, protege qualquer pixel colorido/escuro
+    h, w = orig_arr.shape[:2]
+    corners = [
+        orig_arr[0, 0, :3],
+        orig_arr[0, w - 1, :3],
+        orig_arr[h - 1, 0, :3],
+        orig_arr[h - 1, w - 1, :3],
+    ]
+    white_corners = sum(1 for c in corners if int(c.min()) >= 235)
+    if white_corners >= 3:
+        rgb = orig_arr[:, :, :3].astype(np.int16)
+        not_white_bg = (rgb.min(axis=2) < 226) | ((rgb.max(axis=2) - rgb.min(axis=2)) > 24)
+        filled_mask = binary_fill_holes(filled_mask | not_white_bg)
+
+    # Restaura cor original e opacidade total (255) em todo o interior sólido
+    solid_interior = filled_mask & (alpha < 255)
+    if np.any(solid_interior):
+        cut_arr[solid_interior, 0:3] = orig_arr[solid_interior, 0:3]
+        cut_arr[solid_interior, 3] = 255
 
     img = Image.fromarray(cut_arr, mode="RGBA")
     bbox = img.getbbox()
