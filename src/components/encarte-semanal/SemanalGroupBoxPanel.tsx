@@ -165,7 +165,7 @@ export const SemanalGroupBoxPanel: React.FC<Props> = ({ product, allProducts, on
         image: resolveBestPhotoForCode(p.code, p.image) || p.image,
       })),
     ];
-    applyItems("marca", nextItems, toAbsorb.map((p) => p.id));
+    applyItems("marca", nextItems, matchingBrandProducts.map((p) => p.id));
   };
 
   const removeItem = (code: string) => {

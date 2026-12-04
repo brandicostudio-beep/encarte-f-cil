@@ -985,7 +985,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     const chosen = products.filter((p) => productIds.includes(p.id)).slice(0, 4);
     const first = chosen[0];
     if (!first) return;
-    const chosenIds = new Set(chosen.map((p) => p.id));
+    const removeIds = new Set(productIds);
     const fields = buildSemanalBrandFields(
       brand,
       chosen.map((p) => ({ code: p.code, description: p.originalDescription || p.description, image: p.image }))
@@ -999,7 +999,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
       additionalProducts: undefined,
       photoTransforms: chosen.map(() => ({ x: 0, y: 0, scale: 1 })),
     };
-    const next = products.flatMap((p) => (p.id === first.id ? [box] : chosenIds.has(p.id) ? [] : [p]));
+    const next = products.flatMap((p) => (p.id === first.id ? [box] : removeIds.has(p.id) ? [] : [p]));
     setProducts(next);
     saveEncarteSemanalProducts(next);
     pushHistoryState(next);
