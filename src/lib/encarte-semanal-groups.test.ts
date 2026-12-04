@@ -72,16 +72,18 @@ describe("Box da Marca", () => {
     expect(matches.map((m) => m.id)).toEqual(["3", "4"]);
   });
 
-  it("faz pré-disposição lado a lado de até 4 itens dentro do box", () => {
+  it("faz pré-disposição proporcional à volumetria no Box da Marca (2L > 1L > 500ml)", () => {
     const rects = computeSemanalGroupLayout({
       kind: "marca",
       boxWidth: 250,
       photoAreaHeight: 180,
       barY: 180,
-      aspects: [0.6, 0.6, 0.6, 0.6],
-      amounts: [0, 0, 0, 0],
+      aspects: [0.45, 0.72, 0.45, 0.42],
+      amounts: [1000, 2000, 1000, 500],
     });
     expect(rects).toHaveLength(4);
+    expect(rects[1].height).toBeGreaterThan(rects[0].height);
+    expect(rects[0].height).toBeGreaterThan(rects[3].height);
     expect(rects[0].x).toBeLessThan(rects[1].x);
     expect(rects[1].x).toBeLessThan(rects[2].x);
     expect(rects[2].x).toBeLessThan(rects[3].x);

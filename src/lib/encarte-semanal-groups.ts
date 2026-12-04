@@ -10,7 +10,7 @@ import type { EncarteSemanalProduct, SemanalGroupItem } from "@/types/encarte-se
 import {
   cleanPrincipalDescription,
   extractSingleUnitVolumeLabel,
-  parseVolumeToBaseAmount,
+  getNormalizedVolumeAmount,
 } from "./encarte-semanal-catalog";
 
 export const SEMANAL_FAMILY_MAX_ITEMS = 3;
@@ -57,7 +57,7 @@ export function semanalFamilyKey(description: string): string {
 }
 
 export function semanalSizeAmount(description: string): number {
-  return parseVolumeToBaseAmount(extractSingleUnitVolumeLabel(description));
+  return getNormalizedVolumeAmount(description);
 }
 
 /** "500ML" -> "500ml", "1L" -> "1L", "1.5L" -> "1,5L", "1KG" -> "1kg". */
@@ -238,33 +238,61 @@ export function computeSemanalGroupLayout(params: {
   const rows = kind === "marca" && n > 4 ? 2 : 1;
   const perRow = Math.ceil(n / rows);
   const maxAmount = Math.max(...amounts, 0);
-  const rects: SemanalRect[] = [];
+  const rowH = rows === 2 ? availableH * 0.62 : availableH;
 
-  for (let i = 0; i < n; i++) {
-    const row = rows === 2 ? (i < perRow ? 0 : 1) : 0; // fileira 0 = trás
-    const idxInRow = row === 0 ? i : i - perRow;
-    const countInRow = row === 0 ? Math.min(perRow, n) : n - perRow;
-    const aspect = aspects[i] > 0 && isFinite(aspects[i]) ? aspects[i] : 1;
-    const sizeFactor =
-      kind === "familia" && maxAmount > 0 && amounts[i] > 0
-        ? 0.6 + 0.4 * Math.cbrt(amounts[i] / maxAmount)
-        : 1;
-    const slotW = (availableW / countInRow) * (kind === "familia" ? 1.08 : 1.1);
-    const rowH = rows === 2 ? availableH * 0.62 : availableH;
-    const t = transforms[i];
-    const s = baseScale * (t?.scale ?? 1);
-    let h = rowH * sizeFactor;
-    let w = h * aspect;
-    if (w > slotW) {
-      w = slotW;
-      h = w / aspect;
-    }
-    w *= s;
-    h *= s;
-    const step = availableW / countInRow;
-    const centerX = boxX + 8 + step * (idxInRow + 0.5);
+  // Fator de altura fiel à volumetria (raiz cúbica) para Família e Marca
+  const sizeFactors = aspects.map((_, i) => {
+    if (maxAmount <= 0) return 1;
+    if (amounts[i] > 0) return 0.45 + 0.55 * Math.cbrt(amounts[i] / maxAmount);
+    return 0.82;
+  });
+
+  const rects: SemanalRect[] = new Array(n);
+
+  for (let row = 0; row < rows; row++) {
+    const start = row === 0 ? 0 : perRow;
+    const end = row === 0 ? Math.min(perRow, n) : n;
+    const indices = Array.from({ length: end - start }, (_, k) => start + k);
+    if (!indices.length) continue;
+
+    // Calcula largura ideal com altura proporcional e aplica escala uniforme na fileira
+    // para que embalagens mais largas (ex: 2L com alça) nunca fiquem menores que 1L/500ml.
+    const ideals = indices.map((i) => {
+      const aspect = aspects[i] > 0 && isFinite(aspects[i]) ? aspects[i] : 1;
+      const h = rowH * sizeFactors[i];
+      const w = h * aspect;
+      return { i, h, w };
+    });
+
+    const totalIdealW = ideals.reduce((acc, it) => acc + it.w, 0);
+    const maxRowW = availableW * 1.1;
+    const rowFit = totalIdealW > maxRowW ? maxRowW / totalIdealW : 1;
+
+    const fitted = ideals.map((it) => ({
+      i: it.i,
+      h: it.h * rowFit,
+      w: it.w * rowFit,
+    }));
+
+    const totalFittedW = fitted.reduce((acc, it) => acc + it.w, 0) || 1;
+    let cumW = 0;
     const rowBottom = rows === 2 && row === 0 ? bottom - availableH * 0.34 : bottom;
-    rects.push({ x: centerX - w / 2 + (t?.x ?? 0), y: rowBottom - h + (t?.y ?? 0), width: w, height: h });
+
+    for (const item of fitted) {
+      const t = transforms[item.i];
+      const s = baseScale * (t?.scale ?? 1);
+      const w = item.w * s;
+      const h = item.h * s;
+      const centerX = boxX + 8 + ((cumW + item.w / 2) / totalFittedW) * availableW;
+      cumW += item.w;
+      rects[item.i] = {
+        x: centerX - w / 2 + (t?.x ?? 0),
+        y: rowBottom - h + (t?.y ?? 0),
+        width: w,
+        height: h,
+      };
+    }
   }
+
   return rects;
 }
