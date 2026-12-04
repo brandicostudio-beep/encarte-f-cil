@@ -24,6 +24,9 @@ import {
   listRecentSemanalFlyers,
   saveRecentSemanalFlyer,
   deleteRecentSemanalFlyer,
+  saveSemanalAutoDraftIdb,
+  loadSemanalAutoDraftIdb,
+  clearSemanalAutoDraftIdb,
   type RecentSemanalFlyer,
 } from "@/lib/encarte-semanal-storage";
 import {
@@ -153,6 +156,8 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     saveFillMode("manual");
     setProducts([]);
     saveEncarteSemanalProducts([]);
+    void clearSemanalAutoDraftIdb();
+    setAutoSaveLabel(null);
     setSelectedSlotIndex(null);
     setExportMessage("✏️ Modo Manual ativado: tela limpa com boxes vazios. A planilha continua salva na memória! Clique em qualquer box para preencher.");
     setTimeout(() => setExportMessage(null), 5000);
@@ -376,6 +381,8 @@ export const EncarteSemanalWorkspace: React.FC = () => {
   const [globalSettingsOpen, setGlobalSettingsOpen] = useState<boolean>(false);
   const [isRemovingBulkBg, setIsRemovingBulkBg] = useState<boolean>(false);
   const [bulkBgProgress, setBulkBgProgress] = useState<{ done: number; total: number } | null>(null);
+  const [autoSaveLabel, setAutoSaveLabel] = useState<string | null>(null);
+  const hasHydratedIdbDraftRef = useRef<boolean>(false);
 
   // Remover fundos em massa de todas as imagens com fundo sólido / AgileCDN / JPG
   const handleBulkRemoveBackground = async () => {
@@ -560,6 +567,65 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     setTimeout(() => setExportMessage(null), 4000);
   }, []);
 
+  // Restaura automaticamente o rascunho completo do IndexedDB ao abrir (protege contra limite de 5MB do localStorage)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let active = true;
+    void loadSemanalAutoDraftIdb().then((draft) => {
+      if (!active) return;
+      hasHydratedIdbDraftRef.current = true;
+      if (!draft) return;
+
+      const hasMoreOrRicherProducts =
+        (draft.products?.length || 0) > 0 &&
+        (products.length === 0 ||
+          draft.products.some((dp) => {
+            const cur = products.find((p) => p.id === dp.id);
+            return Boolean(dp.image && (!cur || !cur.image));
+          }));
+
+      if (hasMoreOrRicherProducts) {
+        setProducts(draft.products);
+        setHistory([draft.products]);
+        setHistoryIndex(0);
+      }
+      if ((draft.storedCatalog?.length || 0) > 0 && storedCatalog.length === 0) {
+        setStoredCatalog(draft.storedCatalog);
+      }
+      if (draft.footerText && draft.footerText !== footerText && !footerText) {
+        setFooterText(draft.footerText);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Auto-save contínuo após cada alteração de box, foto, descrição, rodapé ou grade
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (products.length === 0 && storedCatalog.length === 0) return;
+
+    const timer = setTimeout(() => {
+      saveEncarteSemanalProducts(products);
+      void saveSemanalAutoDraftIdb({
+        products,
+        storedCatalog,
+        footerText,
+        templateImage,
+        gridConfig,
+      }).then((ok) => {
+        if (!ok) return;
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, "0");
+        const mm = String(now.getMinutes()).padStart(2, "0");
+        setAutoSaveLabel(`Salvo automaticamente às ${hh}:${mm}`);
+      });
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [products, storedCatalog, footerText, templateImage, gridConfig]);
+
   // Ao abrir no servidor local, substitui automaticamente fotos antigas com fundo branco (agilecdn) pelos PNGs locais da pasta Palm
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -628,6 +694,8 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     }
     setProducts([]);
     saveEncarteSemanalProducts([]);
+    void clearSemanalAutoDraftIdb();
+    setAutoSaveLabel(null);
     setHistory([[]]);
     setHistoryIndex(0);
     setFileHandle(null);
@@ -1113,6 +1181,8 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     if (!confirmClear) return;
     setProducts([]);
     saveEncarteSemanalProducts([]);
+    void clearSemanalAutoDraftIdb();
+    setAutoSaveLabel(null);
     setSelectedSlotIndex(null);
   };
 
@@ -1319,10 +1389,13 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                 <div className="flex items-center gap-1 text-[11px] text-emerald-400 font-mono">
                   <HardDrive className="h-3 w-3" />
                   <span className="truncate max-w-[200px]">{currentFileName}</span>
+                  {autoSaveLabel && (
+                    <span className="text-[10px] text-neutral-400 font-sans ml-1">• {autoSaveLabel}</span>
+                  )}
                 </div>
               ) : (
                 <p className="text-[10px] text-neutral-400">
-                  Clique em qualquer box para editar
+                  {autoSaveLabel || "Clique em qualquer box para editar"}
                 </p>
               )}
             </div>

@@ -161,7 +161,21 @@ export function saveEncarteSemanalProducts(products: EncarteSemanalProduct[]): v
   try {
     storage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(products));
   } catch (err) {
-    console.warn("Erro ao salvar produtos do encarte semanal:", err);
+    console.warn("Aviso: quota do localStorage atingida; salvando versão leve e mantendo completo no IndexedDB:", err);
+    try {
+      const compact = products.map((p) => ({
+        ...p,
+        image: p.image && p.image.startsWith("data:") && p.image.length > 40000 ? "" : p.image,
+        secondaryImage:
+          p.secondaryImage && p.secondaryImage.startsWith("data:") && p.secondaryImage.length > 40000
+            ? ""
+            : p.secondaryImage,
+        alternativePhotos: undefined,
+      }));
+      storage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(compact));
+    } catch {
+      /* ignore */
+    }
   }
 }
 
@@ -384,4 +398,93 @@ export async function deleteRecentSemanalFlyer(id: string): Promise<RecentSemana
     }
   });
   return listRecentSemanalFlyers();
+}
+
+// ============================================================
+// AUTO-SAVE CONTÍNUO EM INDEXEDDB (SEM LIMITE DE 5MB)
+// ============================================================
+
+const AUTODRAFT_DB_NAME = "encarte_semanal_autodraft_db";
+const AUTODRAFT_STORE_NAME = "autodraft";
+const AUTODRAFT_KEY = "active_draft_v1";
+
+export interface SemanalAutoDraft {
+  id: string;
+  savedAt: string;
+  products: EncarteSemanalProduct[];
+  storedCatalog: EncarteSemanalProduct[];
+  footerText: string;
+  templateImage?: string;
+  gridConfig: EncarteSemanalGridConfig;
+}
+
+function openAutoDraftDb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === "undefined") return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(AUTODRAFT_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(AUTODRAFT_STORE_NAME)) {
+          db.createObjectStore(AUTODRAFT_STORE_NAME, { keyPath: "id" });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+export async function saveSemanalAutoDraftIdb(
+  draft: Omit<SemanalAutoDraft, "id" | "savedAt">
+): Promise<boolean> {
+  const db = await openAutoDraftDb();
+  if (!db) return false;
+  const payload: SemanalAutoDraft = {
+    id: AUTODRAFT_KEY,
+    savedAt: new Date().toISOString(),
+    ...draft,
+  };
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(AUTODRAFT_STORE_NAME, "readwrite");
+      tx.objectStore(AUTODRAFT_STORE_NAME).put(payload);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+export async function loadSemanalAutoDraftIdb(): Promise<SemanalAutoDraft | null> {
+  const db = await openAutoDraftDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(AUTODRAFT_STORE_NAME, "readonly");
+      const req = tx.objectStore(AUTODRAFT_STORE_NAME).get(AUTODRAFT_KEY);
+      req.onsuccess = () => resolve((req.result as SemanalAutoDraft) || null);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+export async function clearSemanalAutoDraftIdb(): Promise<void> {
+  const db = await openAutoDraftDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(AUTODRAFT_STORE_NAME, "readwrite");
+      tx.objectStore(AUTODRAFT_STORE_NAME).delete(AUTODRAFT_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
 }
