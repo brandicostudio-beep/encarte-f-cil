@@ -8,6 +8,7 @@ import {
   fetchCescomProductOnline,
   searchCescomProductsOnline,
   extractProductGramatura,
+  extractSingleUnitVolumeLabel,
   type ProductSuggestion,
 } from "@/lib/encarte-semanal-catalog";
 import {
@@ -50,7 +51,12 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-import { findSemanalVariations, getAllKnownProducts, getNormalizedVolumeAmount } from "@/lib/encarte-semanal-catalog";
+import {
+  buildPrincipalDescriptionWithVolumes,
+  findSemanalVariations,
+  getAllKnownProducts,
+  getNormalizedVolumeAmount,
+} from "@/lib/encarte-semanal-catalog";
 import { SemanalGroupBoxPanel } from "./SemanalGroupBoxPanel";
 
 export interface EncarteSemanalInArtEditorProps {
@@ -529,17 +535,43 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
     if (activeSlotRef.current === targetSlot) {
       setSecondaryImage(trimmedPhoto);
       setDuplicatePhoto(false);
-      setScale2(scale);
     }
 
     if (targetProduct) {
+      let nextDesc = targetProduct.description;
+      let nextScale1 = scale;
+      let nextScale2 = scale;
+      if (targetProduct.isPrincipal) {
+        const origDesc1 = targetProduct.originalDescription || targetProduct.description || "";
+        const vol1 = extractSingleUnitVolumeLabel(origDesc1);
+        const vol2 = extractSingleUnitVolumeLabel(suggestion.description);
+        const amt1 = getNormalizedVolumeAmount(origDesc1);
+        const amt2 = getNormalizedVolumeAmount(suggestion.description);
+        if (vol1 || vol2) {
+          nextDesc = buildPrincipalDescriptionWithVolumes(origDesc1 || suggestion.description, [vol1, vol2]);
+          if (activeSlotRef.current === targetSlot) setDescription(nextDesc);
+        }
+        if (amt1 > 0 && amt2 > 0 && amt1 !== amt2) {
+          nextScale1 = amt1 < amt2 ? 0.84 : 1.18;
+          nextScale2 = amt2 > amt1 ? 1.18 : 0.84;
+          if (activeSlotRef.current === targetSlot) {
+            setScale(nextScale1);
+            setScale2(nextScale2);
+          }
+        }
+      } else if (activeSlotRef.current === targetSlot) {
+        setScale2(scale);
+      }
+
       onSaveProduct({
         ...targetProduct,
         pageSlotIndex: targetSlot,
+        description: nextDesc,
         secondaryCode: suggestion.code,
         secondaryImage: trimmedPhoto,
         duplicatePhoto: false,
-        scale2: scale,
+        scale: nextScale1,
+        scale2: nextScale2,
         offsetX2: 0,
         offsetY2: 0,
       });
@@ -548,6 +580,7 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
 
   // Quando o usuário termina de digitar o código manualmente (Enter avança para o próximo box sem esperar rede)
   const handleApplyManualCode = async (advanceToNextSlot = false) => {
+    const shouldAdvance = advanceToNextSlot === true;
     if (!codeQuery.trim()) return;
 
     const trimmed = codeQuery.trim();
@@ -627,7 +660,7 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
     };
 
     setShowSuggestions(false);
-    if (!advanceToNextSlot) {
+    if (!shouldAdvance) {
       setCodeQuery(secCode ? `${primaryCode} / ${secCode}` : primaryCode);
       setDescription(newDesc);
       if (photo1) setImage(photo1);
@@ -641,7 +674,7 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
     }
 
     onSaveProduct(updated);
-    if (advanceToNextSlot && onSelectNextSlot) {
+    if (shouldAdvance && onSelectNextSlot) {
       onSelectNextSlot();
     }
 
@@ -1290,9 +1323,13 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
               setTimeout(() => setShowSecSuggestions(false), 150);
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && secSuggestions.length > 0) {
+              if (e.key === "Enter") {
                 e.preventDefault();
-                void handleSelectSecondarySuggestion(secSuggestions[0]);
+                if (secSuggestions.length > 0) {
+                  void handleSelectSecondarySuggestion(secSuggestions[0]);
+                } else if (secQuery.trim()) {
+                  void handleSelectSecondarySuggestion(lookupProductByCode(secQuery.trim()));
+                }
               } else if (e.key === "Escape") {
                 setShowSecSuggestions(false);
               }
@@ -1381,12 +1418,11 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
             if (product) {
               onSaveProduct({
                 ...product,
+                pageSlotIndex: cellIndex,
                 description: e.target.value.toUpperCase(),
               });
             }
           }}
-          onBlur={handleApplyManualCode}
-          onKeyDown={(e) => e.key === "Enter" && handleApplyManualCode()}
           placeholder="Descrição do produto..."
           className="h-8 bg-neutral-900 border-neutral-700 text-neutral-100 text-xs uppercase font-medium focus:border-amber-400"
           data-testid="in-art-input-desc"
@@ -1408,13 +1444,13 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
             if (product) {
               onSaveProduct({
                 ...product,
+                pageSlotIndex: cellIndex,
                 limit: val.trim() ? val : undefined,
                 limitFontSize,
                 limitWidthPercent,
               });
             }
           }}
-          onBlur={handleApplyManualCode}
           placeholder="Ex: 1000CX"
           className="h-7 bg-neutral-900 border-neutral-700 text-orange-300 font-bold text-[11px] uppercase focus:border-orange-400"
           data-testid="in-art-input-limit"
