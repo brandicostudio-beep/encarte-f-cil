@@ -1,10 +1,26 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import type { EncarteSemanalProduct, SemanalGroupItem } from "@/types/encarte-semanal";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
-import { Layers, Plus, Sparkles, Tag, ArrowRightLeft, X } from "lucide-react";
-import { getAllKnownProducts, lookupProductByCode } from "@/lib/encarte-semanal-catalog";
-import { resolveBestPhotoForCode } from "@/lib/encarte-semanal-photos";
+import { ArrowRightLeft, Layers, Loader2, Plus, Sparkles, Tag, X } from "lucide-react";
+import {
+  fetchCescomProductOnline,
+  getAllKnownProducts,
+  lookupProductByCode,
+  searchCescomProductsOnline,
+  searchProductSuggestions,
+  type ProductSuggestion,
+} from "@/lib/encarte-semanal-catalog";
+import {
+  fetchLocalFolderHandlePhotoForCode,
+  fetchSingleDrivePhotoForCode,
+  findLocalOrCachedPhotoForCode,
+  removePhotoBackgroundWithRembg,
+  resolveBestPhotoForCode,
+  syncSemanalPhotosFromLocalPalmEndpoint,
+  trimEmptyMarginsSafe,
+} from "@/lib/encarte-semanal-photos";
+import { removeWhiteBackground } from "@/lib/colecoes-image-processor";
 import {
   SEMANAL_BRAND_MAX_ITEMS,
   SEMANAL_FAMILY_MAX_ITEMS,
@@ -35,6 +51,9 @@ const NORMAL_RESET: Partial<EncarteSemanalProduct> = {
 /** Painel do Box Família / Box da Marca no editor do Encarte Semanal. */
 export const SemanalGroupBoxPanel: React.FC<Props> = ({ product, allProducts, onSave }) => {
   const [codeInput, setCodeInput] = useState("");
+  const [searchSuggestions, setSearchSuggestions] = useState<ProductSuggestion[]>([]);
+  const [showSearchDropdown, setShowSearchDropdown] = useState(false);
+  const [isAddingItem, setIsAddingItem] = useState(false);
   const [moveTargetId, setMoveTargetId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const kind = product.boxKind;
@@ -76,13 +95,121 @@ export const SemanalGroupBoxPanel: React.FC<Props> = ({ product, allProducts, on
     );
   }, [kind, allProducts, product.brandName, product.description, product.id, items, existingCodes]);
 
-  const toItem = (code: string, description?: string, image?: string): SemanalGroupItem => {
-    const found = lookupProductByCode(code);
-    return {
-      code: code.trim(),
-      description: description || found.description,
-      image: resolveBestPhotoForCode(code, image || found.image) || image || found.image,
+  useEffect(() => {
+    let active = true;
+    const term = codeInput.trim();
+    if (term.length < 2) {
+      setSearchSuggestions([]);
+      setShowSearchDropdown(false);
+      return;
+    }
+    const local = searchProductSuggestions(term, 8).filter((s) => !existingCodes.has(s.code.trim()));
+    setSearchSuggestions(local);
+    setShowSearchDropdown(local.length > 0);
+
+    if (term.length >= 3 && !/^\d+$/.test(term)) {
+      const timer = setTimeout(async () => {
+        const online = await searchCescomProductsOnline(term, 8);
+        if (!active) return;
+        const seen = new Set(local.map((l) => l.code.trim()));
+        const merged = [
+          ...local,
+          ...online.filter((o) => !seen.has(o.code.trim()) && !existingCodes.has(o.code.trim())),
+        ].slice(0, 10);
+        setSearchSuggestions(merged);
+        setShowSearchDropdown(merged.length > 0);
+      }, 220);
+      return () => {
+        active = false;
+        clearTimeout(timer);
+      };
+    }
+    return () => {
+      active = false;
     };
+  }, [codeInput, existingCodes]);
+
+  const resolveTransparentGroupPhoto = async (code: string, fallbackImage?: string): Promise<string | undefined> => {
+    const clean = code.trim();
+    let photo =
+      findLocalOrCachedPhotoForCode(clean) ||
+      (await fetchLocalFolderHandlePhotoForCode(clean)) ||
+      (await syncSemanalPhotosFromLocalPalmEndpoint([clean])).get(clean.toLowerCase()) ||
+      (await fetchSingleDrivePhotoForCode(clean));
+
+    if (!photo) {
+      photo = resolveBestPhotoForCode(clean, fallbackImage) || fallbackImage;
+    }
+    if (!photo) return undefined;
+
+    const mayHaveWhiteBg =
+      photo.includes("agilecdn.com.br") ||
+      photo.includes("cescom.com.br") ||
+      photo.startsWith("data:image/jpeg") ||
+      photo.startsWith("data:image/jpg");
+
+    if (mayHaveWhiteBg) {
+      try {
+        const rembgRes = await removePhotoBackgroundWithRembg(photo, "isnet-general-use");
+        if (rembgRes?.dataUrl) return rembgRes.dataUrl;
+      } catch {
+        /* fallback */
+      }
+      try {
+        const localRes = await removeWhiteBackground(photo);
+        if (localRes && localRes.startsWith("data:image/png")) {
+          return await trimEmptyMarginsSafe(localRes);
+        }
+      } catch {
+        /* fallback */
+      }
+    }
+    return photo;
+  };
+
+  const resolveAndAddItem = async (
+    rawCodeOrName: string,
+    knownDesc?: string,
+    knownImg?: string,
+    absorbId?: string
+  ) => {
+    if (!kind) return;
+    const trimmed = rawCodeOrName.trim();
+    if (!trimmed) return;
+
+    setIsAddingItem(true);
+    try {
+      let targetCode = trimmed;
+      let targetDesc = knownDesc;
+      let targetImg = knownImg;
+
+      if (!/^\d+$/.test(trimmed) && !knownDesc) {
+        const match = searchSuggestions[0] || searchProductSuggestions(trimmed, 1)[0];
+        if (match) {
+          targetCode = match.code;
+          targetDesc = match.description;
+          targetImg = match.image;
+        }
+      }
+
+      const found = lookupProductByCode(targetCode);
+      if (!targetDesc || targetDesc.startsWith("PRODUTO ")) {
+        if (found.description && !found.description.startsWith("PRODUTO ")) {
+          targetDesc = found.description;
+        } else {
+          const online = await fetchCescomProductOnline(targetCode);
+          targetDesc = online?.description || found.description;
+          if (!targetImg && online?.image) targetImg = online.image;
+        }
+      }
+
+      const photo = await resolveTransparentGroupPhoto(targetCode, targetImg || found.image);
+      addItem({ code: targetCode.trim(), description: targetDesc || targetCode, image: photo }, absorbId);
+      setCodeInput("");
+      setShowSearchDropdown(false);
+    } finally {
+      setIsAddingItem(false);
+    }
   };
 
   const selfItem = (): SemanalGroupItem => ({ code: product.code, description: product.originalDescription || product.description, image: product.image });
@@ -267,20 +394,58 @@ export const SemanalGroupBoxPanel: React.FC<Props> = ({ product, allProducts, on
           </ul>
 
           {items.length < maxItems && (
-            <form
-              className="flex gap-1"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!codeInput.trim()) return;
-                addItem(toItem(codeInput));
-                setCodeInput("");
-              }}
-            >
-              <Input value={codeInput} onChange={(e) => setCodeInput(e.target.value)} placeholder="Digite um código" className="h-8 text-xs" />
-              <button type="submit" className="px-2 rounded-md bg-amber-400 text-neutral-950 text-[11px] font-black flex items-center gap-1 shrink-0">
-                <Plus className="h-3.5 w-3.5" /> Adicionar
-              </button>
-            </form>
+            <div className="relative">
+              <form
+                className="flex gap-1"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!codeInput.trim() || isAddingItem) return;
+                  void resolveAndAddItem(codeInput);
+                }}
+              >
+                <Input
+                  value={codeInput}
+                  onChange={(e) => setCodeInput(e.target.value)}
+                  onFocus={() => searchSuggestions.length > 0 && setShowSearchDropdown(true)}
+                  onBlur={() => setTimeout(() => setShowSearchDropdown(false), 150)}
+                  placeholder="Código ou nome do produto..."
+                  className="h-8 text-xs"
+                  data-testid="input-group-add-search"
+                />
+                <button
+                  type="submit"
+                  disabled={isAddingItem}
+                  className="px-2 rounded-md bg-amber-400 text-neutral-950 text-[11px] font-black flex items-center gap-1 shrink-0 disabled:opacity-60"
+                >
+                  {isAddingItem ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+                  Adicionar
+                </button>
+              </form>
+
+              {showSearchDropdown && searchSuggestions.length > 0 && (
+                <div className="absolute left-0 right-0 top-full mt-1 bg-[#181818] border border-amber-500/40 rounded-md shadow-2xl z-50 max-h-44 overflow-y-auto divide-y divide-neutral-800">
+                  {searchSuggestions.map((s) => (
+                    <button
+                      key={`${s.code}-${s.description}`}
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => void resolveAndAddItem(s.code, s.description, s.image)}
+                      className="w-full flex items-center gap-2 p-1.5 text-left hover:bg-amber-400/15 transition-colors"
+                    >
+                      {s.image ? (
+                        <img src={s.image} alt="" className="h-7 w-7 object-contain rounded bg-neutral-900 shrink-0" />
+                      ) : (
+                        <div className="h-7 w-7 rounded bg-neutral-900 shrink-0" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[10px] font-mono font-bold text-amber-300">{s.code}</div>
+                        <div className="text-[10.5px] text-neutral-200 truncate">{s.description}</div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
 
           {kind === "marca" && items.length < SEMANAL_BRAND_MAX_ITEMS && movableFlyerProducts.length > 0 && (
@@ -323,7 +488,7 @@ export const SemanalGroupBoxPanel: React.FC<Props> = ({ product, allProducts, on
                   <button
                     key={s.code}
                     type="button"
-                    onClick={() => addItem(toItem(s.code, s.description, s.image))}
+                    onClick={() => void resolveAndAddItem(s.code, s.description, s.image)}
                     className="px-2 py-1 rounded border border-amber-400/50 text-amber-300 text-[10px] font-bold hover:bg-amber-400/15"
                     title={s.description}
                   >
