@@ -722,8 +722,12 @@ const OLD_EXHAUSTED_PHOTOROOM_KEY =
 
 export const DEFAULT_BG_REMOVAL_CONFIG: BgRemovalConfig = {
   provider: "photoroom",
-  apiKey: "sandbox_sk_pr_recorte_2392ea2673a178b77d67b91988599bc2a438d007",
+  apiKey: "",
 };
+
+export function isWatermarkSandboxKey(apiKey: string): boolean {
+  return apiKey.trim().toLowerCase().startsWith("sandbox_");
+}
 
 export function getBgRemovalConfig(): BgRemovalConfig {
   try {
@@ -732,7 +736,11 @@ export function getBgRemovalConfig(): BgRemovalConfig {
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<BgRemovalConfig>;
         const savedKey = (parsed.apiKey || "").trim();
-        if (savedKey && savedKey !== OLD_EXHAUSTED_PHOTOROOM_KEY) {
+        if (
+          savedKey &&
+          savedKey !== OLD_EXHAUSTED_PHOTOROOM_KEY &&
+          !isWatermarkSandboxKey(savedKey)
+        ) {
           return {
             provider: inferBgProviderFromKey(
               savedKey,
@@ -846,6 +854,13 @@ export async function removePhotoBackgroundViaApi(
 
   const stored = getBgRemovalConfig();
   const apiKey = (override?.apiKey ?? stored.apiKey).trim();
+  if (!apiKey || isWatermarkSandboxKey(apiKey)) {
+    return {
+      ok: false,
+      error: "Chave sandbox bloqueada para evitar marca d'água; usando recorte local sem marca d'água.",
+      needsApiKey: true,
+    };
+  }
   const provider = inferBgProviderFromKey(apiKey, override?.provider ?? stored.provider);
 
   try {
