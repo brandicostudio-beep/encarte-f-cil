@@ -147,10 +147,14 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
   const fileInputRef = useRef<HTMLInputElement>(null);
   const secFileInputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const activeSlotRef = useRef(cellIndex);
+  activeSlotRef.current = cellIndex;
 
   // Foco automático no input de código ao abrir ou trocar de box
   useEffect(() => {
-    const nextCode = product?.secondaryCode
+    const nextCode = product?.isPrincipal
+      ? ""
+      : product?.secondaryCode
       ? `${product.code} / ${product.secondaryCode}`
       : product?.code || "";
     setCodeQuery(nextCode);
@@ -440,6 +444,8 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
 
   // Aplica uma sugestão selecionada com predição de texto
   const handleSelectSuggestion = async (suggestion: ProductSuggestion) => {
+    const targetSlot = cellIndex;
+    const targetProduct = product;
     setCodeQuery(suggestion.code);
     setDescription(suggestion.description);
     setShowSuggestions(false);
@@ -453,45 +459,48 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
 
     if (!photo) {
       photo = resolveBestPhotoForCode(suggestion.code, suggestion.image);
-      if (photo && (photo.includes("agilecdn.com.br") || photo.includes("cescom.com.br"))) {
+      if (activeSlotRef.current === targetSlot && photo && (photo.includes("agilecdn.com.br") || photo.includes("cescom.com.br"))) {
         setCopyToast(`Código ${suggestion.code}: foto não encontrada na Pasta/Drive — usando prévia do site.`);
         if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
         copyToastTimerRef.current = setTimeout(() => setCopyToast(null), 4000);
       }
     }
-    setIsLoadingPhoto(false);
 
-    if (photo) {
-      setImage(photo);
-    }
-
-    const isCodeChanged = !product || suggestion.code.trim() !== (product.code || "").trim();
+    const isCodeChanged = !targetProduct || suggestion.code.trim() !== (targetProduct.code || "").trim();
     const nextDuplicate = isCodeChanged ? true : duplicatePhoto;
-    if (nextDuplicate !== duplicatePhoto) setDuplicatePhoto(nextDuplicate);
-    if (isCodeChanged) {
-      setScale(1.0);
-      setScale2(1.0);
-      setSecondaryImage("");
+
+    if (activeSlotRef.current === targetSlot) {
+      setIsLoadingPhoto(false);
+      if (photo) setImage(photo);
+      if (nextDuplicate !== duplicatePhoto) setDuplicatePhoto(nextDuplicate);
+      if (isCodeChanged) {
+        setScale(1.0);
+        setScale2(1.0);
+        setSecondaryImage("");
+      }
     }
 
-    const updated = createSemanalProductFromSuggestion(suggestion, product);
+    const updated = createSemanalProductFromSuggestion(suggestion, targetProduct);
     onSaveProduct({
       ...updated,
+      pageSlotIndex: targetSlot,
       image: photo || updated.image,
       limit: limit.trim() || undefined,
       scale: isCodeChanged ? 1.0 : scale,
       scale2: isCodeChanged ? 1.0 : scale2,
       duplicatePhoto: nextDuplicate,
       secondaryImage: isCodeChanged ? undefined : (secondaryImage || undefined),
-      offsetX: isCodeChanged ? 0 : (product?.offsetX ?? 0),
-      offsetY: isCodeChanged ? 0 : (product?.offsetY ?? 0),
-      offsetX2: isCodeChanged ? 0 : (product?.offsetX2 ?? 0),
-      offsetY2: isCodeChanged ? 0 : (product?.offsetY2 ?? 0),
+      offsetX: isCodeChanged ? 0 : (targetProduct?.offsetX ?? 0),
+      offsetY: isCodeChanged ? 0 : (targetProduct?.offsetY ?? 0),
+      offsetX2: isCodeChanged ? 0 : (targetProduct?.offsetX2 ?? 0),
+      offsetY2: isCodeChanged ? 0 : (targetProduct?.offsetY2 ?? 0),
     });
   };
 
   // Aplica um produto escolhido no 2º campo (código ou descrição) como Foto 2 / Variação
   const handleSelectSecondarySuggestion = async (suggestion: ProductSuggestion) => {
+    const targetSlot = cellIndex;
+    const targetProduct = product;
     setSecQuery(suggestion.code);
     setShowSecSuggestions(false);
     setIsLoadingPhoto(true);
@@ -504,7 +513,7 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
 
     if (!photo) {
       photo = resolveBestPhotoForCode(suggestion.code, suggestion.image);
-      if (photo && (photo.includes("agilecdn.com.br") || photo.includes("cescom.com.br"))) {
+      if (activeSlotRef.current === targetSlot && photo && (photo.includes("agilecdn.com.br") || photo.includes("cescom.com.br"))) {
         setCopyToast(`Variação ${suggestion.code}: foto não encontrada na Pasta/Drive — usando prévia do site.`);
         if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
         copyToastTimerRef.current = setTimeout(() => setCopyToast(null), 4000);
@@ -512,16 +521,21 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
     }
 
     const trimmedPhoto = photo ? await trimEmptyMarginsSafe(photo) : "";
-    setIsLoadingPhoto(false);
+    if (activeSlotRef.current === targetSlot) {
+      setIsLoadingPhoto(false);
+    }
     if (!trimmedPhoto) return;
 
-    setSecondaryImage(trimmedPhoto);
-    setDuplicatePhoto(false);
-    setScale2(scale);
+    if (activeSlotRef.current === targetSlot) {
+      setSecondaryImage(trimmedPhoto);
+      setDuplicatePhoto(false);
+      setScale2(scale);
+    }
 
-    if (product) {
+    if (targetProduct) {
       onSaveProduct({
-        ...product,
+        ...targetProduct,
+        pageSlotIndex: targetSlot,
         secondaryCode: suggestion.code,
         secondaryImage: trimmedPhoto,
         duplicatePhoto: false,
@@ -579,10 +593,12 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
       }
     }
 
+    const targetSlot = cellIndex;
     const updatedId = product?.id || `semanal-prod-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const nextDuplicate = parts.length >= 2 ? false : (isCodeChanged || !product ? true : duplicatePhoto);
     const updated: EncarteSemanalProduct = {
       id: updatedId,
+      pageSlotIndex: targetSlot,
       code: primaryCode,
       secondaryCode: secCode,
       description: newDesc,
@@ -881,13 +897,18 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
   // Aplicar uma variação inteligente na Foto 2
   const handleSelectVariation = async (variation: { code: string; description: string; image?: string }) => {
     if (!variation.image) return;
+    const targetSlot = cellIndex;
+    const targetProduct = product;
     const trimmedImg = await trimEmptyMarginsSafe(variation.image);
-    setSecondaryImage(trimmedImg);
-    setDuplicatePhoto(false);
-    setScale2(scale);
-    if (product) {
+    if (activeSlotRef.current === targetSlot) {
+      setSecondaryImage(trimmedImg);
+      setDuplicatePhoto(false);
+      setScale2(scale);
+    }
+    if (targetProduct) {
       onSaveProduct({
-        ...product,
+        ...targetProduct,
+        pageSlotIndex: targetSlot,
         secondaryImage: trimmedImg,
         secondaryCode: variation.code,
         duplicatePhoto: false,
@@ -1017,6 +1038,7 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
                 description: restoredDesc,
               });
             } else {
+              const targetSlot = cellIndex;
               const origCode = (product?.originalCode || codeQuery).trim();
               const origDesc = (product?.originalDescription || description).trim();
               const cleanDesc = cleanPrincipalDescription(description || origDesc);
@@ -1031,6 +1053,7 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
                   scale,
                   included: true,
                 }),
+                pageSlotIndex: targetSlot,
                 isPrincipal: true,
                 originalCode: origCode,
                 code: "",
@@ -1039,8 +1062,8 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
               };
               onSaveProduct(baseUpdated);
 
-              // Se ainda não houver uma 2ª foto distinta, busca automaticamente a variação do produto (mesma gramatura)
-              if (!secondaryImage && cleanDesc.length >= 3) {
+              // Se ainda não houver uma 2ª foto distinta, busca automaticamente a variação do produto (mesma categoria e mesma volumetria)
+              if (!secondaryImage && cleanDesc.length >= 4) {
                 setIsSearchingSecCescom(true);
                 try {
                   const targetVol =
@@ -1049,20 +1072,16 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
                       ? getNormalizedVolumeAmount((await fetchCescomProductOnline(origCode))?.description || "")
                       : 0);
 
-                  const localVars = findSemanalVariations(origDesc, origCode, [
+                  const rawOnlineVars = await searchCescomProductsOnline(cleanDesc, 10);
+                  const candidates = findSemanalVariations(origDesc, origCode, [
                     ...(allProducts || []),
                     ...getAllKnownProducts().map((p) => ({
                       code: p.code,
                       description: p.description,
                       image: p.image,
                     })),
-                  ]);
-                  const onlineVars = await searchCescomProductsOnline(cleanDesc, 10);
-
-                  const candidates: Array<{ code: string; description: string; image?: string }> = [
-                    ...localVars,
-                    ...onlineVars.filter((o) => !localVars.some((l) => l.code.trim() === o.code.trim())),
-                  ].filter((c) => c.code.trim() && c.code.trim() !== origCode);
+                    ...rawOnlineVars,
+                  ]).filter((c) => c.code.trim() && c.code.trim() !== origCode);
 
                   if (candidates.length > 0) {
                     const sameVolCandidates =
@@ -1087,24 +1106,36 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
                     if (varPhoto) {
                       const trimmedVar = await trimEmptyMarginsSafe(varPhoto);
                       if (trimmedVar) {
-                        setSecondaryImage(trimmedVar);
-                        setDuplicatePhoto(false);
-                        setSecQuery(bestVar.code);
-                        onSaveProduct({
-                          ...baseUpdated,
+                        if (activeSlotRef.current === targetSlot) {
+                          setSecondaryImage(trimmedVar);
+                          setDuplicatePhoto(false);
+                          setSecQuery(bestVar.code);
+                          setCopyToast(`⭐ Principal ativo! Variação ${bestVar.code} aplicada na Foto 2.`);
+                          if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
+                          copyToastTimerRef.current = setTimeout(() => setCopyToast(null), 4000);
+                        }
+                        const varPatch: Partial<EncarteSemanalProduct> = {
                           secondaryCode: bestVar.code,
                           secondaryImage: trimmedVar,
                           duplicatePhoto: false,
-                          scale2: scale,
-                        });
-                        setCopyToast(`⭐ Principal ativo! Variação ${bestVar.code} aplicada na Foto 2.`);
-                        if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
-                        copyToastTimerRef.current = setTimeout(() => setCopyToast(null), 4000);
+                          scale2: baseUpdated.scale,
+                        };
+                        if (onPatchProductById) {
+                          onPatchProductById(baseUpdated.id, varPatch);
+                        } else {
+                          onSaveProduct({
+                            ...baseUpdated,
+                            pageSlotIndex: targetSlot,
+                            ...varPatch,
+                          });
+                        }
                       }
                     }
                   }
                 } finally {
-                  setIsSearchingSecCescom(false);
+                  if (activeSlotRef.current === targetSlot) {
+                    setIsSearchingSecCescom(false);
+                  }
                 }
               }
             }

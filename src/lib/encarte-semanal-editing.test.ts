@@ -43,4 +43,15 @@ describe("Edição isolada do Semanal", () => {
     const vars = findSemanalVariations("LIMPADOR PERFUMADO CASA LAVANDA 1L", "201", catalog);
     expect(vars.map((v) => v.code)).toEqual(["202"]);
   });
+
+  it("nunca mistura categorias diferentes como Sabonete com Amaciante ao buscar variação Principal", () => {
+    const catalog = [
+      { code: "25644", description: "AMACIANTE YPE CARINHO 2L" },
+      { code: "25645", description: "AMACIANTE MOMENTO DE CARINHO LEVE 2L" },
+      { code: "19226", description: "SABONETE FLOR DE YPE ROSA 85G" },
+      { code: "19227", description: "SABONETE FLOR DE YPE JASMIM 85G" },
+    ];
+    const vars = findSemanalVariations("SABONETE FLOR DE YPE ROSA 85G", "19226", catalog);
+    expect(vars.map((v) => v.code)).toEqual(["19227"]);
+  });
 });

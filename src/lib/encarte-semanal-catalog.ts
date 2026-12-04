@@ -549,7 +549,8 @@ export function findSemanalVariations(
 ): Array<{ code: string; description: string; image?: string }> {
   if (!targetDescription) return [];
   const baseTarget = cleanPrincipalDescription(targetDescription);
-  if (!baseTarget || baseTarget.length < 3) return [];
+  if (!baseTarget || baseTarget.length < 4) return [];
+  const targetFirstWord = baseTarget.split(" ")[0] || "";
   const targetVol = getNormalizedVolumeAmount(targetDescription);
 
   const candidates: Array<{ code: string; description: string; image?: string; vol: number; exactBase: boolean }> = [];
@@ -568,11 +569,15 @@ export function findSemanalVariations(
 
     const desc = item.description || "";
     const baseItem = cleanPrincipalDescription(desc);
+    if (!baseItem || baseItem.length < 4) continue;
+    const itemFirstWord = baseItem.split(" ")[0] || "";
+    if (targetFirstWord && itemFirstWord && itemFirstWord !== targetFirstWord) continue;
 
     // Verifica se a base bate (ex: ambos são "ALVEJANTE Q BOA" ou compartilham a base principal)
+    const minSubLen = Math.max(6, Math.floor(baseTarget.length * 0.65));
     const matchesBase =
       baseItem.includes(baseTarget) ||
-      baseTarget.includes(baseItem) ||
+      (baseItem.length >= minSubLen && baseTarget.includes(baseItem)) ||
       (baseTarget.length > 5 && desc.toUpperCase().includes(baseTarget));
 
     if (matchesBase) {

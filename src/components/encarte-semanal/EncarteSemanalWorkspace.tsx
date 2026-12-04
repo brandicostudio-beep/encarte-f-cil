@@ -2297,7 +2297,11 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                     focusTrigger={inspectorFocusTick}
                     onSwapSlots={(targetSlotIdx) => handleSwapSlots(selectedSlotIndex, targetSlotIdx)}
                     onSaveProduct={(updated, absorbIds) =>
-                      handleSaveSlotProduct(selectedSlotIndex, updated, absorbIds)
+                      handleSaveSlotProduct(
+                        updated.pageSlotIndex ?? selectedSlotIndex,
+                        updated,
+                        absorbIds
+                      )
                     }
                     onPatchProductById={handlePatchProductById}
                     onClearProduct={() => {
