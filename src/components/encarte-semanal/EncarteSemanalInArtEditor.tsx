@@ -15,6 +15,7 @@ import {
   findLocalOrCachedPhotoForCode,
   fetchLocalFolderHandlePhotoForCode,
   fetchSingleDrivePhotoForCode,
+  syncSemanalPhotosFromLocalPalmEndpoint,
   resolveBestPhotoForCode,
   copyProductCodeToClipboard,
   trimEmptyMarginsSafe,
@@ -263,7 +264,7 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
         };
       }
 
-      // Se for código de 3+ dígitos, verifica também Pasta Local, Google Drive e gramatura no site Cescom
+      // Se for código de 3+ dígitos, verifica primeiro Pasta Local rápida (/api/local-palm-batch) antes de consultar rede
       if (cleanTerm.length >= 3) {
         const hasMissingOrCescomImg =
           results.length === 0 ||
@@ -271,35 +272,57 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
         const missingGramatura = results.some((r) => !extractProductGramatura(r.description));
 
         if (results.length === 0 || hasMissingOrCescomImg || missingGramatura) {
-          setIsSearchingCescom(true);
-          Promise.all([
-            results.length === 0 || missingGramatura ? fetchCescomProductOnline(cleanTerm) : Promise.resolve(null),
-            fetchLocalFolderHandlePhotoForCode(cleanTerm).then(
-              (p) => p || findLocalOrCachedPhotoForCode(cleanTerm) || fetchSingleDrivePhotoForCode(cleanTerm)
-            ),
-          ]).then(([online, priorityPhoto]) => {
+          const timer = setTimeout(async () => {
             if (!active) return;
-            if (online && results.length === 0) {
-              setSuggestions([
-                {
-                  ...online,
-                  image: priorityPhoto || resolveBestPhotoForCode(cleanTerm, online.image),
-                },
+            setIsSearchingCescom(true);
+            try {
+              const localCached =
+                findLocalOrCachedPhotoForCode(cleanTerm) ||
+                (await fetchLocalFolderHandlePhotoForCode(cleanTerm));
+              const localPalmMap =
+                !localCached ? await syncSemanalPhotosFromLocalPalmEndpoint([cleanTerm]) : null;
+              const instantPhoto =
+                localCached || localPalmMap?.get(cleanTerm.toLowerCase()) || undefined;
+
+              const withTimeout = <T,>(p: Promise<T>, ms = 3500): Promise<T | null> =>
+                Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), ms))]);
+
+              const [online, driveFallback] = await Promise.all([
+                results.length === 0 || missingGramatura
+                  ? withTimeout(fetchCescomProductOnline(cleanTerm), 3500)
+                  : Promise.resolve(null),
+                instantPhoto ? Promise.resolve(instantPhoto) : withTimeout(fetchSingleDrivePhotoForCode(cleanTerm), 3500),
               ]);
-              setShowSuggestions(true);
-            } else if (results.length > 0) {
-              let updated = online ? mergeSuggestionsWithCescomGramatura(results, [online]) : results;
-              if (priorityPhoto) {
-                updated = updated.map((r) =>
-                  r.code.trim().toLowerCase() === cleanTerm.toLowerCase()
-                    ? { ...r, image: priorityPhoto }
-                    : r
-                );
+
+              if (!active) return;
+              const priorityPhoto = instantPhoto || driveFallback;
+              if (online && results.length === 0) {
+                setSuggestions([
+                  {
+                    ...online,
+                    image: priorityPhoto || resolveBestPhotoForCode(cleanTerm, online.image),
+                  },
+                ]);
+                setShowSuggestions(true);
+              } else if (results.length > 0) {
+                let updated = online ? mergeSuggestionsWithCescomGramatura(results, [online]) : results;
+                if (priorityPhoto) {
+                  updated = updated.map((r) =>
+                    r.code.trim().toLowerCase() === cleanTerm.toLowerCase()
+                      ? { ...r, image: priorityPhoto }
+                      : r
+                  );
+                }
+                setSuggestions(updated);
               }
-              setSuggestions(updated);
+            } finally {
+              if (active) setIsSearchingCescom(false);
             }
-            setIsSearchingCescom(false);
-          });
+          }, 260);
+          return () => {
+            active = false;
+            clearTimeout(timer);
+          };
         }
       }
     } else {
@@ -536,12 +559,17 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
       }
     } else {
       let lookedUp = lookupProductByCode(trimmed);
-      // Busca primeiro no cache instantâneo, depois Pasta Local e Google Drive antes do site Cescom
+      // Busca primeiro no cache instantâneo e pasta local Palm (/api/local-palm-batch) antes do Google Drive
       if (!photo1) {
         photo1 =
           findLocalOrCachedPhotoForCode(trimmed) ||
           (await fetchLocalFolderHandlePhotoForCode(trimmed)) ||
-          (await fetchSingleDrivePhotoForCode(trimmed)) || "";
+          (await syncSemanalPhotosFromLocalPalmEndpoint([trimmed])).get(trimmed.toLowerCase()) ||
+          (await Promise.race([
+            fetchSingleDrivePhotoForCode(trimmed),
+            new Promise<undefined>((r) => setTimeout(() => r(undefined), 3500)),
+          ])) ||
+          "";
       }
       // Se não estiver na planilha/catálogo local, consulta o site https://www.cescom.com.br/
       if (!newDesc || newDesc.startsWith("PRODUTO ") || !lookedUp.description || lookedUp.description.startsWith("PRODUTO ")) {
