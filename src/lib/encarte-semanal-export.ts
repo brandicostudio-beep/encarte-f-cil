@@ -16,6 +16,7 @@ import {
   resolveSemanalCellPhotos,
 } from "./encarte-semanal-layout";
 import { computeSemanalTwoPhotoLayout } from "./encarte-semanal-editing";
+import { computeSemanalGroupLayout, semanalGroupCodeLines, semanalGroupCodes, semanalSizeAmount } from "./encarte-semanal-groups";
 import { removeWhiteBackground } from "./colecoes-image-processor";
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -188,7 +189,32 @@ export async function renderEncarteSemanalPageToCanvas(
     const availableW = barW;
     const availableH = cell.photoAreaHeight - 16;
 
-    if (hasTwoPhotos && photo1 && photo2) {
+    const isGroupBox = Boolean(product.boxKind && product.groupItems?.length);
+    if (isGroupBox) {
+      const items = product.groupItems || [];
+      const imgs = await Promise.all(items.map((it) => (it.image ? loadImage(it.image).catch(() => null) : Promise.resolve(null))));
+      const rects = computeSemanalGroupLayout({
+        kind: product.boxKind || "familia",
+        boxX: cell.x,
+        boxWidth: cell.width,
+        photoAreaHeight: cell.photoAreaHeight,
+        barY,
+        aspects: imgs.map((im) => (im ? (im.naturalWidth || im.width) / (im.naturalHeight || im.height) : 0.6)),
+        amounts: items.map((it) => semanalSizeAmount(it.description)),
+        scale: product.scale,
+        transforms: items.map((_, k) => product.photoTransforms?.[k]),
+      });
+      imgs.forEach((im, k) => {
+        const r = rects[k];
+        if (!im || !r) return;
+        ctx.save();
+        ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
+        ctx.shadowBlur = 10;
+        ctx.shadowOffsetY = 4;
+        ctx.drawImage(im, r.x, r.y, r.width, r.height);
+        ctx.restore();
+      });
+    } else if (hasTwoPhotos && photo1 && photo2) {
       try {
         const [img1, img2] = await Promise.all([
           loadImage(photo1),
@@ -317,8 +343,11 @@ export async function renderEncarteSemanalPageToCanvas(
 
     // Textos da barra: COD (à esquerda) e DESCRIÇÃO (ao centro/direita)
     // Produtos classificados como Principal ficam SEM CÓDIGO na barra
+    const groupCodeInfo = semanalGroupCodeLines(isGroupBox ? semanalGroupCodes(product) : []);
     const isPrincipal = Boolean(product.isPrincipal || (!product.code && !product.secondaryCode));
-    const displayCode = isPrincipal
+    const displayCode = isGroupBox
+      ? groupCodeInfo.lines.join(" ")
+      : isPrincipal
       ? ""
       : product.secondaryCode
       ? `${product.code || ""} / ${product.secondaryCode}`.trim()
@@ -329,12 +358,14 @@ export async function renderEncarteSemanalPageToCanvas(
     let availableDescWidth = barW - 16;
 
     if (displayCode) {
-      const codeLines =
-        product.code?.trim() && product.secondaryCode?.trim()
+      const codeLines = isGroupBox
+        ? groupCodeInfo.lines
+        : product.code?.trim() && product.secondaryCode?.trim()
           ? [product.code.trim(), product.secondaryCode.trim()]
           : [displayCode];
-      const codeFontSize =
-        codeLines.length > 1 ? 13 : displayCode.length > 6 ? 13 : 15;
+      const codeFontSize = isGroupBox
+        ? groupCodeInfo.fontSize
+        : codeLines.length > 1 ? 13 : displayCode.length > 6 ? 13 : 15;
       ctx.font = `900 ${codeFontSize}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
       const maxCodeWidth = Math.max(...codeLines.map((c) => ctx.measureText(c).width));
       const codeBoxW = Math.min(maxCodeWidth + 12, barW * 0.42);
@@ -342,7 +373,12 @@ export async function renderEncarteSemanalPageToCanvas(
       ctx.fillStyle = gridConfig.barTextColor || "#7A0D12";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      if (codeLines.length > 1) {
+      if (codeLines.length > 2) {
+        const step = codeFontSize + 1;
+        codeLines.forEach((line, k) => {
+          ctx.fillText(line, barX + codeBoxW / 2, barY + barH / 2 + (k - (codeLines.length - 1) / 2) * step);
+        });
+      } else if (codeLines.length > 1) {
         ctx.fillText(codeLines[0], barX + codeBoxW / 2, barY + barH / 2 - 7.5);
         ctx.fillText(codeLines[1], barX + codeBoxW / 2, barY + barH / 2 + 7.5);
       } else {
@@ -362,7 +398,22 @@ export async function renderEncarteSemanalPageToCanvas(
     }
 
     // Descrição do Produto (ajusta fonte automaticamente de 13.5px até 10.5px para nunca cortar palavras)
-    if (desc) {
+    const familySizes = isGroupBox && product.boxKind === "familia" ? (product.sizesLabel || "").trim() : "";
+    if (desc && familySizes) {
+      ctx.fillStyle = gridConfig.barTextColor || "#7A0D12";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const cx = textStartX + availableDescWidth / 2;
+      let size = 13;
+      ctx.font = `800 ${size}px ${descFontFamily}`;
+      while (size > 9 && ctx.measureText(desc).width > availableDescWidth) {
+        size -= 0.5;
+        ctx.font = `800 ${size}px ${descFontFamily}`;
+      }
+      ctx.fillText(desc, cx, barY + barH / 2 - 8, availableDescWidth);
+      ctx.font = `800 11px ${descFontFamily}`;
+      ctx.fillText(familySizes, cx, barY + barH / 2 + 9, availableDescWidth);
+    } else if (desc) {
       ctx.fillStyle = gridConfig.barTextColor || "#7A0D12";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";

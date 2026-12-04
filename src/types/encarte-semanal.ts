@@ -4,6 +4,12 @@
  * Grade padrão: 4 colunas x 5 linhas = 20 produtos por tela (1080x1920).
  */
 
+export interface SemanalGroupItem {
+  code: string;
+  description: string;
+  image?: string;
+}
+
 export interface EncarteSemanalProduct {
   id: string;
   code: string;                  // Código do produto (ex: "19396" ou vazio quando for item Principal)
@@ -14,6 +20,10 @@ export interface EncarteSemanalProduct {
   secondaryCode?: string;         // Segundo código opcional (ex: "17585" em "14352 / 17585")
   additionalProducts?: Array<{ code: string; image?: string }>;
   photoTransforms?: Array<{ x: number; y: number; scale: number }>;
+  boxKind?: "familia" | "marca";   // Box Família (mesmo produto, tamanhos diferentes) ou Box da Marca
+  groupItems?: SemanalGroupItem[]; // Itens do Box Família/Marca (fotos lado a lado, todos os códigos)
+  sizesLabel?: string;            // Linha de tamanhos do Box Família (ex: "500ml | 1L | 5L")
+  brandName?: string;             // Marca do Box Família/Marca
   codeFontSize?: number;
   descriptionFontSize?: number;
   duplicatePhoto?: boolean;       // Se true, repete a mesma foto lado a lado quando não houver foto secundária (padrão true para o visual clássico do encarte)

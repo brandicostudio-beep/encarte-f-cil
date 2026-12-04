@@ -75,6 +75,8 @@ import {
 } from "@/lib/encarte-semanal-file-manager";
 import { EncarteSemanalCell } from "./EncarteSemanalCell";
 import { EncarteSemanalProductModal } from "./EncarteSemanalProductModal";
+import { SemanalBrandBoxSuggestions } from "./SemanalBrandBoxSuggestions";
+import { buildSemanalBrandFields } from "@/lib/encarte-semanal-groups";
 import { EncarteSemanalGridConfigModal } from "./EncarteSemanalGridConfigModal";
 import { EncarteSemanalSourceModal } from "./EncarteSemanalSourceModal";
 import { EncarteSemanalInArtEditor } from "./EncarteSemanalInArtEditor";
@@ -958,6 +960,30 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     pushHistoryState(deduped);
   };
 
+  // Junta produtos da mesma marca em um Box da Marca, no lugar do primeiro selecionado
+  const handleCreateBrandBox = (brand: string, productIds: string[]) => {
+    const chosen = products.filter((p) => productIds.includes(p.id));
+    const first = chosen[0];
+    if (!first) return;
+    const fields = buildSemanalBrandFields(
+      brand,
+      chosen.map((p) => ({ code: p.code, description: p.originalDescription || p.description, image: p.image }))
+    );
+    const box: EncarteSemanalProduct = {
+      ...first,
+      ...fields,
+      id: `semanal-marca-${Date.now()}`,
+      secondaryCode: undefined,
+      secondaryImage: undefined,
+      additionalProducts: undefined,
+      photoTransforms: chosen.map(() => ({ x: 0, y: 0, scale: 1 })),
+    };
+    const next = products.flatMap((p) => (p.id === first.id ? [box] : productIds.includes(p.id) ? [] : [p]));
+    setProducts(next);
+    saveEncarteSemanalProducts(next);
+    pushHistoryState(next);
+  };
+
   // Limpa o produto do box selecionado (volta a ser slot vazio)
   const handleClearSlotProduct = (slotIdx: number) => {
     const currentProd = getProductAtSlot(slotIdx);
@@ -1592,7 +1618,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
               onClick={() => {
                 if (typeof window !== "undefined") {
                   const sourceList = products.length > 0 ? products : storedCatalog;
-                  (window as unknown as Record<string, unknown>).__RECORTE_HANDOFF__ = sourceList;
+                  (window as unknown as Record<string, unknown>)['__RECORTE_HANDOFF__'] = sourceList;
                 }
                 void navigate({ to: "/recorte" });
               }}
@@ -2020,6 +2046,8 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                     </div>
                   </div>
                 </div>
+
+                <SemanalBrandBoxSuggestions products={products} onCreate={handleCreateBrandBox} />
 
                 {/* AÇÃO SEGURA */}
                 <div className="pt-3 border-t border-neutral-800/80">

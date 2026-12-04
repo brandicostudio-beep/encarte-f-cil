@@ -201,7 +201,7 @@ function RecorteStudioPage() {
     if (cutoutByProduct.size === 0) return;
 
     if (typeof window !== "undefined") {
-      (window as unknown as Record<string, unknown>).__RECORTE_APPLIED__ = cutoutByProduct;
+      (window as unknown as Record<string, unknown>)['__RECORTE_APPLIED__'] = cutoutByProduct;
     }
 
     const applyUpdate = <T extends { id: string; image?: string; secondaryImage?: string }>(

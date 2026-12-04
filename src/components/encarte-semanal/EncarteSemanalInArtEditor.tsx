@@ -51,6 +51,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { findSemanalVariations, getAllKnownProducts } from "@/lib/encarte-semanal-catalog";
+import { SemanalGroupBoxPanel } from "./SemanalGroupBoxPanel";
 
 export interface EncarteSemanalInArtEditorProps {
   cell: EncarteSemanalCellPosition;
@@ -299,6 +300,7 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
                 setSuggestions([
                   {
                     code: cleanTerm,
+                    source: "custom" as const,
                     description: `PRODUTO ${cleanTerm}`,
                     image: instantPhoto,
                   },
@@ -953,6 +955,18 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
           </button>
         </div>
       </div>
+
+      {product && (
+        <SemanalGroupBoxPanel
+          product={product}
+          allProducts={allProducts}
+          onSave={(updated) => {
+            setDescription(updated.description || "");
+            setCodeQuery(updated.code || "");
+            onSaveProduct(updated);
+          }}
+        />
+      )}
 
       {/* Botão de Classificação como Principal */}
       <div

@@ -7,6 +7,8 @@ import type {
 import { Edit2, ImageOff, Plus, Move, Maximize2 } from "lucide-react";
 import { resolveSemanalCellPhotos } from "@/lib/encarte-semanal-layout";
 import { computeSemanalTwoPhotoLayout } from "@/lib/encarte-semanal-editing";
+import { semanalGroupCodeLines, semanalGroupCodes } from "@/lib/encarte-semanal-groups";
+import { SemanalGroupPhotos } from "./SemanalGroupPhotos";
 
 export interface EncarteSemanalCellProps {
   product?: EncarteSemanalProduct | null;
@@ -218,6 +220,8 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
 
   const overlapY = product.overlapY ?? 2;
   const hasTwoPhotos = Boolean(cleanPhoto1 && cleanPhoto2);
+  const isGroupBox = Boolean(product?.boxKind && product.groupItems?.length);
+  const groupCodeLines = semanalGroupCodeLines(product ? semanalGroupCodes(product) : []);
   const displayCode = product.secondaryCode
     ? `${product.code} / ${product.secondaryCode}`
     : product.code;
@@ -439,7 +443,7 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
       {/* Handles para foto única (quando não há 2 fotos) e Badge Flutuante em Tempo Real */}
       {isSelected && (
         <>
-          {!hasTwoPhotos && renderCornerHandles("photo1")}
+          {!hasTwoPhotos && !isGroupBox && renderCornerHandles("photo1")}
 
           {/* Badge Flutuante em Tempo Real: Tamanho ou Posição */}
           {(isResizingCorner || isDraggingPhoto) && (
@@ -514,7 +518,16 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
         className="absolute left-0 right-0 top-0"
         style={{ height: `${photoAreaHeight}px`, zIndex: 10 }}
       >
-        {hasTwoPhotos ? (
+        {isGroupBox ? (
+          <SemanalGroupPhotos
+            product={product}
+            width={width}
+            photoAreaHeight={photoAreaHeight}
+            interactive={interactive}
+            previewZoom={previewZoom}
+            onUpdateProduct={onUpdateProduct}
+          />
+        ) : hasTwoPhotos ? (
           (() => {
             const twoLayout = computeSemanalTwoPhotoLayout({
               boxX: 0,
@@ -688,7 +701,16 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
             fontFamily: effectiveFontFamily || undefined,
           }}
         >
-          {!product.isPrincipal && displayCode && (
+          {isGroupBox && groupCodeLines.lines.length > 0 && (
+            <span
+              className="shrink-0 font-black font-mono border-r pr-1.5 flex flex-col items-center justify-center leading-[1.08]"
+              style={{ borderColor: `${effectiveBarTextColor}4D`, fontSize: `${groupCodeLines.fontSize}px` }}
+              data-testid="semanal-cell-code"
+            >
+              {groupCodeLines.lines.map((l) => <span key={l}>{l}</span>)}
+            </span>
+          )}
+          {!isGroupBox && !product.isPrincipal && displayCode && (
             <span
               className="shrink-0 font-black font-mono border-r pr-1.5 flex flex-col items-center justify-center leading-[1.08]"
               style={{
@@ -718,6 +740,11 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
             title={product.description}
           >
             {product.description}
+            {isGroupBox && product.boxKind === "familia" && product.sizesLabel && (
+              <span className="block normal-case text-[11px] font-extrabold" data-testid="semanal-cell-sizes">
+                {product.sizesLabel}
+              </span>
+            )}
           </span>
         </div>
       </div>
