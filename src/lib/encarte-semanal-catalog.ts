@@ -73,10 +73,21 @@ export const CESCOM_STANDARD_CATALOG: Array<{ code: string; description: string 
   { code: "25900", description: "AMACIANTE DE ROUPAS 2L" },
 ];
 
+let knownProductsCache: { items: ProductSuggestion[]; timestamp: number } | null = null;
+const KNOWN_PRODUCTS_TTL_MS = 1500;
+
+export function invalidateKnownProductsCache(): void {
+  knownProductsCache = null;
+}
+
 /**
- * Coleta todo o catálogo de produtos disponíveis em memória e armazenamento local.
+ * Coleta todo o catálogo de produtos disponíveis em memória e armazenamento local (com cache curto).
  */
 export function getAllKnownProducts(): ProductSuggestion[] {
+  const now = Date.now();
+  if (knownProductsCache && now - knownProductsCache.timestamp < KNOWN_PRODUCTS_TTL_MS) {
+    return knownProductsCache.items;
+  }
   const map = new Map<string, ProductSuggestion>();
 
   // 1. Planilha Armazenada do Encarte Semanal (Máxima Prioridade)
@@ -193,7 +204,9 @@ export function getAllKnownProducts(): ProductSuggestion[] {
     }
   }
 
-  return Array.from(map.values());
+  const result = Array.from(map.values());
+  knownProductsCache = { items: result, timestamp: now };
+  return result;
 }
 
 /**
@@ -307,6 +320,7 @@ export async function fetchCescomProductOnline(code: string): Promise<ProductSug
             source: "cescom",
           };
           onlineProductCache.set(cleanCode, prod);
+          invalidateKnownProductsCache();
           try {
             if (typeof window !== "undefined" && window.localStorage) {
               localStorage.setItem(`cescom_online_prod_${cleanCode}`, JSON.stringify(prod));
@@ -514,8 +528,19 @@ export function cleanPrincipalDescription(raw: string): string {
 }
 
 /**
+ * Retorna a volumetria/gramatura normalizada em mL/g (ex: "1L" e "1000ML" -> 1000).
+ */
+export function getNormalizedVolumeAmount(raw: string): number {
+  if (!raw) return 0;
+  const volLabel = extractSingleUnitVolumeLabel(raw) || extractProductGramatura(raw);
+  return parseVolumeToBaseAmount(volLabel);
+}
+
+/**
  * Encontra variações (outros sabores, fragrâncias ou aromas) da mesma marca/família
  * para serem sugeridos como Foto 2 no Encarte Semanal.
+ * Quando o item tem volumetria definida (ex: 1L) e existem variações na mesma volumetria,
+ * prioriza/filtra estritamente pela mesma volumetria antes de considerar outros tamanhos.
  */
 export function findSemanalVariations(
   targetDescription: string,
@@ -525,8 +550,9 @@ export function findSemanalVariations(
   if (!targetDescription) return [];
   const baseTarget = cleanPrincipalDescription(targetDescription);
   if (!baseTarget || baseTarget.length < 3) return [];
+  const targetVol = getNormalizedVolumeAmount(targetDescription);
 
-  const candidates: Array<{ code: string; description: string; image?: string }> = [];
+  const candidates: Array<{ code: string; description: string; image?: string; vol: number; exactBase: boolean }> = [];
   const seenCodes = new Set<string>();
   if (targetCode) seenCodes.add(targetCode.trim());
 
@@ -556,13 +582,23 @@ export function findSemanalVariations(
         code,
         description: desc,
         image: img,
+        vol: getNormalizedVolumeAmount(desc),
+        exactBase: baseItem === baseTarget,
       });
     }
-
-    if (candidates.length >= 8) break;
   }
 
-  return candidates;
+  const sameVolume = targetVol > 0 ? candidates.filter((c) => c.vol === targetVol) : [];
+  const pool = sameVolume.length > 0 ? sameVolume : candidates;
+
+  return pool
+    .sort((a, b) => {
+      const scoreA = (a.exactBase ? 2 : 0) + (a.image ? 1 : 0);
+      const scoreB = (b.exactBase ? 2 : 0) + (b.image ? 1 : 0);
+      return scoreB - scoreA;
+    })
+    .slice(0, 8)
+    .map(({ code, description, image }) => ({ code, description, image }));
 }
 
 const NON_FOOD_KEYWORDS = [

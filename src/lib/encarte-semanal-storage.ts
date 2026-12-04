@@ -4,6 +4,7 @@
  * Trocar o modelo NÃO apaga a planilha/produtos carregados.
  */
 
+import { invalidateKnownProductsCache } from "./encarte-semanal-catalog";
 import {
   DEFAULT_ENCARTE_SEMANAL_CONFIG,
   DEFAULT_ENCARTE_SEMANAL_GRID,
@@ -156,23 +157,32 @@ export function loadEncarteSemanalFooterText(): string {
  * Salva a lista de produtos carregados/editados no navegador.
  */
 export function saveEncarteSemanalProducts(products: EncarteSemanalProduct[]): void {
+  invalidateKnownProductsCache();
   const storage = getSafeStorage();
   if (!storage) return;
+  const writeCompact = () => {
+    const compact = products.map((p) => ({
+      ...p,
+      image: p.image && p.image.startsWith("data:") && p.image.length > 40000 ? "" : p.image,
+      secondaryImage:
+        p.secondaryImage && p.secondaryImage.startsWith("data:") && p.secondaryImage.length > 40000
+          ? ""
+          : p.secondaryImage,
+      alternativePhotos: undefined,
+    }));
+    storage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(compact));
+  };
   try {
-    storage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(products));
+    const json = JSON.stringify(products);
+    if (json.length > 4_800_000) {
+      writeCompact();
+      return;
+    }
+    storage.setItem(STORAGE_KEYS.PRODUCTS, json);
   } catch (err) {
     console.warn("Aviso: quota do localStorage atingida; salvando versão leve e mantendo completo no IndexedDB:", err);
     try {
-      const compact = products.map((p) => ({
-        ...p,
-        image: p.image && p.image.startsWith("data:") && p.image.length > 40000 ? "" : p.image,
-        secondaryImage:
-          p.secondaryImage && p.secondaryImage.startsWith("data:") && p.secondaryImage.length > 40000
-            ? ""
-            : p.secondaryImage,
-        alternativePhotos: undefined,
-      }));
-      storage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(compact));
+      writeCompact();
     } catch {
       /* ignore */
     }

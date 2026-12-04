@@ -50,7 +50,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-import { findSemanalVariations, getAllKnownProducts } from "@/lib/encarte-semanal-catalog";
+import { findSemanalVariations, getAllKnownProducts, getNormalizedVolumeAmount } from "@/lib/encarte-semanal-catalog";
 import { SemanalGroupBoxPanel } from "./SemanalGroupBoxPanel";
 
 export interface EncarteSemanalInArtEditorProps {
@@ -61,6 +61,7 @@ export interface EncarteSemanalInArtEditorProps {
   variant?: "sidebar" | "popover";
   allProducts?: EncarteSemanalProduct[];
   onSaveProduct: (updated: EncarteSemanalProduct, absorbProductIds?: string[]) => void;
+  onPatchProductById?: (productId: string, patch: Partial<EncarteSemanalProduct>) => void;
   onClearProduct: () => void;
   onClose: () => void;
   onOpenAdvancedModal?: (product: EncarteSemanalProduct) => void;
@@ -78,6 +79,7 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
   variant = "popover",
   allProducts,
   onSaveProduct,
+  onPatchProductById,
   onClearProduct,
   onClose,
   onOpenAdvancedModal,
@@ -170,6 +172,17 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
     setSecQuery(product?.secondaryCode || "");
     setShowSecSuggestions(false);
   }, [cellIndex, product?.id]);
+
+  // Sincroniza descrição/foto se chegarem em segundo plano para o box atual
+  useEffect(() => {
+    if (!product) return;
+    if (product.description && (!description || description.startsWith("PRODUTO ")) && !product.description.startsWith("PRODUTO ")) {
+      setDescription(product.description);
+    }
+    if (product.image && !image) {
+      setImage(product.image);
+    }
+  }, [product?.id, product?.description, product?.image]);
 
   // Garante foco imediato no campo de código sempre que abrir ou der duplo clique no box
   useEffect(() => {
@@ -519,8 +532,8 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
     }
   };
 
-  // Quando o usuário termina de digitar o código manualmente (Enter ou blur)
-  const handleApplyManualCode = async () => {
+  // Quando o usuário termina de digitar o código manualmente (Enter avança para o próximo box sem esperar rede)
+  const handleApplyManualCode = async (advanceToNextSlot = false) => {
     if (!codeQuery.trim()) return;
 
     const trimmed = codeQuery.trim();
@@ -533,109 +546,43 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
     let photo2 = isCodeChanged ? "" : secondaryImage;
     let newDesc = isCodeChanged ? "" : description.trim();
 
+    if (parts.length < 2) {
+      const exactSuggestion =
+        suggestions.find((s) => s.code.trim().toLowerCase() === trimmed.toLowerCase()) ||
+        (!/^\d+$/.test(trimmed) && suggestions.length > 0 ? suggestions[0] : undefined);
+      if (exactSuggestion) {
+        primaryCode = exactSuggestion.code;
+        if (!newDesc) newDesc = exactSuggestion.description;
+        if (!photo1 && exactSuggestion.image) photo1 = exactSuggestion.image;
+      }
+    }
+
     if (parts.length >= 2) {
       primaryCode = parts[0] ?? trimmed;
       secCode = parts[1] ?? "";
-
-      let lookedUp1 = lookupProductByCode(primaryCode);
-      let lookedUp2 = lookupProductByCode(secCode);
-
-      // Se não encontrou no catálogo/planilha, busca em paralelo no site https://www.cescom.com.br/
-      const needOnline1 = !lookedUp1.description || lookedUp1.description.startsWith("PRODUTO ");
-      const needOnline2 = !lookedUp2.description || lookedUp2.description.startsWith("PRODUTO ");
-      if (needOnline1 || needOnline2) {
-        setIsSearchingCescom(true);
-        const [online1, online2] = await Promise.all([
-          needOnline1 ? fetchCescomProductOnline(primaryCode) : Promise.resolve(null),
-          needOnline2 ? fetchCescomProductOnline(secCode) : Promise.resolve(null),
-        ]);
-        if (online1) lookedUp1 = online1;
-        if (online2) lookedUp2 = online2;
-        setIsSearchingCescom(false);
-      }
-
-      const [resolvedP1, resolvedP2] = await Promise.all([
-        photo1
-          ? Promise.resolve(photo1)
-          : Promise.resolve(findLocalOrCachedPhotoForCode(primaryCode)).then(
-              async (cached) =>
-                cached ||
-                (await fetchLocalFolderHandlePhotoForCode(primaryCode)) ||
-                (await fetchSingleDrivePhotoForCode(primaryCode)) ||
-                resolveBestPhotoForCode(primaryCode, lookedUp1.image) ||
-                ""
-            ),
-        photo2
-          ? Promise.resolve(photo2)
-          : Promise.resolve(findLocalOrCachedPhotoForCode(secCode)).then(
-              async (cached) =>
-                cached ||
-                (await fetchLocalFolderHandlePhotoForCode(secCode)) ||
-                (await fetchSingleDrivePhotoForCode(secCode)) ||
-                resolveBestPhotoForCode(secCode, lookedUp2.image) ||
-                ""
-            ),
-      ]);
-      photo1 = resolvedP1;
-      photo2 = resolvedP2;
+      const lookedUp1 = lookupProductByCode(primaryCode);
+      const lookedUp2 = lookupProductByCode(secCode);
+      photo1 = photo1 || findLocalOrCachedPhotoForCode(primaryCode) || resolveBestPhotoForCode(primaryCode, lookedUp1.image) || "";
+      photo2 = photo2 || findLocalOrCachedPhotoForCode(secCode) || resolveBestPhotoForCode(secCode, lookedUp2.image) || "";
       if (!newDesc) {
         const d1 = lookedUp1.description;
         const d2 = lookedUp2.description;
-        if (d1 && d2 && !d1.startsWith("PRODUTO ") && !d2.startsWith("PRODUTO ")) {
-          newDesc = `${d1} E ${d2}`;
-        } else {
-          newDesc = d1 || d2;
-        }
+        newDesc = d1 && d2 && !d1.startsWith("PRODUTO ") && !d2.startsWith("PRODUTO ") ? `${d1} E ${d2}` : (d1 || d2);
       }
     } else {
-      let lookedUp = lookupProductByCode(trimmed);
-      // 1. Puxa a foto da pasta local instantaneamente e já coloca na tela sem esperar o site
+      const lookedUp = lookupProductByCode(primaryCode);
       if (!photo1) {
-        photo1 =
-          findLocalOrCachedPhotoForCode(trimmed) ||
-          (await fetchLocalFolderHandlePhotoForCode(trimmed)) ||
-          (await syncSemanalPhotosFromLocalPalmEndpoint([trimmed])).get(trimmed.toLowerCase()) ||
-          "";
-        if (photo1) setImage(photo1);
+        photo1 = findLocalOrCachedPhotoForCode(primaryCode) || resolveBestPhotoForCode(primaryCode, lookedUp.image) || "";
       }
-      // 2. Se ainda não tem descrição no catálogo local, busca só a descrição no site em segundo plano
-      if (!newDesc || newDesc.startsWith("PRODUTO ") || !lookedUp.description || lookedUp.description.startsWith("PRODUTO ")) {
-        setIsSearchingCescom(true);
-        const online = await Promise.race([
-          fetchCescomProductOnline(trimmed),
-          new Promise<null>((r) => setTimeout(() => r(null), 3000)),
-        ]);
-        if (online) {
-          lookedUp = online;
-        }
-        setIsSearchingCescom(false);
-      }
-      if (!newDesc || newDesc.startsWith("PRODUTO ")) newDesc = lookedUp.description;
-      if (!photo1) {
-        photo1 =
-          (await Promise.race([
-            fetchSingleDrivePhotoForCode(trimmed),
-            new Promise<undefined>((r) => setTimeout(() => r(undefined), 3000)),
-          ])) ||
-          resolveBestPhotoForCode(trimmed, lookedUp.image) ||
-          "";
+      if (!newDesc || newDesc.startsWith("PRODUTO ")) {
+        newDesc = lookedUp.description;
       }
     }
 
-    setDescription(newDesc);
-    if (photo1) setImage(photo1);
-    if (photo2) setSecondaryImage(photo2);
+    const updatedId = product?.id || `semanal-prod-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const nextDuplicate = parts.length >= 2 ? false : (isCodeChanged || !product ? true : duplicatePhoto);
-    if (nextDuplicate !== duplicatePhoto) setDuplicatePhoto(nextDuplicate);
-    if (isCodeChanged) {
-      setScale(1.0);
-      setScale2(1.0);
-      if (!photo2) setSecondaryImage("");
-    }
-    setShowSuggestions(false);
-
     const updated: EncarteSemanalProduct = {
-      id: product?.id || `semanal-prod-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id: updatedId,
       code: primaryCode,
       secondaryCode: secCode,
       description: newDesc,
@@ -662,7 +609,74 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
       originalImage: product?.originalImage || photo1,
     };
 
+    setShowSuggestions(false);
+    if (!advanceToNextSlot) {
+      setCodeQuery(secCode ? `${primaryCode} / ${secCode}` : primaryCode);
+      setDescription(newDesc);
+      if (photo1) setImage(photo1);
+      if (photo2) setSecondaryImage(photo2);
+      if (nextDuplicate !== duplicatePhoto) setDuplicatePhoto(nextDuplicate);
+      if (isCodeChanged) {
+        setScale(1.0);
+        setScale2(1.0);
+        if (!photo2) setSecondaryImage("");
+      }
+    }
+
     onSaveProduct(updated);
+    if (advanceToNextSlot && onSelectNextSlot) {
+      onSelectNextSlot();
+    }
+
+    // Completa foto local/Drive e descrição Cescom em 2º plano sem travar a digitação contínua
+    const needDesc1 = !newDesc || newDesc.startsWith("PRODUTO ");
+    const needPhoto1 = !photo1;
+    const needPhoto2 = Boolean(secCode && !photo2);
+    if (needDesc1 || needPhoto1 || needPhoto2) {
+      void (async () => {
+        const patch: Partial<EncarteSemanalProduct> = {};
+        if (parts.length >= 2) {
+          const [online1, online2, p1, p2] = await Promise.all([
+            needDesc1 ? fetchCescomProductOnline(primaryCode) : Promise.resolve(null),
+            needDesc1 ? fetchCescomProductOnline(secCode) : Promise.resolve(null),
+            needPhoto1
+              ? fetchLocalFolderHandlePhotoForCode(primaryCode).then((f) => f || fetchSingleDrivePhotoForCode(primaryCode))
+              : Promise.resolve(undefined),
+            needPhoto2
+              ? fetchLocalFolderHandlePhotoForCode(secCode).then((f) => f || fetchSingleDrivePhotoForCode(secCode))
+              : Promise.resolve(undefined),
+          ]);
+          if (online1 && online2) patch.description = `${online1.description} E ${online2.description}`;
+          else if (online1 || online2) patch.description = (online1 || online2)!.description;
+          if (p1) patch.image = p1;
+          if (p2) patch.secondaryImage = p2;
+        } else {
+          const [localFolderPhoto, palmMap, online] = await Promise.all([
+            needPhoto1 ? fetchLocalFolderHandlePhotoForCode(primaryCode) : Promise.resolve(undefined),
+            needPhoto1 ? syncSemanalPhotosFromLocalPalmEndpoint([primaryCode]) : Promise.resolve(new Map()),
+            needDesc1 ? fetchCescomProductOnline(primaryCode) : Promise.resolve(null),
+          ]);
+          let resolvedImg = localFolderPhoto || palmMap.get(primaryCode.toLowerCase());
+          if (!resolvedImg && needPhoto1) {
+            resolvedImg =
+              (await fetchSingleDrivePhotoForCode(primaryCode)) ||
+              resolveBestPhotoForCode(primaryCode, online?.image);
+          }
+          if (resolvedImg) patch.image = resolvedImg;
+          if (online?.description && needDesc1) {
+            patch.description = online.description;
+            patch.originalDescription = online.description;
+          }
+        }
+        if (Object.keys(patch).length > 0) {
+          if (onPatchProductById) {
+            onPatchProductById(updatedId, patch);
+          } else {
+            onSaveProduct({ ...updated, ...patch });
+          }
+        }
+      })();
+    }
   };
 
   // Upload manual de imagem 1 (preserva 100% o PNG transparente original e remove apenas sobra vazia externa)
@@ -1029,11 +1043,11 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
               if (!secondaryImage && cleanDesc.length >= 3) {
                 setIsSearchingSecCescom(true);
                 try {
-                  const targetGram =
-                    extractProductGramatura(origDesc) ||
+                  const targetVol =
+                    getNormalizedVolumeAmount(origDesc) ||
                     (origCode
-                      ? extractProductGramatura((await fetchCescomProductOnline(origCode))?.description || "")
-                      : null);
+                      ? getNormalizedVolumeAmount((await fetchCescomProductOnline(origCode))?.description || "")
+                      : 0);
 
                   const localVars = findSemanalVariations(origDesc, origCode, [
                     ...(allProducts || []),
@@ -1051,12 +1065,16 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
                   ].filter((c) => c.code.trim() && c.code.trim() !== origCode);
 
                   if (candidates.length > 0) {
-                    const sorted = [...candidates].sort((a, b) => {
+                    const sameVolCandidates =
+                      targetVol > 0
+                        ? candidates.filter((c) => getNormalizedVolumeAmount(c.description) === targetVol)
+                        : [];
+                    const pool = sameVolCandidates.length > 0 ? sameVolCandidates : candidates;
+
+                    const sorted = [...pool].sort((a, b) => {
                       const aSameBase = cleanPrincipalDescription(a.description) === cleanDesc ? 2 : 0;
                       const bSameBase = cleanPrincipalDescription(b.description) === cleanDesc ? 2 : 0;
-                      const aSameGram = targetGram && extractProductGramatura(a.description) === targetGram ? 1 : 0;
-                      const bSameGram = targetGram && extractProductGramatura(b.description) === targetGram ? 1 : 0;
-                      return bSameBase + bSameGram - (aSameBase + aSameGram);
+                      return bSameBase - aSameBase;
                     });
 
                     const bestVar = sorted[0];
@@ -1135,7 +1153,7 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
-                handleApplyManualCode();
+                void handleApplyManualCode(true);
               } else if (e.key === "Escape") {
                 setShowSuggestions(false);
               }

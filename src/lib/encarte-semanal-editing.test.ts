@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { parseSemanalCodes, semanalCodes, semanalPhotos, semanalPhotoBounds, changeSemanalHistory, undoSemanalHistory, redoSemanalHistory } from "./encarte-semanal-editing";
+import { findSemanalVariations, getNormalizedVolumeAmount } from "./encarte-semanal-catalog";
 
 describe("Edição isolada do Semanal", () => {
   it("aceita um código", () => expect(parseSemanalCodes("14352")).toEqual(["14352"]));
@@ -21,5 +22,25 @@ describe("Edição isolada do Semanal", () => {
     const undone = undoSemanalHistory(state);
     expect(undone.present[0]?.description).toBe("ANTES");
     expect(redoSemanalHistory(undone).present[0]?.description).toBe("BISCOITO\n80G");
+  });
+
+  it("prioriza variações da mesma volumetria em itens principais (ex: 1L busca fragrâncias 1L/1000ML e ignora 500ML)", () => {
+    const catalog = [
+      { code: "101", description: "LIMPADOR PERFUMADO CASA LAVANDA 500ML" },
+      { code: "102", description: "LIMPADOR PERFUMADO CASA FLORES 500ML" },
+      { code: "103", description: "LIMPADOR PERFUMADO CASA TALCO 500ML" },
+      { code: "104", description: "LIMPADOR PERFUMADO CASA LIMAO 500ML" },
+      { code: "105", description: "LIMPADOR PERFUMADO CASA EUCALIPTO 500ML" },
+      { code: "106", description: "LIMPADOR PERFUMADO CASA CITRUS 500ML" },
+      { code: "107", description: "LIMPADOR PERFUMADO CASA BAMBU 500ML" },
+      { code: "108", description: "LIMPADOR PERFUMADO CASA ROSAS 500ML" },
+      { code: "201", description: "LIMPADOR PERFUMADO CASA LAVANDA 1L" },
+      { code: "202", description: "LIMPADOR PERFUMADO CASA FLORES 1000ML" },
+    ];
+    expect(getNormalizedVolumeAmount("LIMPADOR PERFUMADO CASA 1L")).toBe(1000);
+    expect(getNormalizedVolumeAmount("LIMPADOR PERFUMADO CASA FLORES 1000ML")).toBe(1000);
+
+    const vars = findSemanalVariations("LIMPADOR PERFUMADO CASA LAVANDA 1L", "201", catalog);
+    expect(vars.map((v) => v.code)).toEqual(["202"]);
   });
 });

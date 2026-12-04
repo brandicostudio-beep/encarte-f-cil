@@ -966,6 +966,20 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     pushHistoryState(deduped);
   };
 
+  const handlePatchProductById = (productId: string, patch: Partial<EncarteSemanalProduct>) => {
+    setProducts((prev) => {
+      let changed = false;
+      const next = prev.map((p) => {
+        if (p.id !== productId) return p;
+        changed = true;
+        return { ...p, ...patch };
+      });
+      if (!changed) return prev;
+      saveEncarteSemanalProducts(next);
+      return next;
+    });
+  };
+
   // Junta produtos da mesma marca em um Box da Marca (máx. 4 itens), no lugar do primeiro selecionado
   const handleCreateBrandBox = (brand: string, productIds: string[]) => {
     const chosen = products.filter((p) => productIds.includes(p.id)).slice(0, 4);
@@ -2285,6 +2299,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                     onSaveProduct={(updated, absorbIds) =>
                       handleSaveSlotProduct(selectedSlotIndex, updated, absorbIds)
                     }
+                    onPatchProductById={handlePatchProductById}
                     onClearProduct={() => {
                       handleClearSlotProduct(selectedSlotIndex);
                       setInspectorOpen(false);
