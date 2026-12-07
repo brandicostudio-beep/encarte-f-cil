@@ -644,10 +644,150 @@ export const RecortePhotoCraftEditor: React.FC<Props> = ({
     return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
   };
 
+  // Detecção instantânea (<15ms) para fotos com fundo transparente ou fundo sólido/branco de estúdio
+  const tryInstantBorderSubjectMask = (): HTMLCanvasElement | null => {
+    const orig = origCanvasRef.current;
+    if (!orig) return null;
+    const oCtx = orig.getContext("2d");
+    if (!oCtx) return null;
+    const b = imgBoxRef.current;
+    if (b.w < 8 || b.h < 8) return null;
+
+    const imgData = oCtx.getImageData(b.x, b.y, b.w, b.h);
+    const data = imgData.data;
+    const w = b.w;
+    const h = b.h;
+
+    const sampleAt = (sx: number, sy: number) => {
+      const idx = (sy * w + sx) * 4;
+      return [data[idx], data[idx + 1], data[idx + 2], data[idx + 3]] as const;
+    };
+
+    const corners = [
+      sampleAt(1, 1),
+      sampleAt(w - 2, 1),
+      sampleAt(1, h - 2),
+      sampleAt(w - 2, h - 2),
+    ];
+
+    // Caso A: já possui fundo transparente
+    const transparentCorners = corners.filter((c) => c[3] < 64).length;
+    if (transparentCorners >= 3) {
+      const maskCanvas = document.createElement("canvas");
+      maskCanvas.width = CANVAS_SIZE;
+      maskCanvas.height = CANVAS_SIZE;
+      const mCtx = maskCanvas.getContext("2d");
+      if (!mCtx) return null;
+      const out = mCtx.createImageData(w, h);
+      let fgCount = 0;
+      for (let i = 0; i < w * h; i++) {
+        const a = data[i * 4 + 3];
+        if (a >= 128) fgCount++;
+        out.data[i * 4] = 255;
+        out.data[i * 4 + 1] = 255;
+        out.data[i * 4 + 2] = 255;
+        out.data[i * 4 + 3] = a >= 128 ? 255 : 0;
+      }
+      if (fgCount < 20 || fgCount > w * h * 0.98) return null;
+      mCtx.putImageData(out, b.x, b.y);
+      return maskCanvas;
+    }
+
+    // Caso B: fundo sólido/branco conectado às bordas (ex: fotos de catálogo Cescom)
+    const opaqueCorners = corners.filter((c) => c[3] >= 200);
+    if (opaqueCorners.length < 3) return null;
+    const ref = opaqueCorners[0];
+    const similarCorners = opaqueCorners.filter(
+      (c) => Math.abs(c[0] - ref[0]) + Math.abs(c[1] - ref[1]) + Math.abs(c[2] - ref[2]) <= 45
+    );
+    if (similarCorners.length < 3) return null;
+
+    const bgR = Math.round(similarCorners.reduce((s, c) => s + c[0], 0) / similarCorners.length);
+    const bgG = Math.round(similarCorners.reduce((s, c) => s + c[1], 0) / similarCorners.length);
+    const bgB = Math.round(similarCorners.reduce((s, c) => s + c[2], 0) / similarCorners.length);
+
+    // BFS flood-fill a partir de todas as 4 bordas (preserva áreas brancas internas do rótulo!)
+    const total = w * h;
+    const isBg = new Uint8Array(total);
+    const queue = new Int32Array(total);
+    let head = 0;
+    let tail = 0;
+    const tol = 58; // soma |dR|+|dG|+|dB|
+
+    const trySeed = (x: number, y: number) => {
+      const p = y * w + x;
+      if (isBg[p]) return;
+      const idx = p * 4;
+      if (data[idx + 3] < 128) {
+        isBg[p] = 1;
+        queue[tail++] = p;
+        return;
+      }
+      const dist =
+        Math.abs(data[idx] - bgR) +
+        Math.abs(data[idx + 1] - bgG) +
+        Math.abs(data[idx + 2] - bgB);
+      if (dist <= tol) {
+        isBg[p] = 1;
+        queue[tail++] = p;
+      }
+    };
+
+    for (let x = 0; x < w; x++) {
+      trySeed(x, 0);
+      trySeed(x, h - 1);
+    }
+    for (let y = 1; y < h - 1; y++) {
+      trySeed(0, y);
+      trySeed(w - 1, y);
+    }
+
+    while (head < tail) {
+      const p = queue[head++];
+      const x = p % w;
+      const y = (p - x) / w;
+      if (x > 0) trySeed(x - 1, y);
+      if (x + 1 < w) trySeed(x + 1, y);
+      if (y > 0) trySeed(x, y - 1);
+      if (y + 1 < h) trySeed(x, y + 1);
+    }
+
+    const fgCount = total - tail;
+    // Se removeu quase tudo ou quase nada, deixa para a IA segmentar
+    if (fgCount < total * 0.03 || fgCount > total * 0.97) return null;
+
+    const maskCanvas = document.createElement("canvas");
+    maskCanvas.width = CANVAS_SIZE;
+    maskCanvas.height = CANVAS_SIZE;
+    const mCtx = maskCanvas.getContext("2d");
+    if (!mCtx) return null;
+    const out = mCtx.createImageData(w, h);
+    for (let i = 0; i < total; i++) {
+      out.data[i * 4] = 255;
+      out.data[i * 4 + 1] = 255;
+      out.data[i * 4 + 2] = 255;
+      out.data[i * 4 + 3] = isBg[i] ? 0 : 255;
+    }
+    mCtx.putImageData(out, b.x, b.y);
+    return maskCanvas;
+  };
+
   // Passo 1 (estilo PhotoCraft): Seleciona o assunto gerando apenas a máscara de seleção, SEM remover o fundo ainda
   const handleSelectSubject = async () => {
     setIsSelectingSubject(true);
     try {
+      const instantMask = tryInstantBorderSubjectMask();
+      if (instantMask) {
+        selectionMaskCanvasRef.current = instantMask;
+        rebuildSelectionOverlay();
+        setHasPixelSelection(true);
+        const mCtx = instantMask.getContext("2d");
+        const bounds = mCtx ? detectAlphaBounds(mCtx) : null;
+        if (bounds) setSelection(bounds);
+        renderDisplay();
+        return;
+      }
+
       const maskUrl = await segmentSubjectMaskFromUrl(originalSrc);
       if (!maskUrl) return;
 

@@ -979,17 +979,31 @@ export async function segmentSubjectMaskFromUrl(
 ): Promise<string | null> {
   if (!imageSrc || !imageSrc.trim() || typeof window === "undefined") return null;
 
-  const cacheKey = `subject_mask_v2_${computeImageCacheKey(imageSrc)}`;
+  const cacheKey = `subject_mask_v3_${computeImageCacheKey(imageSrc)}`;
   const cached = getCachedBgRemovedImage(cacheKey);
   if (cached) return cached;
 
   try {
-    const rembgRes =
-      (await removePhotoBackgroundWithRembg(imageSrc, "birefnet-general")) ||
-      (await removePhotoBackgroundWithRembg(imageSrc, "isnet-general-use"));
-    if (rembgRes?.dataUrl) {
-      setCachedBgRemovedImage(cacheKey, rembgRes.dataUrl);
-      return rembgRes.dataUrl;
+    // Tenta rembg local com timeout curto (1.2s) para não travar quando não estiver rodando
+    try {
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 1200);
+      const res = await fetch("/api/rembg-local", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ imageDataUrl: imageSrc, model: "isnet-general-use" }),
+        signal: controller.signal,
+      });
+      clearTimeout(t);
+      if (res.ok) {
+        const json = (await res.json()) as { ok?: boolean; dataUrl?: string };
+        if (json?.ok && json.dataUrl) {
+          setCachedBgRemovedImage(cacheKey, json.dataUrl);
+          return json.dataUrl;
+        }
+      }
+    } catch {
+      /* segue para IA local no navegador */
     }
 
     let fetchTarget = imageSrc.trim();
@@ -998,11 +1012,29 @@ export async function segmentSubjectMaskFromUrl(
     }
     const resp = await fetch(fetchTarget);
     if (!resp.ok) return null;
-    const inputBlob = await resp.blob();
+    let inputBlob = await resp.blob();
+
+    // Reduz imagem para máx 512px antes da segmentação IA (4x mais rápido mantendo alinhamento 1:1)
+    try {
+      const bmp = await createImageBitmap(inputBlob);
+      const maxDim = 512;
+      if (bmp.width > maxDim || bmp.height > maxDim) {
+        const scale = Math.min(maxDim / bmp.width, maxDim / bmp.height);
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(bmp.width * scale));
+        c.height = Math.max(1, Math.round(bmp.height * scale));
+        c.getContext("2d")?.drawImage(bmp, 0, 0, c.width, c.height);
+        const resizedBlob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
+        if (resizedBlob) inputBlob = resizedBlob;
+      }
+      bmp.close();
+    } catch {
+      /* usa blob original */
+    }
 
     const { removeBackground } = await import("@imgly/background-removal");
     const outputBlob = await removeBackground(inputBlob, {
-      model: "isnet_fp16",
+      model: "isnet_quint8",
       device: "cpu",
       proxyToWorker: false,
     });

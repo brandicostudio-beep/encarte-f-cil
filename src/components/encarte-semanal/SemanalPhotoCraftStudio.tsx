@@ -745,7 +745,7 @@ export const SemanalPhotoCraftRetouchModal: React.FC<RetouchModalProps> = ({
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-5xl bg-[#111113] border-neutral-800 text-neutral-100 p-3">
-        <DialogHeader className="flex flex-row items-center justify-between pb-1">
+        <DialogHeader className="flex flex-row items-center justify-between pb-1 pr-8">
           <DialogTitle className="text-sm font-black flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-purple-400" />
             Editor PhotoCraft — {product.description || product.code}
