@@ -17,6 +17,7 @@ import {
   cleanPrincipalDescription,
   extractSingleUnitVolumeLabel,
   fetchCescomProductOnline,
+  findBestPrincipalVariationOnline,
   findSemanalVariations,
   isNonFoodSemanalProduct,
   lookupProductByCode,
@@ -290,9 +291,13 @@ export async function parseEncarteSemanalSpreadsheet(
     let code = normalizeProductCode(rawCode);
     let description = String(row[descKey] || "").trim();
     const obsText = obsKey && row[obsKey] ? String(row[obsKey]).trim() : "";
+    const hasPrincipalCellText = Object.values(row).some((val) =>
+      /^(item\s+|produto\s+)?principal$/i.test(String(val ?? "").trim())
+    );
     const isPrincipalFlag =
       (principalKey ? parseBooleanFlag(row[principalKey]) : false) ||
-      /\bprincipal\b/i.test(obsText);
+      /\bprincipal\b/i.test(obsText) ||
+      hasPrincipalCellText;
     const limitFromLimitCol = limitKey && row[limitKey] ? String(row[limitKey]).trim() : "";
     const limitFromObs =
       !limitFromLimitCol && /limite\s*[:\-]?\s*(.+)/i.test(obsText)
@@ -324,9 +329,15 @@ export async function parseEncarteSemanalSpreadsheet(
       return;
     }
 
-    // Se for linha explicitamente marcada como Principal pelo cabeçalho
+    // Se for linha explicitamente marcada como Principal pelo cabeçalho ou observação
     if (isPrincipalFlag) {
       const originalCode = code;
+      if (!description && code) {
+        description =
+          findKnownDescriptionFromAcompanhamento(code) ||
+          lookupProductByCode(code)?.description ||
+          "";
+      }
       const originalDescription = description;
       const vol = extractSingleUnitVolumeLabel(originalDescription);
       const cleanDesc = originalDescription
@@ -494,9 +505,38 @@ export async function parseEncarteSemanalSpreadsheet(
         missingDescProds.slice(0, 20).map(async (p) => {
           const online = await fetchCescomProductOnline(p.originalCode || p.code);
           if (online && online.description && !online.description.startsWith("PRODUTO ")) {
-            p.description = online.description;
+            if (p.isPrincipal) {
+              p.originalDescription = online.description;
+              const vol = extractSingleUnitVolumeLabel(online.description);
+              p.description = buildPrincipalDescriptionWithVolumes(online.description, [vol]);
+            } else {
+              p.description = online.description;
+            }
             if (!p.image && online.image) {
               p.image = online.image;
+            }
+          }
+        })
+      );
+    } catch {}
+  }
+
+  // Para itens Principais que ainda não têm 2ª foto de variação, busca automaticamente em 2º plano no site Cescom
+  const principalsMissingVar = products.filter(
+    (p) => p.isPrincipal && !p.secondaryImage && (p.originalDescription || p.description)
+  );
+  if (principalsMissingVar.length > 0) {
+    try {
+      await Promise.all(
+        principalsMissingVar.slice(0, 12).map(async (p) => {
+          const origDesc = p.originalDescription || p.description;
+          const origCode = p.originalCode || p.code || "";
+          const bestVar = await findBestPrincipalVariationOnline(origDesc, origCode, products);
+          if (bestVar) {
+            p.secondaryCode = bestVar.code;
+            if (bestVar.image) {
+              p.secondaryImage = bestVar.image;
+              p.duplicatePhoto = false;
             }
           }
         })
