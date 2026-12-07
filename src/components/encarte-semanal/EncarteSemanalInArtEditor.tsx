@@ -272,15 +272,49 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
       setShowSuggestions(results.length > 0);
 
       const isTextSearch = cleanTerm.length >= 3 && !/^\d+$/.test(cleanTerm);
+      // Se houver sugestões locais sem foto (ou com URL externa do AgileCDN), busca em lote na pasta local Palm do PC
+      const codesToResolveLocally = results
+        .filter((r) => !r.image || r.image.includes("agilecdn.com.br") || r.image.includes("cescom.com.br"))
+        .map((r) => r.code.trim())
+        .filter(Boolean);
+
+      if (codesToResolveLocally.length > 0 && !isTextSearch) {
+        void syncSemanalPhotosFromLocalPalmEndpoint(codesToResolveLocally).then((batchMap) => {
+          if (!active || batchMap.size === 0) return;
+          setSuggestions((prev) =>
+            prev.map((item) => {
+              const localImg = batchMap.get(item.code.trim().toLowerCase());
+              return localImg ? { ...item, image: localImg } : item;
+            })
+          );
+        });
+      }
+
       if (isTextSearch) {
         const timer = setTimeout(async () => {
           if (!active) return;
           setIsSearchingCescom(true);
           const onlineList = await searchCescomProductsOnline(cleanTerm, 8);
           if (!active) return;
-          setSuggestions(mergeSuggestionsWithCescomGramatura(results, onlineList).slice(0, 10));
+          const merged = mergeSuggestionsWithCescomGramatura(results, onlineList).slice(0, 10);
+          setSuggestions(merged);
           setShowSuggestions(true);
           setIsSearchingCescom(false);
+
+          const batchCodes = merged
+            .filter((r) => !r.image || r.image.includes("agilecdn.com.br") || r.image.includes("cescom.com.br"))
+            .map((r) => r.code.trim())
+            .filter(Boolean);
+          if (batchCodes.length > 0) {
+            const batchMap = await syncSemanalPhotosFromLocalPalmEndpoint(batchCodes);
+            if (!active || batchMap.size === 0) return;
+            setSuggestions((prev) =>
+              prev.map((item) => {
+                const localImg = batchMap.get(item.code.trim().toLowerCase());
+                return localImg ? { ...item, image: localImg } : item;
+              })
+            );
+          }
         }, 220);
         return () => {
           active = false;
@@ -1284,7 +1318,14 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
                 {/* Thumbnail */}
                 <div className="h-8 w-8 rounded bg-[#330409] border border-neutral-800 flex items-center justify-center shrink-0 overflow-hidden">
                   {item.image ? (
-                    <img src={item.image} alt={item.description} className="max-h-full max-w-full object-contain" />
+                    <img
+                      src={item.image}
+                      alt=""
+                      className="max-h-full max-w-full object-contain"
+                      onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                      }}
+                    />
                   ) : (
                     <ImageIcon className="h-4 w-4 text-neutral-600" />
                   )}
@@ -1395,7 +1436,14 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
               >
                 <div className="h-8 w-8 rounded bg-[#330409] border border-neutral-800 flex items-center justify-center shrink-0 overflow-hidden">
                   {item.image ? (
-                    <img src={item.image} alt={item.description} className="max-h-full max-w-full object-contain" />
+                    <img
+                      src={item.image}
+                      alt=""
+                      className="max-h-full max-w-full object-contain"
+                      onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                      }}
+                    />
                   ) : (
                     <ImageIcon className="h-4 w-4 text-neutral-600" />
                   )}
