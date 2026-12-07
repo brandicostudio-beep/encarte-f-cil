@@ -517,7 +517,7 @@ export function cleanPrincipalDescription(raw: string): string {
 
   // Variações específicas comuns de limpeza, fragrâncias e sub-linhas
   s = s.replace(
-    /\b(cozinha|banheiro|rosas|eucalipto|pinho|jasmim|orquídea|orquidea|cerejeira|hortelã|hortela|citronela|marinho|marine|oceano|camomila|talco|bambú|bambu|erva\s*doce|framboesa\s*negra|inspiradora|karite|karité|babosa|hidronutritivo|candy|incolor|cores|s\/cloro|mac[aã]\s*verde|suave|tinto|brut|carne|carnes\s*vermelho|churrasco|cookies|avel[aã]|original|verde\/lim[aã]o|amigo\s*c[aã]o|caes|cães)\b/gi,
+    /\b(cozinha|banheiro|rosas|eucalipto|pinho|jasmim|orquídea|orquidea|cerejeira|hortelã|hortela|citronela|marinho|marine|oceano|camomila|talco\s*baby|talco|bambú|bambu|erva\s*doce|framboesa\s*negra|inspiradora|karite|karité|babosa|hidronutritivo|candy|incolor|cores|s\/cloro|mac[aã]\s*verde|suave|tinto|brut|carne|carnes\s*vermelho|churrasco|cookies|avel[aã]|original|verde\/lim[aã]o|amigo\s*c[aã]o|caes|cães|aquamarine|verbena|ch[aá]\s*branco|flores\s*campestre|campestre|capim\s*lim[aã]o|algod[aã]o|carinho|conforto|harmonia|pureza|baratas|formigas|mosquitos|pernilongos)\b/gi,
     " "
   );
 
@@ -644,22 +644,21 @@ export async function findBestPrincipalVariationOnline(
   origDesc: string,
   origCode = "",
   extraCatalog: Array<{ code?: string; description?: string; image?: string }> = []
-): Promise<{ code: string; description: string; image?: string } | null> {
+): Promise<{ code: string; description: string; image?: string; commonDescription?: string } | null> {
   const cleanDesc = cleanPrincipalDescription(origDesc);
   if (!cleanDesc || cleanDesc.length < 3) return null;
 
   const words = cleanDesc.split(/\s+/).filter((w) => w.length >= 2 && !/^\d+$/.test(w));
   const shortQuery = words.slice(0, 2).join(" ");
-  const tailQuery = words.length >= 3 ? `${words[0]} ${words[words.length - 1]}` : "";
+  const lastTwoQuery = words.length >= 2 ? words.slice(-2).join(" ") : "";
+  const lastWord = words.length >= 1 && words[words.length - 1].length >= 5 ? words[words.length - 1] : "";
 
-  const [onlineFull, onlineShort, onlineTail, onlineSelf] = await Promise.all([
-    searchCescomProductsOnline(cleanDesc, 10),
-    shortQuery && shortQuery !== cleanDesc
-      ? searchCescomProductsOnline(shortQuery, 12)
-      : Promise.resolve([]),
-    tailQuery && tailQuery !== cleanDesc && tailQuery !== shortQuery
-      ? searchCescomProductsOnline(tailQuery, 12)
-      : Promise.resolve([]),
+  const queries = Array.from(
+    new Set([cleanDesc, shortQuery, lastTwoQuery, lastWord].filter((q) => q && q.length >= 3))
+  );
+
+  const [onlineLists, onlineSelf] = await Promise.all([
+    Promise.all(queries.map((q) => searchCescomProductsOnline(q, 12))),
     !getNormalizedVolumeAmount(origDesc) && origCode
       ? fetchCescomProductOnline(origCode)
       : Promise.resolve(null),
@@ -677,9 +676,7 @@ export async function findBestPrincipalVariationOnline(
       description: p.description,
       image: p.image,
     })),
-    ...onlineFull,
-    ...onlineShort,
-    ...onlineTail,
+    ...onlineLists.flat(),
   ]).filter((c) => c.code.trim() && c.code.trim() !== origCode.trim());
 
   if (candidates.length === 0) return null;
@@ -697,7 +694,19 @@ export async function findBestPrincipalVariationOnline(
     return bSameBase - aSameBase;
   });
 
-  return sorted[0] || null;
+  const best = sorted[0];
+  if (!best) return null;
+
+  // Extrai apenas as palavras em comum entre o item original e a variação encontrada (remove fragrância automaticamente)
+  const normWord = (w: string) => w.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+  const varWords = new Set(cleanPrincipalDescription(best.description).split(/\s+/).map(normWord));
+  const commonWords = cleanDesc.split(/\s+/).filter((w) => varWords.has(normWord(w)));
+  const commonDescription = commonWords.length >= 2 ? commonWords.join(" ") : undefined;
+
+  return {
+    ...best,
+    commonDescription,
+  };
 }
 
 const NON_FOOD_KEYWORDS = [

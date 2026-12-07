@@ -1170,15 +1170,22 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
 
                     if (varPhoto) {
                       const trimmedVar = (await trimEmptyMarginsSafe(varPhoto)) || varPhoto;
+                      const cleanedDescWithVol = bestVar.commonDescription
+                        ? buildPrincipalDescriptionWithVolumes(bestVar.commonDescription, [
+                            extractSingleUnitVolumeLabel(origDesc),
+                          ])
+                        : undefined;
                       if (activeSlotRef.current === targetSlot) {
                         setSecondaryImage(trimmedVar);
                         setDuplicatePhoto(false);
                         setSecQuery(bestVar.code);
+                        if (cleanedDescWithVol) setDescription(cleanedDescWithVol);
                         setCopyToast(`⭐ Principal ativo! Variação ${bestVar.code} aplicada na Foto 2.`);
                         if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
                         copyToastTimerRef.current = setTimeout(() => setCopyToast(null), 4000);
                       }
                       const varPatch: Partial<EncarteSemanalProduct> = {
+                        ...(cleanedDescWithVol ? { description: cleanedDescWithVol } : {}),
                         secondaryCode: bestVar.code,
                         secondaryImage: trimmedVar,
                         duplicatePhoto: false,

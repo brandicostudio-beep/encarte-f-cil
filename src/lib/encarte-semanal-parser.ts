@@ -534,6 +534,11 @@ export async function parseEncarteSemanalSpreadsheet(
           const bestVar = await findBestPrincipalVariationOnline(origDesc, origCode, products);
           if (bestVar) {
             p.secondaryCode = bestVar.code;
+            if (bestVar.commonDescription) {
+              p.description = buildPrincipalDescriptionWithVolumes(bestVar.commonDescription, [
+                extractSingleUnitVolumeLabel(origDesc),
+              ]);
+            }
             if (bestVar.image) {
               p.secondaryImage = bestVar.image;
               p.duplicatePhoto = false;

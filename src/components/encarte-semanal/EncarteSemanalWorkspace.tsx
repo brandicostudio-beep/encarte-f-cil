@@ -97,6 +97,8 @@ import { GlobalSettingsModal } from "@/components/encarte/GlobalSettingsModal";
 import {
   cleanPrincipalDescription,
   findBestPrincipalVariationOnline,
+  buildPrincipalDescriptionWithVolumes,
+  extractSingleUnitVolumeLabel,
 } from "@/lib/encarte-semanal-catalog";
 import { NavigationDrawer } from "@/components/encarte/NavigationDrawer";
 import { useNavigate } from "@tanstack/react-router";
@@ -1289,11 +1291,17 @@ export const EncarteSemanalWorkspace: React.FC = () => {
           resolveBestPhotoForCode(bestVar.code, bestVar.image);
         if (!varPhoto) return;
         const trimmedVar = (await trimEmptyMarginsSafe(varPhoto)) || varPhoto;
+        const cleanedDescWithVol = bestVar.commonDescription
+          ? buildPrincipalDescriptionWithVolumes(bestVar.commonDescription, [
+              extractSingleUnitVolumeLabel(origDesc),
+            ])
+          : undefined;
         setProducts((prev) =>
           prev.map((p) =>
             p.id === productId && p.isPrincipal && !p.secondaryImage
               ? {
                   ...p,
+                  ...(cleanedDescWithVol ? { description: cleanedDescWithVol } : {}),
                   secondaryCode: bestVar.code,
                   secondaryImage: trimmedVar,
                   duplicatePhoto: false,
