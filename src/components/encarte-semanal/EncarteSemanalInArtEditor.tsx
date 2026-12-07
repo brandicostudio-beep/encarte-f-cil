@@ -124,6 +124,9 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
   const [variations, setVariations] = useState<Array<{ code: string; description: string; image?: string }>>([]);
   const [suggestions, setSuggestions] = useState<ProductSuggestion[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [descSuggestions, setDescSuggestions] = useState<ProductSuggestion[]>([]);
+  const [showDescSuggestions, setShowDescSuggestions] = useState(false);
+  const [isDescFocused, setIsDescFocused] = useState(false);
   const [secQuery, setSecQuery] = useState(product?.secondaryCode || "");
   const [secSuggestions, setSecSuggestions] = useState<ProductSuggestion[]>([]);
   const [showSecSuggestions, setShowSecSuggestions] = useState(false);
@@ -471,6 +474,51 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
       clearTimeout(timer);
     };
   }, [secQuery, primaryGramatura]);
+
+  // Busca sugestões automáticas ao digitar no campo Descrição no Box (catálogo local + site Cescom)
+  useEffect(() => {
+    if (!isDescFocused) return;
+    let active = true;
+    const cleanDesc = description.trim();
+    if (cleanDesc.length < 3) {
+      setDescSuggestions([]);
+      setShowDescSuggestions(false);
+      return;
+    }
+
+    const localResults = searchProductSuggestions(cleanDesc, 8);
+    setDescSuggestions(localResults);
+    if (localResults.length > 0) setShowDescSuggestions(true);
+
+    const timer = setTimeout(async () => {
+      if (!active) return;
+      const onlineResults = await searchCescomProductsOnline(cleanDesc, 8);
+      if (!active) return;
+      const merged = mergeSuggestionsWithCescomGramatura(localResults, onlineResults).slice(0, 10);
+      setDescSuggestions(merged);
+      if (merged.length > 0) setShowDescSuggestions(true);
+
+      const batchCodes = merged
+        .filter((r) => !r.image || r.image.includes("agilecdn.com.br") || r.image.includes("cescom.com.br"))
+        .map((r) => r.code.trim())
+        .filter(Boolean);
+      if (batchCodes.length > 0) {
+        const batchMap = await syncSemanalPhotosFromLocalPalmEndpoint(batchCodes);
+        if (!active || batchMap.size === 0) return;
+        setDescSuggestions((prev) =>
+          prev.map((item) => {
+            const localImg = batchMap.get(item.code.trim().toLowerCase());
+            return localImg ? { ...item, image: localImg } : item;
+          })
+        );
+      }
+    }, 220);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [description, isDescFocused]);
 
   // Busca variações inteligentes para sugerir como Foto 2
   useEffect(() => {
@@ -1474,28 +1522,111 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
         )}
       </div>
 
-      {/* 2. CAMPO DESCRIÇÃO */}
-      <div className="space-y-1">
-        <Label htmlFor="inArtDesc" className="text-[11px] font-bold text-neutral-300">
-          Descrição no Box:
+      {/* 2. CAMPO DESCRIÇÃO (COM PREENCHIMENTO AUTOMÁTICO POR BUSCA) */}
+      <div className="space-y-1 relative">
+        <Label htmlFor="inArtDesc" className="text-[11px] font-bold text-neutral-300 flex items-center justify-between">
+          <span>Descrição no Box:</span>
+          <span className="text-[10px] text-amber-400/80 font-mono">Busca automática</span>
         </Label>
-        <Input
-          id="inArtDesc"
-          value={description}
-          onChange={(e) => {
-            setDescription(e.target.value);
-            if (product) {
-              onSaveProduct({
-                ...product,
-                pageSlotIndex: cellIndex,
-                description: e.target.value.toUpperCase(),
-              });
-            }
-          }}
-          placeholder="Descrição do produto..."
-          className="h-8 bg-neutral-900 border-neutral-700 text-neutral-100 text-xs uppercase font-medium focus:border-amber-400"
-          data-testid="in-art-input-desc"
-        />
+        <div className="relative">
+          <Input
+            id="inArtDesc"
+            name="semanal-desc-search"
+            autoComplete="off"
+            value={description}
+            onChange={(e) => {
+              setDescription(e.target.value);
+              if (e.target.value.trim().length >= 3) {
+                setIsDescFocused(true);
+              }
+              if (product) {
+                onSaveProduct({
+                  ...product,
+                  pageSlotIndex: cellIndex,
+                  description: e.target.value.toUpperCase(),
+                });
+              }
+            }}
+            onFocus={() => {
+              setIsDescFocused(true);
+              if (descSuggestions.length > 0) setShowDescSuggestions(true);
+            }}
+            onBlur={() => {
+              setTimeout(() => {
+                setIsDescFocused(false);
+                setShowDescSuggestions(false);
+              }, 150);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setShowDescSuggestions(false);
+              }
+            }}
+            placeholder="Digite o nome do produto para buscar..."
+            className="h-8 bg-neutral-900 border-neutral-700 text-neutral-100 text-xs uppercase font-medium pr-8 focus:border-amber-400"
+            data-testid="in-art-input-desc"
+          />
+          <Search className="h-3.5 w-3.5 text-neutral-500 absolute right-2.5 top-2.5 pointer-events-none" />
+        </div>
+
+        {showDescSuggestions && descSuggestions.length > 0 && (
+          <div
+            className="absolute left-0 right-0 top-full mt-1 bg-[#1a1a1a] border border-amber-500/40 rounded-lg shadow-2xl z-50 max-h-56 overflow-y-auto divide-y divide-neutral-800"
+            data-testid="in-art-desc-suggestions-list"
+          >
+            <div className="px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-amber-400/70 bg-black/40 flex items-center justify-between">
+              <span>Sugestões por Descrição ({descSuggestions.length})</span>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setShowDescSuggestions(false)}
+                className="text-neutral-400 hover:text-white px-1 cursor-pointer"
+                title="Fechar sugestões"
+              >
+                ×
+              </button>
+            </div>
+            {descSuggestions.map((item, idx) => (
+              <button
+                key={`desc-${item.code}-${idx}`}
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setIsDescFocused(false);
+                  setShowDescSuggestions(false);
+                  void handleSelectSuggestion(item);
+                }}
+                className="w-full flex items-center gap-2 p-2 hover:bg-amber-500/15 text-left transition-colors cursor-pointer group"
+              >
+                <div className="h-8 w-8 rounded bg-[#330409] border border-neutral-800 flex items-center justify-center shrink-0 overflow-hidden">
+                  {item.image ? (
+                    <img
+                      src={item.image}
+                      alt=""
+                      className="max-h-full max-w-full object-contain"
+                      onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                      }}
+                    />
+                  ) : (
+                    <ImageIcon className="h-4 w-4 text-neutral-600" />
+                  )}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono font-black text-amber-300 text-xs">{item.code}</span>
+                    <span className="text-[9px] font-semibold px-1 rounded bg-neutral-800 text-neutral-400 uppercase">
+                      {item.source === "winthor" ? "Winthor" : "Cescom"}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-neutral-200 truncate uppercase font-semibold group-hover:text-amber-200">
+                    {item.description}
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* 3. CAMPO LIMITE (OPCIONAL) COM FONTE E BARRA AJUSTÁVEIS */}
