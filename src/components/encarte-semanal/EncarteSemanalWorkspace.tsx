@@ -197,6 +197,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
   const [selectedSlotIndex, setSelectedSlotIndex] = useState<number | null>(null);
+  const [selectedSlotIndices, setSelectedSlotIndices] = useState<number[]>([]);
   const [draggedSlotIndex, setDraggedSlotIndex] = useState<number | null>(null);
   const [dragOverSlotIndex, setDragOverSlotIndex] = useState<number | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState<boolean>(false);
@@ -1107,56 +1108,124 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     setTimeout(() => setExportMessage(null), 3000);
   };
 
-  // Atalhos de Teclado Globais (Undo/Redo e Ajuste Fino de Posição com Setas)
+  // Atalhos internos estilo PhotoCraft (Ctrl+Z/Y/A/D/+/−/0, V/W/B/E/Z, Shift/Ctrl/Alt, Delete, Setas)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const activeTag = (document.activeElement?.tagName || "").toLowerCase();
-      const isInput = activeTag === "input" || activeTag === "textarea" || activeTag === "select";
+      const isInput = activeTag === "input" || activeTag === "textarea" || activeTag === "select" || (document.activeElement as HTMLElement | null)?.isContentEditable;
+      if (isInput) return;
 
-      // Atalhos de Undo / Redo (Ctrl + Z e Ctrl + Y / Ctrl + Shift + Z)
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey) {
-        if (!isInput) {
-          e.preventDefault();
-          handleUndo();
+      const key = e.key.toLowerCase();
+      const mod = e.ctrlKey || e.metaKey;
+
+      if (mod && key === "z" && !e.shiftKey) {
+        e.preventDefault();
+        handleUndo();
+        return;
+      }
+      if (mod && (key === "y" || (key === "z" && e.shiftKey))) {
+        e.preventDefault();
+        handleRedo();
+        return;
+      }
+      if (mod && key === "a") {
+        e.preventDefault();
+        const filled = gridCells.map((_, i) => i).filter((i) => Boolean(getProductAtSlot(i)));
+        setSelectedSlotIndices(filled);
+        if (filled.length > 0) setSelectedSlotIndex(filled[0]);
+        return;
+      }
+      if ((mod && key === "d") || e.key === "Escape") {
+        setSelectedSlotIndex(null);
+        setSelectedSlotIndices([]);
+        setInspectorOpen(false);
+        return;
+      }
+      if (mod && (key === "=" || key === "+")) {
+        e.preventDefault();
+        setPreviewZoom((z) => Math.min(1.2, Number((z + 0.08).toFixed(2))));
+        return;
+      }
+      if (mod && key === "-") {
+        e.preventDefault();
+        setPreviewZoom((z) => Math.max(0.25, Number((z - 0.08).toFixed(2))));
+        return;
+      }
+      if (mod && key === "0") {
+        e.preventDefault();
+        handleFitToScreen();
+        return;
+      }
+
+      // Troca silenciosa de ferramentas estilo PhotoCraft (sem poluir a tela)
+      if (!mod && !e.altKey) {
+        if (key === "v") { setStudioTool("move"); return; }
+        if (key === "w") { setStudioTool("select"); return; }
+        if (key === "b") {
+          setStudioTool("mask");
+          if (selectedSlotIndex !== null && getProductAtSlot(selectedSlotIndex)?.image) setRetouchModalOpen(true);
+          return;
         }
-      } else if (
-        (e.ctrlKey || e.metaKey) &&
-        (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey))
-      ) {
-        if (!isInput) {
+        if (key === "e") {
+          setStudioTool("eraser");
+          if (selectedSlotIndex !== null && getProductAtSlot(selectedSlotIndex)?.image) setRetouchModalOpen(true);
+          return;
+        }
+        if (key === "z") { setStudioTool("zoom"); return; }
+        if (e.key === "F7") {
           e.preventDefault();
-          handleRedo();
+          setShowLayersPanel((v) => !v);
+          return;
         }
       }
 
-      // Ajuste fino por setas direcionais para o box selecionado
-      if (selectedSlotIndex !== null && !isInput) {
-        if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
-          e.preventDefault();
-          const step = e.shiftKey ? 5 : 1;
-          const currentProd = getProductAtSlot(selectedSlotIndex);
-          if (!currentProd) return;
+      const activeTargets = selectedSlotIndices.length > 0
+        ? selectedSlotIndices
+        : selectedSlotIndex !== null
+        ? [selectedSlotIndex]
+        : [];
 
-          let newOffsetX = currentProd.offsetX || 0;
-          let newOffsetY = currentProd.offsetY || 0;
+      if ((e.key === "Delete" || e.key === "Backspace") && activeTargets.length > 0) {
+        e.preventDefault();
+        const idsToRemove = new Set(
+          activeTargets.map((idx) => getProductAtSlot(idx)?.id).filter(Boolean) as string[]
+        );
+        if (idsToRemove.size > 0) {
+          const filtered = products.filter((p) => !idsToRemove.has(p.id));
+          setProducts(filtered);
+          saveEncarteSemanalProducts(filtered);
+          pushHistoryState(filtered);
+          setSelectedSlotIndex(null);
+          setSelectedSlotIndices([]);
+          setInspectorOpen(false);
+        }
+        return;
+      }
 
-          if (e.key === "ArrowLeft") newOffsetX -= step;
-          if (e.key === "ArrowRight") newOffsetX += step;
-          if (e.key === "ArrowUp") newOffsetY -= step;
-          if (e.key === "ArrowDown") newOffsetY += step;
-
-          handleSaveSlotProduct(selectedSlotIndex, {
-            ...currentProd,
-            offsetX: newOffsetX,
-            offsetY: newOffsetY,
-          });
+      if (activeTargets.length > 0 && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 1;
+        const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
+        const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
+        const targetIds = new Set(
+          activeTargets.map((idx) => getProductAtSlot(idx)?.id).filter(Boolean) as string[]
+        );
+        if (targetIds.size > 0) {
+          const next = products.map((p) =>
+            targetIds.has(p.id)
+              ? { ...p, offsetX: (p.offsetX || 0) + dx, offsetY: (p.offsetY || 0) + dy }
+              : p
+          );
+          setProducts(next);
+          saveEncarteSemanalProducts(next);
+          pushHistoryState(next);
         }
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedSlotIndex, historyIndex, history, products]);
+  }, [selectedSlotIndex, selectedSlotIndices, historyIndex, history, products, gridCells, handleFitToScreen]);
 
   // Edição de um produto
   const handleEditProduct = (product: EncarteSemanalProduct) => {
@@ -2150,7 +2219,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                   {/* Células dos Produtos da Grade (20 boxes interativos sem popover tapando a arte) */}
                   {gridCells.map((cell, idx) => {
                     const product = getProductAtSlot(idx);
-                    const isSelected = selectedSlotIndex === idx;
+                    const isSelected = selectedSlotIndex === idx || selectedSlotIndices.includes(idx);
                     const isDragTarget = dragOverSlotIndex === idx && draggedSlotIndex !== null && draggedSlotIndex !== idx;
 
                     return (
@@ -2158,10 +2227,25 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                         key={product?.id || `slot-${currentPage}-${idx}`}
                         style={{ zIndex: isSelected || isDragTarget ? 40 : 10 }}
                         className="group/slot relative"
+                        onClickCapture={(e) => {
+                          if (e.ctrlKey || e.metaKey) {
+                            e.stopPropagation();
+                            setSelectedSlotIndices((prev) =>
+                              prev.includes(idx) ? prev.filter((x) => x !== idx) : [...prev, idx]
+                            );
+                            setSelectedSlotIndex(idx);
+                          } else if (e.shiftKey && selectedSlotIndex !== null) {
+                            e.stopPropagation();
+                            const min = Math.min(selectedSlotIndex, idx);
+                            const max = Math.max(selectedSlotIndex, idx);
+                            setSelectedSlotIndices(Array.from({ length: max - min + 1 }, (_, k) => min + k));
+                            setSelectedSlotIndex(idx);
+                          }
+                        }}
                         onDragOver={(e) => {
                           if (draggedSlotIndex === null || draggedSlotIndex === idx) return;
                           e.preventDefault();
-                          e.dataTransfer.dropEffect = "move";
+                          e.dataTransfer.dropEffect = e.altKey ? "copy" : "move";
                           if (dragOverSlotIndex !== idx) setDragOverSlotIndex(idx);
                         }}
                         onDragLeave={() => {
@@ -2170,8 +2254,19 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                         onDrop={(e) => {
                           e.preventDefault();
                           if (draggedSlotIndex !== null && draggedSlotIndex !== idx) {
-                            handleSwapSlots(draggedSlotIndex, idx);
+                            if (e.altKey) {
+                              const sourceProd = getProductAtSlot(draggedSlotIndex);
+                              if (sourceProd) {
+                                handleSaveSlotProduct(idx, {
+                                  ...sourceProd,
+                                  id: `semanal-copy-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                                });
+                              }
+                            } else {
+                              handleSwapSlots(draggedSlotIndex, idx);
+                            }
                             setSelectedSlotIndex(idx);
+                            setSelectedSlotIndices([idx]);
                           }
                           setDraggedSlotIndex(null);
                           setDragOverSlotIndex(null);
@@ -2224,6 +2319,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                           onUpdateProduct={(updated) => handleSaveSlotProduct(idx, updated)}
                           onClickSlot={() => {
                             setSelectedSlotIndex(idx);
+                            setSelectedSlotIndices([idx]);
                             if (!product) {
                               setInspectorOpen(true);
                               setInspectorFocusTick((t) => t + 1);

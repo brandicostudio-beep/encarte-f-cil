@@ -326,6 +326,40 @@ export const RecortePhotoCraftEditor: React.FC<Props> = ({
     commitWorkCanvasToParent();
   };
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (document.activeElement?.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select") return;
+      const key = e.key.toLowerCase();
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && key === "z") {
+        e.preventDefault();
+        handleUndo();
+        return;
+      }
+      if ((mod && key === "d") || e.key === "Escape") {
+        setSelection(null);
+        return;
+      }
+      if (!mod && !e.altKey) {
+        if (key === "v") setTool("move");
+        else if (key === "w") setTool("select");
+        else if (key === "b") setTool("mask");
+        else if (key === "e") setTool("eraser");
+        else if (key === "z") setTool("zoom");
+        else if (key === "x") setMaskPaintMode((m) => (m === "restore" ? "erase" : "restore"));
+        else if (e.key === "[") setBrushSize((s) => Math.max(6, s - 4));
+        else if (e.key === "]") setBrushSize((s) => Math.min(80, s + 4));
+        else if ((e.key === "Delete" || e.key === "Backspace") && selection && selection.w > 4) {
+          e.preventDefault();
+          applySelectionAction("erase");
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selection]);
+
   const canvasCoords = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const x = ((e.clientX - rect.left) / rect.width) * CANVAS_SIZE;
