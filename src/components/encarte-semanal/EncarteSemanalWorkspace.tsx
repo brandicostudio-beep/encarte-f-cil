@@ -50,6 +50,10 @@ import {
   removePhotoBackgroundWithLocalAi,
   trimEmptyMarginsSafe,
   getSemanalPhotoSettings,
+  findLocalOrCachedPhotoForCode,
+  fetchLocalFolderHandlePhotoForCode,
+  fetchSingleDrivePhotoForCode,
+  resolveBestPhotoForCode,
   type LocalFolderPhotoStatus,
 } from "@/lib/encarte-semanal-photos";
 import { removeWhiteBackground } from "@/lib/colecoes-image-processor";
@@ -90,7 +94,10 @@ import {
   type SemanalViewFormat,
 } from "./SemanalPhotoCraftStudio";
 import { GlobalSettingsModal } from "@/components/encarte/GlobalSettingsModal";
-import { cleanPrincipalDescription } from "@/lib/encarte-semanal-catalog";
+import {
+  cleanPrincipalDescription,
+  findBestPrincipalVariationOnline,
+} from "@/lib/encarte-semanal-catalog";
 import { NavigationDrawer } from "@/components/encarte/NavigationDrawer";
 import { useNavigate } from "@tanstack/react-router";
 import { clearClientSession } from "@/lib/auth-constants";
@@ -1246,6 +1253,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
   };
 
   const handleTogglePrincipal = (productId: string) => {
+    const target = products.find((p) => p.id === productId);
     setProducts((prev) =>
       prev.map((p) => {
         if (p.id !== productId) return p;
@@ -1267,6 +1275,35 @@ export const EncarteSemanalWorkspace: React.FC = () => {
         };
       })
     );
+
+    if (target && !target.isPrincipal && !target.secondaryImage) {
+      const origDesc = target.originalDescription || target.description || "";
+      const origCode = target.originalCode || target.code || "";
+      void (async () => {
+        const bestVar = await findBestPrincipalVariationOnline(origDesc, origCode, products);
+        if (!bestVar) return;
+        const varPhoto =
+          (await fetchLocalFolderHandlePhotoForCode(bestVar.code)) ||
+          findLocalOrCachedPhotoForCode(bestVar.code) ||
+          (await fetchSingleDrivePhotoForCode(bestVar.code)) ||
+          resolveBestPhotoForCode(bestVar.code, bestVar.image);
+        if (!varPhoto) return;
+        const trimmedVar = (await trimEmptyMarginsSafe(varPhoto)) || varPhoto;
+        setProducts((prev) =>
+          prev.map((p) =>
+            p.id === productId && p.isPrincipal && !p.secondaryImage
+              ? {
+                  ...p,
+                  secondaryCode: bestVar.code,
+                  secondaryImage: trimmedVar,
+                  duplicatePhoto: false,
+                  scale2: p.scale,
+                }
+              : p
+          )
+        );
+      })();
+    }
   };
 
   const handleMoveProduct = (fromIndex: number, direction: "up" | "down") => {

@@ -611,6 +611,65 @@ export function findSemanalVariations(
     .map(({ code, description, image }) => ({ code, description, image }));
 }
 
+/**
+ * Busca em 2º plano (catálogo local + site Cescom) a melhor variação de um produto Principal
+ * para preencher automaticamente a 2ª foto.
+ */
+export async function findBestPrincipalVariationOnline(
+  origDesc: string,
+  origCode = "",
+  extraCatalog: Array<{ code?: string; description?: string; image?: string }> = []
+): Promise<{ code: string; description: string; image?: string } | null> {
+  const cleanDesc = cleanPrincipalDescription(origDesc);
+  if (!cleanDesc || cleanDesc.length < 3) return null;
+
+  const words = cleanDesc.split(/\s+/).filter((w) => w.length >= 2);
+  const shortQuery = words.slice(0, 2).join(" ");
+
+  const [onlineFull, onlineShort, onlineSelf] = await Promise.all([
+    searchCescomProductsOnline(cleanDesc, 10),
+    shortQuery && shortQuery !== cleanDesc
+      ? searchCescomProductsOnline(shortQuery, 12)
+      : Promise.resolve([]),
+    !getNormalizedVolumeAmount(origDesc) && origCode
+      ? fetchCescomProductOnline(origCode)
+      : Promise.resolve(null),
+  ]);
+
+  const effectiveDesc =
+    onlineSelf?.description && getNormalizedVolumeAmount(onlineSelf.description) > 0
+      ? onlineSelf.description
+      : origDesc;
+
+  const candidates = findSemanalVariations(effectiveDesc, origCode, [
+    ...extraCatalog,
+    ...getAllKnownProducts().map((p) => ({
+      code: p.code,
+      description: p.description,
+      image: p.image,
+    })),
+    ...onlineFull,
+    ...onlineShort,
+  ]).filter((c) => c.code.trim() && c.code.trim() !== origCode.trim());
+
+  if (candidates.length === 0) return null;
+
+  const targetVol = getNormalizedVolumeAmount(effectiveDesc);
+  const sameVol =
+    targetVol > 0
+      ? candidates.filter((c) => getNormalizedVolumeAmount(c.description) === targetVol)
+      : [];
+  const pool = sameVol.length > 0 ? sameVol : candidates;
+
+  const sorted = [...pool].sort((a, b) => {
+    const aSameBase = cleanPrincipalDescription(a.description) === cleanDesc ? 2 : 0;
+    const bSameBase = cleanPrincipalDescription(b.description) === cleanDesc ? 2 : 0;
+    return bSameBase - aSameBase;
+  });
+
+  return sorted[0] || null;
+}
+
 const NON_FOOD_KEYWORDS = [
   "AMACIANTE",
   "AGUA SANITARIA",

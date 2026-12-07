@@ -54,6 +54,7 @@ import {
 import {
   buildPrincipalDescriptionWithVolumes,
   findSemanalVariations,
+  findBestPrincipalVariationOnline,
   getAllKnownProducts,
   getNormalizedVolumeAmount,
 } from "@/lib/encarte-semanal-catalog";
@@ -1155,41 +1156,12 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
               };
               onSaveProduct(baseUpdated);
 
-              // Se ainda não houver uma 2ª foto distinta, busca automaticamente a variação do produto (mesma categoria e mesma volumetria)
-              if (!secondaryImage && cleanDesc.length >= 4) {
+              // Se ainda não houver uma 2ª foto distinta, busca automaticamente a variação do produto em 2º plano
+              if (!secondaryImage && cleanDesc.length >= 3) {
                 setIsSearchingSecCescom(true);
                 try {
-                  const targetVol =
-                    getNormalizedVolumeAmount(origDesc) ||
-                    (origCode
-                      ? getNormalizedVolumeAmount((await fetchCescomProductOnline(origCode))?.description || "")
-                      : 0);
-
-                  const rawOnlineVars = await searchCescomProductsOnline(cleanDesc, 10);
-                  const candidates = findSemanalVariations(origDesc, origCode, [
-                    ...(allProducts || []),
-                    ...getAllKnownProducts().map((p) => ({
-                      code: p.code,
-                      description: p.description,
-                      image: p.image,
-                    })),
-                    ...rawOnlineVars,
-                  ]).filter((c) => c.code.trim() && c.code.trim() !== origCode);
-
-                  if (candidates.length > 0) {
-                    const sameVolCandidates =
-                      targetVol > 0
-                        ? candidates.filter((c) => getNormalizedVolumeAmount(c.description) === targetVol)
-                        : [];
-                    const pool = sameVolCandidates.length > 0 ? sameVolCandidates : candidates;
-
-                    const sorted = [...pool].sort((a, b) => {
-                      const aSameBase = cleanPrincipalDescription(a.description) === cleanDesc ? 2 : 0;
-                      const bSameBase = cleanPrincipalDescription(b.description) === cleanDesc ? 2 : 0;
-                      return bSameBase - aSameBase;
-                    });
-
-                    const bestVar = sorted[0];
+                  const bestVar = await findBestPrincipalVariationOnline(origDesc, origCode, allProducts || []);
+                  if (bestVar) {
                     const varPhoto =
                       (await fetchLocalFolderHandlePhotoForCode(bestVar.code)) ||
                       findLocalOrCachedPhotoForCode(bestVar.code) ||
@@ -1197,31 +1169,29 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
                       resolveBestPhotoForCode(bestVar.code, bestVar.image);
 
                     if (varPhoto) {
-                      const trimmedVar = await trimEmptyMarginsSafe(varPhoto);
-                      if (trimmedVar) {
-                        if (activeSlotRef.current === targetSlot) {
-                          setSecondaryImage(trimmedVar);
-                          setDuplicatePhoto(false);
-                          setSecQuery(bestVar.code);
-                          setCopyToast(`⭐ Principal ativo! Variação ${bestVar.code} aplicada na Foto 2.`);
-                          if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
-                          copyToastTimerRef.current = setTimeout(() => setCopyToast(null), 4000);
-                        }
-                        const varPatch: Partial<EncarteSemanalProduct> = {
-                          secondaryCode: bestVar.code,
-                          secondaryImage: trimmedVar,
-                          duplicatePhoto: false,
-                          scale2: baseUpdated.scale,
-                        };
-                        if (onPatchProductById) {
-                          onPatchProductById(baseUpdated.id, varPatch);
-                        } else {
-                          onSaveProduct({
-                            ...baseUpdated,
-                            pageSlotIndex: targetSlot,
-                            ...varPatch,
-                          });
-                        }
+                      const trimmedVar = (await trimEmptyMarginsSafe(varPhoto)) || varPhoto;
+                      if (activeSlotRef.current === targetSlot) {
+                        setSecondaryImage(trimmedVar);
+                        setDuplicatePhoto(false);
+                        setSecQuery(bestVar.code);
+                        setCopyToast(`⭐ Principal ativo! Variação ${bestVar.code} aplicada na Foto 2.`);
+                        if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
+                        copyToastTimerRef.current = setTimeout(() => setCopyToast(null), 4000);
+                      }
+                      const varPatch: Partial<EncarteSemanalProduct> = {
+                        secondaryCode: bestVar.code,
+                        secondaryImage: trimmedVar,
+                        duplicatePhoto: false,
+                        scale2: baseUpdated.scale,
+                      };
+                      if (onPatchProductById) {
+                        onPatchProductById(baseUpdated.id, varPatch);
+                      } else {
+                        onSaveProduct({
+                          ...baseUpdated,
+                          pageSlotIndex: targetSlot,
+                          ...varPatch,
+                        });
                       }
                     }
                   }
