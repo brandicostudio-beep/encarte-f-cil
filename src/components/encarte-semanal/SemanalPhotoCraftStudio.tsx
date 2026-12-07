@@ -277,44 +277,52 @@ export const SemanalPhotoCraftToolRail: React.FC<ToolRailProps> = ({
 
   return (
     <div
-      className="w-11 shrink-0 bg-[#18181b] border border-neutral-800 rounded-xl py-2 flex flex-col items-center gap-1.5 self-stretch"
+      className="w-11 shrink-0 bg-[#1b1b1e] border border-neutral-800 rounded-lg py-2 flex flex-col items-center justify-between self-stretch"
       data-testid="semanal-photocraft-toolrail"
     >
-      {tools.map((t) => (
+      <div className="flex flex-col items-center gap-1">
+        {tools.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => onSelectTool(t.id)}
+            title={t.title}
+            data-testid={`semanal-tool-${t.id}`}
+            className={`w-8 h-8 rounded flex items-center justify-center transition-colors cursor-pointer ${
+              activeTool === t.id
+                ? "bg-blue-600/30 text-blue-300 border border-blue-500"
+                : "text-neutral-400 hover:text-white hover:bg-neutral-800"
+            }`}
+          >
+            {t.icon}
+          </button>
+        ))}
+        <div className="w-6 border-t border-neutral-800 my-1" />
         <button
-          key={t.id}
           type="button"
-          onClick={() => onSelectTool(t.id)}
-          title={t.title}
-          data-testid={`semanal-tool-${t.id}`}
-          className={`w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
-            activeTool === t.id
-              ? "bg-blue-600/30 text-blue-300 border border-blue-500"
-              : "text-neutral-400 hover:text-white hover:bg-neutral-800"
+          onClick={onRunAiCutout}
+          title="Recortar Fundo com IA (rembg + BiRefNet)"
+          className="w-8 h-8 rounded flex items-center justify-center text-purple-300 hover:bg-purple-500/20 cursor-pointer"
+        >
+          <Scissors className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          onClick={onToggleLayers}
+          title="Painel de Camadas"
+          className={`w-8 h-8 rounded flex items-center justify-center cursor-pointer ${
+            showLayersPanel ? "bg-amber-500/20 text-amber-300 border border-amber-500/50" : "text-neutral-400 hover:text-white hover:bg-neutral-800"
           }`}
         >
-          {t.icon}
+          <Layers className="h-4 w-4" />
         </button>
-      ))}
-      <div className="w-6 border-t border-neutral-800 my-1" />
-      <button
-        type="button"
-        onClick={onRunAiCutout}
-        title="Recortar Fundo com IA (rembg + BiRefNet)"
-        className="w-8 h-8 rounded-md flex items-center justify-center text-purple-300 hover:bg-purple-500/20 cursor-pointer"
-      >
-        <Scissors className="h-4 w-4" />
-      </button>
-      <button
-        type="button"
-        onClick={onToggleLayers}
-        title="Painel de Camadas"
-        className={`w-8 h-8 rounded-md flex items-center justify-center cursor-pointer ${
-          showLayersPanel ? "bg-amber-500/20 text-amber-300 border border-amber-500/50" : "text-neutral-400 hover:text-white hover:bg-neutral-800"
-        }`}
-      >
-        <Layers className="h-4 w-4" />
-      </button>
+      </div>
+
+      {/* Swatches Branco/Preto estilo PhotoCraft */}
+      <div className="relative w-7 h-7 mt-2" title="Cores de Máscara (Branco = Restaurar / Preto = Ocultar)">
+        <div className="absolute right-0 bottom-0 w-4 h-4 rounded-xs bg-white border border-neutral-600" />
+        <div className="absolute left-0 top-0 w-4 h-4 rounded-xs bg-black border border-neutral-500" />
+      </div>
     </div>
   );
 };
@@ -337,14 +345,17 @@ export const SemanalPhotoCraftLayersPanel: React.FC<LayersPanelProps> = ({
   onClose,
 }) => {
   return (
-    <aside
-      className="w-full lg:w-64 shrink-0 bg-[#18181b] border border-neutral-800 rounded-xl p-2.5 flex flex-col gap-2 lg:max-h-[calc(100vh-200px)] overflow-y-auto"
+    <div
+      className="w-full bg-[#1b1b1e] border border-neutral-800 rounded-lg p-2.5 flex flex-col gap-2 max-h-[320px] overflow-y-auto"
       data-testid="semanal-photocraft-layers"
     >
       <div className="flex items-center justify-between border-b border-neutral-800 pb-1.5">
-        <span className="text-xs font-bold text-neutral-200 flex items-center gap-1.5">
-          <Layers className="h-3.5 w-3.5 text-blue-400" /> Camadas da Página
-        </span>
+        <div className="flex items-center gap-2 text-[11px] font-bold">
+          <span className="text-white border-b-2 border-blue-500 pb-1 flex items-center gap-1">
+            <Layers className="h-3.5 w-3.5 text-blue-400" /> Camadas
+          </span>
+          <span className="text-neutral-500 pb-1">Canais</span>
+        </div>
         <button type="button" onClick={onClose} className="text-neutral-400 hover:text-white p-0.5 cursor-pointer">
           <X className="h-3.5 w-3.5" />
         </button>
@@ -407,7 +418,7 @@ export const SemanalPhotoCraftLayersPanel: React.FC<LayersPanelProps> = ({
           <span className="truncate font-semibold">Arte de Fundo (KV)</span>
         </div>
       </div>
-    </aside>
+    </div>
   );
 };
 
