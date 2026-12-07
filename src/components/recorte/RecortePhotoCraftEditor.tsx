@@ -1,0 +1,897 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  MousePointer2,
+  Move,
+  BoxSelect,
+  Paintbrush,
+  Eraser,
+  ZoomIn,
+  Eye,
+  EyeOff,
+  Undo2,
+  RotateCcw,
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  Sparkles,
+  Download,
+  Layers,
+  Check,
+  Loader2,
+  Trash2,
+  Crop,
+  ChevronDown,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+
+export type PhotoCraftTool = "move" | "select" | "mask" | "eraser" | "zoom";
+export type PhotoCraftViewMode = "split" | "cutout" | "mask-overlay" | "side-by-side";
+export type PhotoCraftBgMode = "checker" | "white" | "black" | "bordo";
+
+interface Props {
+  originalSrc: string;
+  cutoutSrc?: string;
+  isProcessing: boolean;
+  bgMode: PhotoCraftBgMode;
+  onChangeBgMode: (mode: PhotoCraftBgMode) => void;
+  onRunAiCutout: () => void;
+  onUpdateCutout: (dataUrl: string) => void;
+  onDownloadPng: () => void;
+  onUploadMore: () => void;
+}
+
+interface SelectionRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const CANVAS_SIZE = 720;
+
+export const RecortePhotoCraftEditor: React.FC<Props> = ({
+  originalSrc,
+  cutoutSrc,
+  isProcessing,
+  bgMode,
+  onChangeBgMode,
+  onRunAiCutout,
+  onUpdateCutout,
+  onDownloadPng,
+  onUploadMore,
+}) => {
+  const [tool, setTool] = useState<PhotoCraftTool>("move");
+  const [viewMode, setViewMode] = useState<PhotoCraftViewMode>("cutout");
+  const [showTransformControls, setShowTransformControls] = useState<boolean>(true);
+  const [autoSelectLayer, setAutoSelectLayer] = useState<"camada" | "grupo">("camada");
+  const [activeLayer, setActiveLayer] = useState<"cutout" | "mask" | "original">("cutout");
+  const [layerVisible, setLayerVisible] = useState({ cutout: true, mask: false, original: false });
+  const [cutoutOpacity, setCutoutOpacity] = useState<number>(100);
+  const [brushSize, setBrushSize] = useState<number>(28);
+  const [maskPaintMode, setMaskPaintMode] = useState<"restore" | "erase">("restore");
+  const [zoomPct, setZoomPct] = useState<number>(100);
+  const [splitPct, setSplitPct] = useState<number>(50);
+  const [openMenu, setOpenMenu] = useState<string | null>(null);
+
+  // Transform state for Move tool
+  const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [layerScale, setLayerScale] = useState<number>(1);
+  const [selection, setSelection] = useState<SelectionRect | null>(null);
+
+  // Offscreen working canvas for pixel editing (Eraser + Mask Restore) + Undo stack
+  const displayCanvasRef = useRef<HTMLCanvasElement>(null);
+  const workCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const origCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const undoStackRef = useRef<ImageData[]>([]);
+  const [undoCount, setUndoCount] = useState(0);
+
+  const imgBoxRef = useRef<{ x: number; y: number; w: number; h: number }>({
+    x: 60,
+    y: 60,
+    w: 600,
+    h: 600,
+  });
+
+  const dragRef = useRef<{
+    mode: "move" | "resize" | "draw" | "select";
+    startX: number;
+    startY: number;
+    startOffX: number;
+    startOffY: number;
+    startScale: number;
+    lastDrawX: number;
+    lastDrawY: number;
+  } | null>(null);
+
+  const loadImage = (src: string): Promise<HTMLImageElement> =>
+    new Promise((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = src;
+    });
+
+  // Render display canvas from workCanvas + origCanvas + viewMode + transform
+  const renderDisplay = useCallback(() => {
+    const canvas = displayCanvasRef.current;
+    const work = workCanvasRef.current;
+    const orig = origCanvasRef.current;
+    if (!canvas || !work) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+
+    const drawTransformed = (source: HTMLCanvasElement, alpha = 1) => {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const cx = CANVAS_SIZE / 2 + offset.x;
+      const cy = CANVAS_SIZE / 2 + offset.y;
+      ctx.translate(cx, cy);
+      ctx.scale(layerScale, layerScale);
+      ctx.drawImage(source, -CANVAS_SIZE / 2, -CANVAS_SIZE / 2);
+      ctx.restore();
+    };
+
+    if (viewMode === "side-by-side" && orig) {
+      if (layerVisible.original || true) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, CANVAS_SIZE / 2, CANVAS_SIZE);
+        ctx.clip();
+        ctx.drawImage(orig, 0, 0, CANVAS_SIZE / 2, CANVAS_SIZE);
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(CANVAS_SIZE / 2, 0, CANVAS_SIZE / 2, CANVAS_SIZE);
+      ctx.clip();
+      if (layerVisible.cutout) {
+        ctx.drawImage(work, CANVAS_SIZE / 2, 0, CANVAS_SIZE / 2, CANVAS_SIZE);
+      }
+      ctx.restore();
+      ctx.strokeStyle = "#fbbf24";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(CANVAS_SIZE / 2, 0);
+      ctx.lineTo(CANVAS_SIZE / 2, CANVAS_SIZE);
+      ctx.stroke();
+    } else {
+      if (orig && (layerVisible.original || viewMode === "mask-overlay")) {
+        drawTransformed(orig, viewMode === "mask-overlay" ? 0.45 : 1);
+      }
+
+      if (layerVisible.cutout) {
+        drawTransformed(work, cutoutOpacity / 100);
+      }
+
+      if (viewMode === "mask-overlay" || layerVisible.mask) {
+        // Rubylith mask tint over transparent pixels
+        ctx.save();
+        ctx.fillStyle = "rgba(239, 68, 68, 0.28)";
+        ctx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+        ctx.globalCompositeOperation = "destination-over";
+        ctx.restore();
+      }
+
+      if (viewMode === "split" && orig && cutoutSrc) {
+        const splitX = (CANVAS_SIZE * splitPct) / 100;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, splitX, CANVAS_SIZE);
+        ctx.clip();
+        ctx.fillStyle = "#0a0a0a";
+        ctx.fillRect(0, 0, splitX, CANVAS_SIZE);
+        drawTransformed(orig, 1);
+        ctx.restore();
+
+        ctx.strokeStyle = "#fbbf24";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(splitX, 0);
+        ctx.lineTo(splitX, CANVAS_SIZE);
+        ctx.stroke();
+      }
+    }
+
+    // Transform bounding box
+    if (showTransformControls && tool === "move" && viewMode !== "side-by-side") {
+      const b = imgBoxRef.current;
+      const cx = CANVAS_SIZE / 2 + offset.x;
+      const cy = CANVAS_SIZE / 2 + offset.y;
+      const bx = cx + (b.x - CANVAS_SIZE / 2) * layerScale;
+      const by = cy + (b.y - CANVAS_SIZE / 2) * layerScale;
+      const bw = b.w * layerScale;
+      const bh = b.h * layerScale;
+
+      ctx.save();
+      ctx.strokeStyle = "#3b82f6";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(bx, by, bw, bh);
+      const handles = [
+        [bx, by],
+        [bx + bw, by],
+        [bx, by + bh],
+        [bx + bw, by + bh],
+      ];
+      for (const [hx, hy] of handles) {
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = "#2563eb";
+        ctx.fillRect(hx - 4, hy - 4, 8, 8);
+        ctx.strokeRect(hx - 4, hy - 4, 8, 8);
+      }
+      ctx.restore();
+    }
+
+    // Selection marquee
+    if (selection && selection.w > 2 && selection.h > 2) {
+      ctx.save();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 4]);
+      ctx.strokeRect(selection.x, selection.y, selection.w, selection.h);
+      ctx.strokeStyle = "#3b82f6";
+      ctx.lineDashOffset = 5;
+      ctx.strokeRect(selection.x, selection.y, selection.w, selection.h);
+      ctx.restore();
+    }
+  }, [offset, layerScale, viewMode, layerVisible, cutoutOpacity, splitPct, showTransformControls, tool, selection, cutoutSrc]);
+
+  // Initialize offscreen canvases when image changes
+  useEffect(() => {
+    let active = true;
+    const init = async () => {
+      try {
+        const [origImg, workImg] = await Promise.all([
+          loadImage(originalSrc),
+          loadImage(cutoutSrc || originalSrc),
+        ]);
+        if (!active) return;
+
+        const pad = 48;
+        const maxDim = CANVAS_SIZE - pad * 2;
+        const scale = Math.min(maxDim / origImg.naturalWidth, maxDim / origImg.naturalHeight, 1);
+        const w = Math.round(origImg.naturalWidth * scale);
+        const h = Math.round(origImg.naturalHeight * scale);
+        const x = Math.round((CANVAS_SIZE - w) / 2);
+        const y = Math.round((CANVAS_SIZE - h) / 2);
+        imgBoxRef.current = { x, y, w, h };
+
+        const origC = document.createElement("canvas");
+        origC.width = CANVAS_SIZE;
+        origC.height = CANVAS_SIZE;
+        origC.getContext("2d")?.drawImage(origImg, x, y, w, h);
+        origCanvasRef.current = origC;
+
+        const workC = document.createElement("canvas");
+        workC.width = CANVAS_SIZE;
+        workC.height = CANVAS_SIZE;
+        workC.getContext("2d")?.drawImage(workImg, x, y, w, h);
+        workCanvasRef.current = workC;
+
+        undoStackRef.current = [];
+        setUndoCount(0);
+        setOffset({ x: 0, y: 0 });
+        setLayerScale(1);
+        setSelection(null);
+        renderDisplay();
+      } catch {
+        /* ignore load failure */
+      }
+    };
+    void init();
+    return () => {
+      active = false;
+    };
+  }, [originalSrc, cutoutSrc]);
+
+  useEffect(() => {
+    renderDisplay();
+  }, [renderDisplay]);
+
+  const pushUndo = () => {
+    const work = workCanvasRef.current;
+    if (!work) return;
+    const ctx = work.getContext("2d");
+    if (!ctx) return;
+    undoStackRef.current = [...undoStackRef.current.slice(-19), ctx.getImageData(0, 0, CANVAS_SIZE, CANVAS_SIZE)];
+    setUndoCount(undoStackRef.current.length);
+  };
+
+  const commitWorkCanvasToParent = () => {
+    const work = workCanvasRef.current;
+    if (!work) return;
+    const b = imgBoxRef.current;
+    const out = document.createElement("canvas");
+    out.width = b.w;
+    out.height = b.h;
+    out.getContext("2d")?.drawImage(work, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h);
+    onUpdateCutout(out.toDataURL("image/png"));
+  };
+
+  const handleUndo = () => {
+    const work = workCanvasRef.current;
+    const prev = undoStackRef.current.pop();
+    if (!work || !prev) return;
+    work.getContext("2d")?.putImageData(prev, 0, 0);
+    setUndoCount(undoStackRef.current.length);
+    renderDisplay();
+    commitWorkCanvasToParent();
+  };
+
+  const canvasCoords = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * CANVAS_SIZE;
+    const y = ((e.clientY - rect.top) / rect.height) * CANVAS_SIZE;
+    return { x, y };
+  };
+
+  const toWorkCoords = (cx: number, cy: number) => ({
+    x: (cx - (CANVAS_SIZE / 2 + offset.x)) / layerScale + CANVAS_SIZE / 2,
+    y: (cy - (CANVAS_SIZE / 2 + offset.y)) / layerScale + CANVAS_SIZE / 2,
+  });
+
+  const paintBrushAt = (x1: number, y1: number, x2: number, y2: number, mode: "erase" | "restore") => {
+    const work = workCanvasRef.current;
+    const orig = origCanvasRef.current;
+    if (!work) return;
+    const ctx = work.getContext("2d");
+    if (!ctx) return;
+
+    const p1 = toWorkCoords(x1, y1);
+    const p2 = toWorkCoords(x2, y2);
+    const radius = (brushSize / 2) / layerScale;
+
+    if (mode === "erase") {
+      ctx.save();
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = radius * 2;
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.stroke();
+      ctx.restore();
+    } else if (orig) {
+      const steps = Math.max(1, Math.ceil(Math.hypot(p2.x - p1.x, p2.y - p1.y) / Math.max(2, radius * 0.3)));
+      for (let i = 0; i <= steps; i++) {
+        const px = p1.x + ((p2.x - p1.x) * i) / steps;
+        const py = p1.y + ((p2.y - p1.y) * i) / steps;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(px, py, radius, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.drawImage(orig, 0, 0);
+        ctx.restore();
+      }
+    }
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (tool === "zoom") {
+      setZoomPct((z) => (z === 100 ? 150 : z === 150 ? 75 : 100));
+      return;
+    }
+    const { x, y } = canvasCoords(e);
+    e.currentTarget.setPointerCapture(e.pointerId);
+
+    if (tool === "move") {
+      const b = imgBoxRef.current;
+      const cx = CANVAS_SIZE / 2 + offset.x;
+      const cy = CANVAS_SIZE / 2 + offset.y;
+      const brX = cx + (b.x + b.w - CANVAS_SIZE / 2) * layerScale;
+      const brY = cy + (b.y + b.h - CANVAS_SIZE / 2) * layerScale;
+      const nearCorner = showTransformControls && Math.hypot(x - brX, y - brY) < 18;
+      dragRef.current = {
+        mode: nearCorner ? "resize" : "move",
+        startX: x,
+        startY: y,
+        startOffX: offset.x,
+        startOffY: offset.y,
+        startScale: layerScale,
+        lastDrawX: x,
+        lastDrawY: y,
+      };
+    } else if (tool === "select") {
+      setSelection({ x, y, w: 0, h: 0 });
+      dragRef.current = {
+        mode: "select",
+        startX: x,
+        startY: y,
+        startOffX: 0,
+        startOffY: 0,
+        startScale: 1,
+        lastDrawX: x,
+        lastDrawY: y,
+      };
+    } else if (tool === "eraser" || tool === "mask") {
+      pushUndo();
+      const mode = tool === "eraser" ? "erase" : maskPaintMode;
+      paintBrushAt(x, y, x, y, mode);
+      renderDisplay();
+      dragRef.current = {
+        mode: "draw",
+        startX: x,
+        startY: y,
+        startOffX: 0,
+        startOffY: 0,
+        startScale: 1,
+        lastDrawX: x,
+        lastDrawY: y,
+      };
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const d = dragRef.current;
+    if (!d) return;
+    const { x, y } = canvasCoords(e);
+
+    if (d.mode === "move") {
+      setOffset({ x: d.startOffX + (x - d.startX), y: d.startOffY + (y - d.startY) });
+    } else if (d.mode === "resize") {
+      const delta = (x - d.startX + (y - d.startY)) / 260;
+      setLayerScale(Math.max(0.25, Math.min(2.5, Number((d.startScale + delta).toFixed(2)))));
+    } else if (d.mode === "select") {
+      setSelection({
+        x: Math.min(d.startX, x),
+        y: Math.min(d.startY, y),
+        w: Math.abs(x - d.startX),
+        h: Math.abs(y - d.startY),
+      });
+    } else if (d.mode === "draw") {
+      const mode = tool === "eraser" ? "erase" : maskPaintMode;
+      paintBrushAt(d.lastDrawX, d.lastDrawY, x, y, mode);
+      d.lastDrawX = x;
+      d.lastDrawY = y;
+      renderDisplay();
+    }
+  };
+
+  const handlePointerUp = () => {
+    const d = dragRef.current;
+    dragRef.current = null;
+    if (d?.mode === "draw") {
+      commitWorkCanvasToParent();
+    }
+  };
+
+  const applySelectionAction = (action: "keep" | "erase") => {
+    const work = workCanvasRef.current;
+    if (!work || !selection || selection.w < 4 || selection.h < 4) return;
+    pushUndo();
+    const ctx = work.getContext("2d");
+    if (!ctx) return;
+
+    const tl = toWorkCoords(selection.x, selection.y);
+    const br = toWorkCoords(selection.x + selection.w, selection.y + selection.h);
+    const sx = tl.x;
+    const sy = tl.y;
+    const sw = br.x - tl.x;
+    const sh = br.y - tl.y;
+
+    if (action === "erase") {
+      ctx.clearRect(sx, sy, sw, sh);
+    } else {
+      const snap = ctx.getImageData(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+      const tmp = document.createElement("canvas");
+      tmp.width = CANVAS_SIZE;
+      tmp.height = CANVAS_SIZE;
+      tmp.getContext("2d")?.putImageData(snap, 0, 0);
+      ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+      ctx.drawImage(tmp, sx, sy, sw, sh, sx, sy, sw, sh);
+    }
+    setSelection(null);
+    renderDisplay();
+    commitWorkCanvasToParent();
+  };
+
+  const bgPreviewStyle: React.CSSProperties =
+    bgMode === "white"
+      ? { backgroundColor: "#ffffff" }
+      : bgMode === "black"
+      ? { backgroundColor: "#000000" }
+      : bgMode === "bordo"
+      ? { backgroundColor: "#3a0408" }
+      : {
+          backgroundImage:
+            "linear-gradient(45deg, #262626 25%, transparent 25%), linear-gradient(-45deg, #262626 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #262626 75%), linear-gradient(-45deg, transparent 75%, #262626 75%)",
+          backgroundSize: "20px 20px",
+          backgroundPosition: "0 0, 0 10px, 10px -10px, -10px 0",
+          backgroundColor: "#171717",
+        };
+
+  const toolButtons: Array<{ id: PhotoCraftTool; label: string; key: string; icon: React.ReactNode }> = [
+    { id: "move", label: "Mover Objeto (V)", key: "V", icon: <Move className="h-4 w-4" /> },
+    { id: "select", label: "Seleção de Objeto (W)", key: "W", icon: <BoxSelect className="h-4 w-4" /> },
+    { id: "mask", label: "Máscara para Recorte (B)", key: "B", icon: <Paintbrush className="h-4 w-4" /> },
+    { id: "eraser", label: "Borracha (E)", key: "E", icon: <Eraser className="h-4 w-4" /> },
+    { id: "zoom", label: "Zoom (Z)", key: "Z", icon: <ZoomIn className="h-4 w-4" /> },
+  ];
+
+  return (
+    <div className="flex-1 flex flex-col bg-[#141414] border border-neutral-800 rounded-xl overflow-hidden select-none">
+      {/* 1. Cabeçalho Menu PhotoCraft */}
+      <div className="bg-[#1b1b1d] border-b border-neutral-800 px-3 py-1 flex items-center justify-between gap-2 text-[11px] relative">
+        <div className="flex items-center gap-1">
+          {(["Arquivo", "Editar", "Camada", "Selecionar", "Exibir"] as const).map((menu) => (
+            <div key={menu} className="relative">
+              <button
+                type="button"
+                onClick={() => setOpenMenu((m) => (m === menu ? null : menu))}
+                className={`px-2 py-1 rounded hover:bg-neutral-800 text-neutral-200 font-medium ${
+                  openMenu === menu ? "bg-neutral-800 text-white" : ""
+                }`}
+              >
+                {menu}
+              </button>
+              {openMenu === menu && (
+                <div
+                  onMouseLeave={() => setOpenMenu(null)}
+                  className="absolute left-0 top-full mt-0.5 w-52 bg-[#232326] border border-neutral-700 rounded-md shadow-2xl z-50 py-1 text-xs"
+                >
+                  {menu === "Arquivo" && (
+                    <>
+                      <button type="button" onClick={() => { setOpenMenu(null); onUploadMore(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Subir Foto(s)...</button>
+                      <button type="button" onClick={() => { setOpenMenu(null); onDownloadPng(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Exportar PNG Sem Fundo</button>
+                    </>
+                  )}
+                  {menu === "Editar" && (
+                    <>
+                      <button type="button" disabled={undoCount === 0} onClick={() => { setOpenMenu(null); handleUndo(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Desfazer Edição ({undoCount})</button>
+                      <button type="button" onClick={() => { setOpenMenu(null); setOffset({ x: 0, y: 0 }); setLayerScale(1); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Resetar Posição / Escala</button>
+                      <button type="button" onClick={() => { setOpenMenu(null); onRunAiCutout(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Recortar Novamente com IA</button>
+                    </>
+                  )}
+                  {menu === "Camada" && (
+                    <>
+                      <button type="button" onClick={() => { setOpenMenu(null); setLayerVisible((v) => ({ ...v, cutout: !v.cutout })); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">{layerVisible.cutout ? "Ocultar Recorte" : "Mostrar Recorte"}</button>
+                      <button type="button" onClick={() => { setOpenMenu(null); setLayerVisible((v) => ({ ...v, original: !v.original })); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">{layerVisible.original ? "Ocultar Original" : "Mostrar Original"}</button>
+                      <button type="button" onClick={() => { setOpenMenu(null); setTool("mask"); setActiveLayer("mask"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Editar Máscara de Recorte</button>
+                    </>
+                  )}
+                  {menu === "Selecionar" && (
+                    <>
+                      <button type="button" onClick={() => { setOpenMenu(null); setTool("select"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Ferramenta Seleção de Objeto</button>
+                      <button type="button" disabled={!selection} onClick={() => { setOpenMenu(null); applySelectionAction("keep"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Manter Apenas Seleção</button>
+                      <button type="button" disabled={!selection} onClick={() => { setOpenMenu(null); applySelectionAction("erase"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Apagar Área Selecionada</button>
+                      <button type="button" onClick={() => { setOpenMenu(null); setSelection(null); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Limpar Seleção</button>
+                    </>
+                  )}
+                  {menu === "Exibir" && (
+                    <>
+                      <button type="button" onClick={() => { setOpenMenu(null); setViewMode("cutout"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Somente Recorte</button>
+                      <button type="button" onClick={() => { setOpenMenu(null); setViewMode("split"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Comparador Antes / Depois</button>
+                      <button type="button" onClick={() => { setOpenMenu(null); setViewMode("mask-overlay"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Sobreposição de Máscara</button>
+                      <button type="button" onClick={() => { setOpenMenu(null); setViewMode("side-by-side"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Lado a Lado</button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="text-[10px] text-neutral-400 hidden sm:inline">Formato de Visualização:</span>
+          <select
+            value={viewMode}
+            onChange={(e) => setViewMode(e.target.value as PhotoCraftViewMode)}
+            className="h-6 rounded bg-neutral-900 border border-neutral-700 px-2 text-[11px] text-amber-300 font-semibold"
+            data-testid="select-photocraft-view-mode"
+          >
+            <option value="cutout">Somente Recorte</option>
+            <option value="split">Comparador Antes/Depois</option>
+            <option value="mask-overlay">Máscara de Recorte</option>
+            <option value="side-by-side">Lado a Lado</option>
+          </select>
+        </div>
+      </div>
+
+      {/* 2. Sub-barra de Opções Contextuais (Estilo PhotoCraft) */}
+      <div className="bg-[#212124] border-b border-neutral-800 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div className="flex flex-wrap items-center gap-3">
+          {tool === "move" && (
+            <>
+              <div className="flex items-center gap-1.5">
+                <span className="text-neutral-400">Seleção automática:</span>
+                <select
+                  value={autoSelectLayer}
+                  onChange={(e) => setAutoSelectLayer(e.target.value as "camada" | "grupo")}
+                  className="h-6 rounded bg-neutral-900 border border-neutral-700 px-1.5 text-[11px] text-neutral-200"
+                >
+                  <option value="camada">Camada</option>
+                  <option value="grupo">Grupo</option>
+                </select>
+              </div>
+              <label className="flex items-center gap-1.5 cursor-pointer text-neutral-300">
+                <input
+                  type="checkbox"
+                  checked={showTransformControls}
+                  onChange={(e) => setShowTransformControls(e.target.checked)}
+                  className="accent-blue-500"
+                />
+                Mostrar controles de transformação
+              </label>
+              <div className="flex items-center gap-1 border-l border-neutral-700 pl-2">
+                <button type="button" onClick={() => setOffset((o) => ({ ...o, x: 0 }))} title="Centralizar Horizontal" className="p-1 rounded hover:bg-neutral-700 text-neutral-300">
+                  <AlignCenterHorizontal className="h-3.5 w-3.5" />
+                </button>
+                <button type="button" onClick={() => setOffset((o) => ({ ...o, y: 0 }))} title="Centralizar Vertical" className="p-1 rounded hover:bg-neutral-700 text-neutral-300">
+                  <AlignCenterVertical className="h-3.5 w-3.5" />
+                </button>
+                <button type="button" onClick={() => { setOffset({ x: 0, y: 0 }); setLayerScale(1); }} title="Resetar Posição" className="p-1 rounded hover:bg-neutral-700 text-neutral-300">
+                  <RotateCcw className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </>
+          )}
+
+          {(tool === "mask" || tool === "eraser") && (
+            <>
+              <div className="flex items-center gap-2">
+                <span className="text-neutral-400">Pincel:</span>
+                <input
+                  type="range"
+                  min={6}
+                  max={80}
+                  value={brushSize}
+                  onChange={(e) => setBrushSize(Number(e.target.value))}
+                  className="w-24 accent-blue-500"
+                />
+                <span className="font-mono text-amber-300 w-9">{brushSize}px</span>
+              </div>
+              {tool === "mask" && (
+                <div className="flex items-center gap-1 border-l border-neutral-700 pl-2">
+                  <button
+                    type="button"
+                    onClick={() => setMaskPaintMode("restore")}
+                    className={`px-2 py-0.5 rounded text-[10.5px] font-bold ${
+                      maskPaintMode === "restore" ? "bg-emerald-600 text-white" : "bg-neutral-800 text-neutral-300"
+                    }`}
+                  >
+                    Restaurar (Branco)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMaskPaintMode("erase")}
+                    className={`px-2 py-0.5 rounded text-[10.5px] font-bold ${
+                      maskPaintMode === "erase" ? "bg-rose-600 text-white" : "bg-neutral-800 text-neutral-300"
+                    }`}
+                  >
+                    Ocultar (Preto)
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+
+          {tool === "select" && (
+            <div className="flex items-center gap-1.5">
+              <span className="text-neutral-400">Arraste para selecionar o objeto:</span>
+              {selection && selection.w > 4 && (
+                <>
+                  <button type="button" onClick={() => applySelectionAction("keep")} className="px-2 py-0.5 rounded bg-blue-600 text-white font-bold">
+                    <Crop className="h-3 w-3 inline mr-1" />Manter Seleção
+                  </button>
+                  <button type="button" onClick={() => applySelectionAction("erase")} className="px-2 py-0.5 rounded bg-rose-600 text-white font-bold">
+                    <Trash2 className="h-3 w-3 inline mr-1" />Apagar Seleção
+                  </button>
+                  <button type="button" onClick={() => setSelection(null)} className="px-2 py-0.5 rounded bg-neutral-800 text-neutral-300">
+                    Limpar
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={undoCount === 0}
+            onClick={handleUndo}
+            className="px-2 py-1 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 disabled:opacity-40 flex items-center gap-1"
+          >
+            <Undo2 className="h-3.5 w-3.5" /> Desfazer
+          </button>
+          <Button type="button" size="sm" variant="outline" onClick={onRunAiCutout} disabled={isProcessing} className="h-6 px-2 text-[11px] bg-neutral-900 border-neutral-700 text-amber-300">
+            <Sparkles className="h-3 w-3 mr-1" /> Recortar IA
+          </Button>
+          <Button type="button" size="sm" onClick={onDownloadPng} disabled={!cutoutSrc} className="h-6 px-2 text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold">
+            <Download className="h-3 w-3 mr-1" /> PNG
+          </Button>
+        </div>
+      </div>
+
+      {/* 3. Área Principal: Barra Esquerda de Ferramentas + Canvas + Painel de Camadas */}
+      <div className="flex-1 flex min-h-[460px]">
+        {/* Barra de Ferramentas Vertical (Estilo PhotoCraft) */}
+        <div className="w-11 bg-[#1b1b1d] border-r border-neutral-800 py-2 flex flex-col items-center gap-1 shrink-0">
+          {toolButtons.map((tb) => (
+            <button
+              key={tb.id}
+              type="button"
+              onClick={() => setTool(tb.id)}
+              title={tb.label}
+              data-testid={`tool-${tb.id}`}
+              className={`w-8 h-8 rounded flex items-center justify-center transition-colors relative ${
+                tool === tb.id
+                  ? "bg-blue-600/25 text-blue-300 border border-blue-500"
+                  : "text-neutral-400 hover:text-white hover:bg-neutral-800"
+              }`}
+            >
+              {tb.icon}
+            </button>
+          ))}
+        </div>
+
+        {/* Canvas Central */}
+        <div className="flex-1 flex flex-col bg-[#0f0f10] overflow-hidden">
+          <div className="flex-1 flex items-center justify-center p-3 overflow-auto">
+            <div
+              style={{ ...bgPreviewStyle, width: `${(500 * zoomPct) / 100}px`, height: `${(500 * zoomPct) / 100}px` }}
+              className="relative rounded-lg border border-neutral-800 shadow-2xl overflow-hidden shrink-0"
+            >
+              {isProcessing && (
+                <div className="absolute inset-0 bg-black/65 z-30 flex flex-col items-center justify-center gap-2">
+                  <Loader2 className="h-8 w-8 text-purple-400 animate-spin" />
+                  <span className="text-xs font-bold text-white">Processando recorte IA...</span>
+                </div>
+              )}
+              <canvas
+                ref={displayCanvasRef}
+                width={CANVAS_SIZE}
+                height={CANVAS_SIZE}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                className={`w-full h-full ${
+                  tool === "move"
+                    ? "cursor-move"
+                    : tool === "select"
+                    ? "cursor-crosshair"
+                    : tool === "zoom"
+                    ? "cursor-zoom-in"
+                    : "cursor-crosshair"
+                }`}
+              />
+            </div>
+          </div>
+
+          {viewMode === "split" && cutoutSrc && (
+            <div className="px-4 py-1.5 bg-[#18181a] border-t border-neutral-800 flex items-center gap-3 text-xs">
+              <span className="text-neutral-400">Original</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={splitPct}
+                onChange={(e) => setSplitPct(Number(e.target.value))}
+                className="flex-1 accent-amber-400"
+              />
+              <span className="text-emerald-400">Recortado</span>
+            </div>
+          )}
+        </div>
+
+        {/* Painel Direito: Camadas & Fundo */}
+        <aside className="w-56 bg-[#18181a] border-l border-neutral-800 p-2.5 flex flex-col gap-3 shrink-0">
+          <div className="flex items-center justify-between text-[11px] font-bold text-neutral-300 border-b border-neutral-800 pb-1.5">
+            <span className="flex items-center gap-1.5">
+              <Layers className="h-3.5 w-3.5 text-blue-400" /> Camadas
+            </span>
+            <span className="text-[10px] font-mono text-neutral-400">{zoomPct}%</span>
+          </div>
+
+          <div className="space-y-1.5 text-[11px]">
+            {/* Camada Produto Recortado */}
+            <div
+              onClick={() => setActiveLayer("cutout")}
+              className={`flex items-center gap-2 p-1.5 rounded border cursor-pointer ${
+                activeLayer === "cutout" ? "bg-blue-600/20 border-blue-500/60" : "bg-neutral-900 border-neutral-800"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); setLayerVisible((v) => ({ ...v, cutout: !v.cutout })); }}
+                className="text-neutral-300 hover:text-white"
+              >
+                {layerVisible.cutout ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5 text-neutral-600" />}
+              </button>
+              <div className="min-w-0 flex-1">
+                <p className="font-bold text-neutral-100 truncate">Produto Recortado</p>
+                <p className="text-[9.5px] text-neutral-400">Opacidade {cutoutOpacity}%</p>
+              </div>
+            </div>
+
+            {/* Camada Máscara para Recorte */}
+            <div
+              onClick={() => { setActiveLayer("mask"); setTool("mask"); }}
+              className={`flex items-center gap-2 p-1.5 rounded border cursor-pointer ${
+                activeLayer === "mask" ? "bg-rose-600/20 border-rose-500/60" : "bg-neutral-900 border-neutral-800"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setViewMode((m) => (m === "mask-overlay" ? "cutout" : "mask-overlay"));
+                }}
+                className="text-neutral-300 hover:text-white"
+                title="Mostrar/Ocultar Máscara Vermelha"
+              >
+                {viewMode === "mask-overlay" ? <Eye className="h-3.5 w-3.5 text-rose-400" /> : <EyeOff className="h-3.5 w-3.5 text-neutral-500" />}
+              </button>
+              <div className="min-w-0 flex-1">
+                <p className="font-bold text-neutral-200 truncate">Máscara de Recorte</p>
+                <p className="text-[9.5px] text-neutral-400">Pincel Restaurar / Apagar</p>
+              </div>
+            </div>
+
+            {/* Camada Original */}
+            <div
+              onClick={() => setActiveLayer("original")}
+              className={`flex items-center gap-2 p-1.5 rounded border cursor-pointer ${
+                activeLayer === "original" ? "bg-amber-600/20 border-amber-500/60" : "bg-neutral-900 border-neutral-800"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); setLayerVisible((v) => ({ ...v, original: !v.original })); }}
+                className="text-neutral-300 hover:text-white"
+              >
+                {layerVisible.original ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5 text-neutral-600" />}
+              </button>
+              <div className="min-w-0 flex-1">
+                <p className="font-bold text-neutral-200 truncate">Original (Fundo)</p>
+                <p className="text-[9.5px] text-neutral-400">Referência</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-1 pt-2 border-t border-neutral-800 text-[11px]">
+            <div className="flex justify-between text-neutral-400">
+              <span>Opacidade</span>
+              <span>{cutoutOpacity}%</span>
+            </div>
+            <input
+              type="range"
+              min={10}
+              max={100}
+              value={cutoutOpacity}
+              onChange={(e) => setCutoutOpacity(Number(e.target.value))}
+              className="w-full accent-blue-500"
+            />
+          </div>
+
+          <div className="space-y-1.5 pt-2 border-t border-neutral-800 text-[11px]">
+            <span className="text-neutral-400 font-semibold block">Fundo / Visualização</span>
+            <div className="grid grid-cols-2 gap-1">
+              {(
+                [
+                  { id: "checker", label: "Transparente" },
+                  { id: "white", label: "Branco" },
+                  { id: "black", label: "Preto" },
+                  { id: "bordo", label: "Bordô" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onChangeBgMode(opt.id)}
+                  className={`px-2 py-1 rounded text-[10.5px] font-semibold ${
+                    bgMode === opt.id ? "bg-purple-600 text-white" : "bg-neutral-900 border border-neutral-800 text-neutral-300"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+};

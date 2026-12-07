@@ -26,6 +26,7 @@ import {
   loadStoredCatalog,
   saveStoredCatalog,
 } from "@/lib/encarte-semanal-storage";
+import { RecortePhotoCraftEditor } from "@/components/recorte/RecortePhotoCraftEditor";
 
 export const Route = createFileRoute("/recorte")({
   component: RecorteStudioPage,
@@ -543,116 +544,32 @@ function RecorteStudioPage() {
               </p>
             </div>
           ) : (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs text-neutral-400 mr-1">Fundo:</span>
-                  {(
-                    [
-                      { id: "checker", label: "Transparente" },
-                      { id: "white", label: "Branco" },
-                      { id: "black", label: "Preto" },
-                      { id: "bordo", label: "Bordô Cescom" },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setBgMode(opt.id)}
-                      className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer ${
-                        bgMode === opt.id
-                          ? "bg-purple-600 text-white"
-                          : "bg-neutral-900 border border-neutral-800 text-neutral-300 hover:text-white"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      void processSingleImage(selectedItem.id, selectedItem.originalSrc, model)
-                    }
-                    disabled={selectedItem.status === "processing"}
-                    className="h-8 bg-neutral-900 border-neutral-700 text-amber-300 hover:text-white text-xs"
-                  >
-                    <Sparkles className="h-3.5 w-3.5 mr-1.5" />
-                    Recortar Esta
-                  </Button>
-
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => handleDownloadPng(selectedItem)}
-                    disabled={!selectedItem.cutoutSrc}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs h-8"
-                  >
-                    <Download className="h-3.5 w-3.5 mr-1.5" />
-                    Baixar PNG
-                  </Button>
-                </div>
-              </div>
-
-              <div
-                style={bgPreviewStyle}
-                className="relative flex-1 min-h-[420px] rounded-xl border border-neutral-800 overflow-hidden flex items-center justify-center select-none"
-              >
-                {selectedItem.status === "processing" && (
-                  <div className="absolute inset-0 bg-black/60 z-30 flex flex-col items-center justify-center gap-2">
-                    <Loader2 className="h-8 w-8 text-purple-400 animate-spin" />
-                    <span className="text-xs font-bold text-white">
-                      Recortando com {model}...
-                    </span>
-                  </div>
-                )}
-
-                <img
-                  src={selectedItem.cutoutSrc || selectedItem.originalSrc}
-                  alt="Recortada"
-                  className="max-h-[500px] max-w-full object-contain pointer-events-none"
-                />
-
-                {selectedItem.cutoutSrc && (
-                  <div
-                    style={{ clipPath: `inset(0 ${100 - sliderPct}% 0 0)` }}
-                    className="absolute inset-0 flex items-center justify-center bg-neutral-950/95 pointer-events-none"
-                  >
-                    <img
-                      src={selectedItem.originalSrc}
-                      alt="Original"
-                      className="max-h-[500px] max-w-full object-contain"
-                    />
-                  </div>
-                )}
-
-                {selectedItem.cutoutSrc && (
-                  <div
-                    style={{ left: `${sliderPct}%` }}
-                    className="absolute top-0 bottom-0 w-0.5 bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)] z-20 pointer-events-none"
-                  />
-                )}
-              </div>
-
-              {selectedItem.cutoutSrc && (
-                <div className="flex items-center gap-3 text-xs text-neutral-400">
-                  <span className="font-semibold text-neutral-300">Original</span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={sliderPct}
-                    onChange={(e) => setSliderPct(Number(e.target.value))}
-                    className="flex-1 accent-purple-500 cursor-pointer"
-                  />
-                  <span className="font-semibold text-emerald-400">Sem Fundo</span>
-                </div>
-              )}
-            </>
+            <RecortePhotoCraftEditor
+              originalSrc={selectedItem.originalSrc}
+              cutoutSrc={selectedItem.cutoutSrc}
+              isProcessing={selectedItem.status === "processing"}
+              bgMode={bgMode}
+              onChangeBgMode={setBgMode}
+              onRunAiCutout={() =>
+                void processSingleImage(selectedItem.id, selectedItem.originalSrc, model)
+              }
+              onUpdateCutout={(dataUrl) =>
+                setItems((prev) =>
+                  prev.map((it) =>
+                    it.id === selectedItem.id
+                      ? {
+                          ...it,
+                          cutoutSrc: dataUrl,
+                          status: "done",
+                          engineUsed: it.engineUsed || "PhotoCraft Manual",
+                        }
+                      : it
+                  )
+                )
+              }
+              onDownloadPng={() => handleDownloadPng(selectedItem)}
+              onUploadMore={() => fileInputRef.current?.click()}
+            />
           )}
         </main>
       </div>
