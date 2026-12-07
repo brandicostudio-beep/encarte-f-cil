@@ -1307,9 +1307,9 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
                 ×
               </button>
             </div>
-            {suggestions.map((item) => (
+            {suggestions.map((item, idx) => (
               <button
-                key={`${item.code}-${item.description}`}
+                key={`${item.code}-${idx}`}
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => handleSelectSuggestion(item)}

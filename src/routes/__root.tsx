@@ -131,8 +131,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="pt-BR" translate="no">
       <head>
+        <meta name="google" content="notranslate" />
         <HeadContent />
       </head>
       <body>
@@ -163,17 +164,15 @@ function RootComponent() {
       ];
       selectors.forEach((sel) => {
         document.querySelectorAll(sel).forEach((el) => {
-          (el as HTMLElement).style.display = "none";
-          el.remove();
+          (el as HTMLElement).style.setProperty("display", "none", "important");
         });
       });
 
-      // Remove any element whose text content includes 'Edit with Lovable'
-      document.querySelectorAll("a, button, div, span").forEach((el) => {
+      // Oculta sem remover nós da árvore para nunca quebrar a reconciliação do React (removeChild)
+      document.querySelectorAll("a, button").forEach((el) => {
         const text = el.textContent?.trim().toLowerCase() || "";
         if (text === "edit with lovable" || text.includes("edit with lovable")) {
-          (el as HTMLElement).style.display = "none";
-          el.remove();
+          (el as HTMLElement).style.setProperty("display", "none", "important");
         }
       });
     };

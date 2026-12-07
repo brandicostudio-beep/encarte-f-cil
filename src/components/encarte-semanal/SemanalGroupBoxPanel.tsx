@@ -424,9 +424,9 @@ export const SemanalGroupBoxPanel: React.FC<Props> = ({ product, allProducts, on
 
               {showSearchDropdown && searchSuggestions.length > 0 && (
                 <div className="absolute left-0 right-0 top-full mt-1 bg-[#181818] border border-amber-500/40 rounded-md shadow-2xl z-50 max-h-44 overflow-y-auto divide-y divide-neutral-800">
-                  {searchSuggestions.map((s) => (
+                  {searchSuggestions.map((s, idx) => (
                     <button
-                      key={`${s.code}-${s.description}`}
+                      key={`${s.code}-${idx}`}
                       type="button"
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => void resolveAndAddItem(s.code, s.description, s.image)}
