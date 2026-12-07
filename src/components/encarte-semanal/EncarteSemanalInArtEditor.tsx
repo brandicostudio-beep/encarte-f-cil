@@ -1259,6 +1259,8 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
         <div className="relative">
           <Input
             id="inArtCode"
+            name="semanal-code-search"
+            autoComplete="off"
             ref={codeInputRef}
             value={codeQuery}
             onChange={(e) => {
@@ -1272,7 +1274,13 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
               }
             }}
             onBlur={() => {
-              setTimeout(() => setShowSuggestions(false), 150);
+              setTimeout(() => {
+                setShowSuggestions(false);
+                const trimmed = codeQuery.trim();
+                if (trimmed && trimmed !== (product?.code || "").trim()) {
+                  void handleApplyManualCode(false);
+                }
+              }, 160);
             }}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
@@ -1373,6 +1381,8 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
         <div className="relative">
           <Input
             id="inArtSecondaryCode"
+            name="semanal-sec-code-search"
+            autoComplete="off"
             value={secQuery}
             onChange={(e) => {
               const val = e.target.value;

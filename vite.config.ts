@@ -101,14 +101,16 @@ export default defineConfig({
               try {
                 const parsedUrl = new URL(req.url, "http://localhost");
                 const code = parsedUrl.searchParams.get("code")?.trim();
+                const query = parsedUrl.searchParams.get("q")?.trim();
                 res.setHeader("Content-Type", "application/json");
                 res.setHeader("Access-Control-Allow-Origin", "*");
-                if (!code) {
+                if (!code && !query) {
                   res.statusCode = 400;
-                  res.end(JSON.stringify({ ok: false, error: "Missing code" }));
+                  res.end(JSON.stringify({ ok: false, error: "Missing code or q" }));
                   return;
                 }
-                const upstream = await fetch(`https://www.cescom.com.br/busca?s=${encodeURIComponent(code)}`, {
+                const searchTerm = code || query || "";
+                const upstream = await fetch(`https://www.cescom.com.br/busca?s=${encodeURIComponent(searchTerm)}`, {
                   headers: {
                     "User-Agent":
                       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
@@ -117,6 +119,38 @@ export default defineConfig({
                 const html = await upstream.text();
                 const { parse } = await import("node-html-parser");
                 const root = parse(html);
+
+                if (query && !code) {
+                  const products: Array<{ code: string; description: string; image: string; source: string }> = [];
+                  const seen = new Set<string>();
+                  const allCards = root.querySelectorAll(".product-card");
+                  for (const card of allCards) {
+                    const infoEl = card.querySelector("[data-codigo-produto], [data-id-produto]");
+                    const cCode = (
+                      infoEl?.getAttribute("data-codigo-produto") ||
+                      infoEl?.getAttribute("data-id-produto") ||
+                      ""
+                    ).trim();
+                    const cName = (
+                      infoEl?.getAttribute("data-nome") ||
+                      card.querySelector(".product-card__name a")?.text ||
+                      card.querySelector(".product-card__name")?.text ||
+                      ""
+                    ).trim();
+                    if (!cCode || !cName || seen.has(cCode)) continue;
+                    seen.add(cCode);
+                    products.push({
+                      code: cCode,
+                      description: cName.toUpperCase(),
+                      image: `https://cescom.agilecdn.com.br/${cCode}_thumb_1.jpg`,
+                      source: "cescom.com.br",
+                    });
+                    if (products.length >= 12) break;
+                  }
+                  res.statusCode = 200;
+                  res.end(JSON.stringify({ ok: products.length > 0, products }));
+                  return;
+                }
 
                 let foundName = "";
                 const matches = root.querySelectorAll(`[data-codigo-produto='${code}'], [data-id-produto='${code}']`);
