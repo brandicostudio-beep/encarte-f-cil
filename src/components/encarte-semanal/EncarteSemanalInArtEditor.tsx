@@ -445,14 +445,24 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
 
     const localResults = sortByGramatura(searchProductSuggestions(cleanTerm, 8));
     setSecSuggestions(localResults);
+    if (localResults.length > 0) setShowSecSuggestions(true);
 
     const timer = setTimeout(async () => {
       if (!active) return;
       setIsSearchingSecCescom(true);
-      const onlineResults = await searchCescomProductsOnline(cleanTerm, 8);
+      const isCodeTerm = /^\d{2,}$/.test(cleanTerm);
+      const [onlineResults, exactCodeRes] = await Promise.all([
+        searchCescomProductsOnline(cleanTerm, 8),
+        isCodeTerm ? fetchCescomProductOnline(cleanTerm) : Promise.resolve(null),
+      ]);
       if (!active) return;
-      const merged = mergeSuggestionsWithCescomGramatura(localResults, onlineResults);
-      setSecSuggestions(sortByGramatura(merged).slice(0, 10));
+      const combinedOnline = exactCodeRes
+        ? [exactCodeRes, ...onlineResults.filter((o) => o.code !== exactCodeRes.code)]
+        : onlineResults;
+      const merged = mergeSuggestionsWithCescomGramatura(localResults, combinedOnline);
+      const finalSec = sortByGramatura(merged).slice(0, 10);
+      setSecSuggestions(finalSec);
+      if (finalSec.length > 0) setShowSecSuggestions(true);
       setIsSearchingSecCescom(false);
     }, 220);
 
