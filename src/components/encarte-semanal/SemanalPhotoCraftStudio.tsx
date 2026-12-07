@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import {
   RecortePhotoCraftEditor,
   type PhotoCraftBgMode,
+  type PhotoCraftTool,
 } from "@/components/recorte/RecortePhotoCraftEditor";
 
 export type SemanalStudioTool = "move" | "select" | "mask" | "eraser" | "zoom";
@@ -51,6 +52,7 @@ interface TopBarProps {
   onCenterPhotoV: () => void;
   onResetPhotoTransform: () => void;
   onOpenRetouchSelected: () => void;
+  onSelectSubjectSelected?: () => void;
   onRunBgRemovalSelected: () => void;
   onTogglePrincipalSelected: () => void;
   onSelectAllTool: (t: SemanalStudioTool) => void;
@@ -80,6 +82,7 @@ export const SemanalPhotoCraftTopBar: React.FC<TopBarProps> = ({
   onCenterPhotoV,
   onResetPhotoTransform,
   onOpenRetouchSelected,
+  onSelectSubjectSelected,
   onRunBgRemovalSelected,
   onTogglePrincipalSelected,
   onSelectAllTool,
@@ -135,7 +138,7 @@ export const SemanalPhotoCraftTopBar: React.FC<TopBarProps> = ({
                     <>
                       <button type="button" onClick={() => { setOpenMenu(null); onSelectAllTool("move"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Ferramenta Mover Objeto (V)</button>
                       <button type="button" onClick={() => { setOpenMenu(null); onSelectAllTool("select"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Seleção de Objeto (W)</button>
-                      <button type="button" disabled={!selectedProduct?.image} onClick={() => { setOpenMenu(null); onRunBgRemovalSelected(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Selecionar Assunto (IA)</button>
+                      <button type="button" disabled={!selectedProduct?.image} onClick={() => { setOpenMenu(null); (onSelectSubjectSelected || onOpenRetouchSelected)(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Selecionar Assunto (IA)</button>
                       <button type="button" onClick={() => { setOpenMenu(null); onSelectAllTool("mask"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Selecionar Máscara p/ Recorte (B)</button>
                       <button type="button" onClick={() => { setOpenMenu(null); onSelectAllTool("eraser"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Borracha (E)</button>
                     </>
@@ -234,7 +237,7 @@ export const SemanalPhotoCraftTopBar: React.FC<TopBarProps> = ({
               <button
                 type="button"
                 disabled={!selectedProduct?.image}
-                onClick={onRunBgRemovalSelected}
+                onClick={onSelectSubjectSelected || onOpenRetouchSelected}
                 data-testid="btn-semanal-select-subject"
                 className="px-2.5 py-0.5 rounded-full border border-neutral-500 bg-neutral-900 hover:bg-blue-600/25 hover:border-blue-400 text-neutral-100 font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-40"
               >
@@ -451,6 +454,8 @@ interface RetouchModalProps {
   onRunAiCutout: () => Promise<void>;
   isProcessing: boolean;
   onApplyEditedPhoto: (newImageDataUrl: string) => void;
+  initialTool?: PhotoCraftTool;
+  autoSelectSubject?: boolean;
 }
 
 export const SemanalPhotoCraftRetouchModal: React.FC<RetouchModalProps> = ({
@@ -460,6 +465,8 @@ export const SemanalPhotoCraftRetouchModal: React.FC<RetouchModalProps> = ({
   onRunAiCutout,
   isProcessing,
   onApplyEditedPhoto,
+  initialTool = "move",
+  autoSelectSubject = false,
 }) => {
   const [bgMode, setBgMode] = useState<PhotoCraftBgMode>("checker");
   const [editedUrl, setEditedUrl] = useState<string | null>(null);
@@ -497,6 +504,8 @@ export const SemanalPhotoCraftRetouchModal: React.FC<RetouchModalProps> = ({
           onChangeBgMode={setBgMode}
           onRunAiCutout={() => void onRunAiCutout()}
           onUpdateCutout={(url) => setEditedUrl(url)}
+          initialTool={initialTool}
+          autoSelectSubject={autoSelectSubject}
           onDownloadPng={() => {
             const src = editedUrl || product.image;
             if (!src) return;

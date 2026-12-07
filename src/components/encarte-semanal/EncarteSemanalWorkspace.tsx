@@ -209,6 +209,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
   const [showLayersPanel, setShowLayersPanel] = useState<boolean>(true);
   const [configModalOpen, setConfigModalOpen] = useState<boolean>(false);
   const [retouchModalOpen, setRetouchModalOpen] = useState<boolean>(false);
+  const [retouchAutoSelect, setRetouchAutoSelect] = useState<boolean>(false);
   const [isRetouchAiProcessing, setIsRetouchAiProcessing] = useState<boolean>(false);
   const canvasViewportRef = useRef<HTMLDivElement>(null);
 
@@ -1980,7 +1981,18 @@ export const EncarteSemanalWorkspace: React.FC = () => {
               onOpenRetouchSelected={() => {
                 if (selectedSlotIndex === null) return;
                 const p = getProductAtSlot(selectedSlotIndex);
-                if (p?.image) setRetouchModalOpen(true);
+                if (p?.image) {
+                  setRetouchAutoSelect(false);
+                  setRetouchModalOpen(true);
+                }
+              }}
+              onSelectSubjectSelected={() => {
+                if (selectedSlotIndex === null) return;
+                const p = getProductAtSlot(selectedSlotIndex);
+                if (p?.image) {
+                  setRetouchAutoSelect(true);
+                  setRetouchModalOpen(true);
+                }
               }}
               onRunBgRemovalSelected={() => {
                 if (selectedSlotIndex === null) return;
@@ -2596,7 +2608,12 @@ export const EncarteSemanalWorkspace: React.FC = () => {
             <SemanalPhotoCraftRetouchModal
               open={retouchModalOpen}
               product={selectedSlotIndex !== null ? getProductAtSlot(selectedSlotIndex) : null}
-              onClose={() => setRetouchModalOpen(false)}
+              onClose={() => {
+                setRetouchAutoSelect(false);
+                setRetouchModalOpen(false);
+              }}
+              initialTool={retouchAutoSelect ? "select" : "move"}
+              autoSelectSubject={retouchAutoSelect}
               isProcessing={isRetouchAiProcessing}
               onRunAiCutout={async () => {
                 if (selectedSlotIndex === null) return;

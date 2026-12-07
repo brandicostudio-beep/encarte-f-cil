@@ -970,4 +970,55 @@ export async function removePhotoBackgroundWithLocalAi(
   }
 }
 
+/**
+ * Segmenta o assunto principal preservando exatamente as dimensões originais da imagem
+ * (sem recortar margens transparentes), para gerar máscara de seleção 1:1 antes de aplicar remoção.
+ */
+export async function segmentSubjectMaskFromUrl(
+  imageSrc: string
+): Promise<string | null> {
+  if (!imageSrc || !imageSrc.trim() || typeof window === "undefined") return null;
+
+  const cacheKey = `subject_mask_v2_${computeImageCacheKey(imageSrc)}`;
+  const cached = getCachedBgRemovedImage(cacheKey);
+  if (cached) return cached;
+
+  try {
+    const rembgRes =
+      (await removePhotoBackgroundWithRembg(imageSrc, "birefnet-general")) ||
+      (await removePhotoBackgroundWithRembg(imageSrc, "isnet-general-use"));
+    if (rembgRes?.dataUrl) {
+      setCachedBgRemovedImage(cacheKey, rembgRes.dataUrl);
+      return rembgRes.dataUrl;
+    }
+
+    let fetchTarget = imageSrc.trim();
+    if (/^https?:\/\//i.test(fetchTarget)) {
+      fetchTarget = `/api/proxy-image?url=${encodeURIComponent(fetchTarget)}`;
+    }
+    const resp = await fetch(fetchTarget);
+    if (!resp.ok) return null;
+    const inputBlob = await resp.blob();
+
+    const { removeBackground } = await import("@imgly/background-removal");
+    const outputBlob = await removeBackground(inputBlob, {
+      model: "isnet_fp16",
+      device: "cpu",
+      proxyToWorker: false,
+    });
+
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new Error("Falha ao ler máscara do assunto"));
+      reader.readAsDataURL(outputBlob);
+    });
+
+    setCachedBgRemovedImage(cacheKey, dataUrl);
+    return dataUrl;
+  } catch {
+    return null;
+  }
+}
+
 export { processPhotoBankUpload };

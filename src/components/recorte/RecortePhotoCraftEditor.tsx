@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import {
   removePhotoBackgroundWithRembg,
   removePhotoBackgroundWithLocalAi,
+  segmentSubjectMaskFromUrl,
 } from "@/lib/encarte-semanal-photos";
 
 export type PhotoCraftTool = "move" | "select" | "mask" | "eraser" | "zoom";
@@ -42,6 +43,8 @@ interface Props {
   onUpdateCutout: (dataUrl: string) => void;
   onDownloadPng: () => void;
   onUploadMore: () => void;
+  initialTool?: PhotoCraftTool;
+  autoSelectSubject?: boolean;
 }
 
 interface SelectionRect {
@@ -63,8 +66,10 @@ export const RecortePhotoCraftEditor: React.FC<Props> = ({
   onUpdateCutout,
   onDownloadPng,
   onUploadMore,
+  initialTool = "move",
+  autoSelectSubject = false,
 }) => {
-  const [tool, setTool] = useState<PhotoCraftTool>("move");
+  const [tool, setTool] = useState<PhotoCraftTool>(initialTool);
   const [viewMode, setViewMode] = useState<PhotoCraftViewMode>("cutout");
   const [showTransformControls, setShowTransformControls] = useState<boolean>(true);
   const [autoSelectLayer, setAutoSelectLayer] = useState<"camada" | "grupo">("camada");
@@ -83,11 +88,15 @@ export const RecortePhotoCraftEditor: React.FC<Props> = ({
   const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [layerScale, setLayerScale] = useState<number>(1);
   const [selection, setSelection] = useState<SelectionRect | null>(null);
+  const [hasPixelSelection, setHasPixelSelection] = useState<boolean>(false);
 
   // Offscreen working canvas for pixel editing (Eraser + Mask Restore) + Undo stack
   const displayCanvasRef = useRef<HTMLCanvasElement>(null);
   const workCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const origCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const selectionMaskCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const selectionOverlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const autoSelectTriggeredRef = useRef<boolean>(false);
   const undoStackRef = useRef<ImageData[]>([]);
   const [undoCount, setUndoCount] = useState(0);
 
@@ -230,8 +239,13 @@ export const RecortePhotoCraftEditor: React.FC<Props> = ({
       ctx.restore();
     }
 
-    // Selection marquee
-    if (selection && selection.w > 2 && selection.h > 2) {
+    // Pixel selection mask overlay (contorno + área externa sombreada antes de aplicar máscara)
+    if (hasPixelSelection && selectionOverlayCanvasRef.current) {
+      drawTransformed(selectionOverlayCanvasRef.current, 1);
+    }
+
+    // Selection marquee (retângulo arrastado manualmente antes da detecção)
+    if (!hasPixelSelection && selection && selection.w > 2 && selection.h > 2) {
       ctx.save();
       ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = 1.5;
@@ -242,7 +256,7 @@ export const RecortePhotoCraftEditor: React.FC<Props> = ({
       ctx.strokeRect(selection.x, selection.y, selection.w, selection.h);
       ctx.restore();
     }
-  }, [offset, layerScale, viewMode, layerVisible, cutoutOpacity, splitPct, showTransformControls, tool, selection, cutoutSrc]);
+  }, [offset, layerScale, viewMode, layerVisible, cutoutOpacity, splitPct, showTransformControls, tool, selection, hasPixelSelection, cutoutSrc]);
 
   // Initialize offscreen canvases when image changes
   useEffect(() => {
@@ -280,8 +294,16 @@ export const RecortePhotoCraftEditor: React.FC<Props> = ({
         setUndoCount(0);
         setOffset({ x: 0, y: 0 });
         setLayerScale(1);
+        selectionMaskCanvasRef.current = null;
+        selectionOverlayCanvasRef.current = null;
+        setHasPixelSelection(false);
         setSelection(null);
         renderDisplay();
+        if (autoSelectSubject && !autoSelectTriggeredRef.current) {
+          autoSelectTriggeredRef.current = true;
+          setTool("select");
+          void handleSelectSubject();
+        }
       } catch {
         /* ignore load failure */
       }
@@ -338,7 +360,12 @@ export const RecortePhotoCraftEditor: React.FC<Props> = ({
         return;
       }
       if ((mod && key === "d") || e.key === "Escape") {
-        setSelection(null);
+        clearSelection();
+        return;
+      }
+      if (mod && e.shiftKey && key === "i" && hasPixelSelection) {
+        e.preventDefault();
+        invertPixelSelection();
         return;
       }
       if (!mod && !e.altKey) {
@@ -350,15 +377,16 @@ export const RecortePhotoCraftEditor: React.FC<Props> = ({
         else if (key === "x") setMaskPaintMode((m) => (m === "restore" ? "erase" : "restore"));
         else if (e.key === "[") setBrushSize((s) => Math.max(6, s - 4));
         else if (e.key === "]") setBrushSize((s) => Math.min(80, s + 4));
-        else if ((e.key === "Delete" || e.key === "Backspace") && selection && selection.w > 4) {
+        else if ((e.key === "Delete" || e.key === "Backspace") && (hasPixelSelection || (selection && selection.w > 4))) {
           e.preventDefault();
-          applySelectionAction("erase");
+          if (hasPixelSelection) applyMaskFromSelection("erase");
+          else applySelectionAction("erase");
         }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selection]);
+  }, [selection, hasPixelSelection]);
 
   const canvasCoords = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -435,6 +463,9 @@ export const RecortePhotoCraftEditor: React.FC<Props> = ({
         lastDrawY: y,
       };
     } else if (tool === "select") {
+      selectionMaskCanvasRef.current = null;
+      selectionOverlayCanvasRef.current = null;
+      setHasPixelSelection(false);
       setSelection({ x, y, w: 0, h: 0 });
       dragRef.current = {
         mode: "select",
@@ -490,15 +521,80 @@ export const RecortePhotoCraftEditor: React.FC<Props> = ({
     }
   };
 
+  const clearSelection = () => {
+    selectionMaskCanvasRef.current = null;
+    selectionOverlayCanvasRef.current = null;
+    setHasPixelSelection(false);
+    setSelection(null);
+  };
+
+  const rebuildSelectionOverlay = () => {
+    const mask = selectionMaskCanvasRef.current;
+    if (!mask) {
+      selectionOverlayCanvasRef.current = null;
+      return;
+    }
+    const mCtx = mask.getContext("2d");
+    if (!mCtx) return;
+    const src = mCtx.getImageData(0, 0, CANVAS_SIZE, CANVAS_SIZE).data;
+    const ov = document.createElement("canvas");
+    ov.width = CANVAS_SIZE;
+    ov.height = CANVAS_SIZE;
+    const oCtx = ov.getContext("2d");
+    if (!oCtx) return;
+    const out = oCtx.createImageData(CANVAS_SIZE, CANVAS_SIZE);
+    const dst = out.data;
+    const b = imgBoxRef.current;
+    const x0 = Math.max(0, b.x);
+    const y0 = Math.max(0, b.y);
+    const x1 = Math.min(CANVAS_SIZE, b.x + b.w);
+    const y1 = Math.min(CANVAS_SIZE, b.y + b.h);
+
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const idx = (y * CANVAS_SIZE + x) * 4;
+        const inside = src[idx + 3] >= 128;
+        if (!inside) {
+          // Área NÃO selecionada fica levemente escurecida em azul-violeta para destacar o assunto selecionado
+          dst[idx] = 15;
+          dst[idx + 1] = 23;
+          dst[idx + 2] = 42;
+          dst[idx + 3] = 120;
+          continue;
+        }
+        const left = x > x0 ? src[idx - 4 + 3] >= 128 : false;
+        const right = x + 1 < x1 ? src[idx + 4 + 3] >= 128 : false;
+        const up = y > y0 ? src[((y - 1) * CANVAS_SIZE + x) * 4 + 3] >= 128 : false;
+        const down = y + 1 < y1 ? src[((y + 1) * CANVAS_SIZE + x) * 4 + 3] >= 128 : false;
+        if (!left || !right || !up || !down) {
+          // Contorno estilo formigas marchando (alternando branco e azul-ciano)
+          const dash = ((x + y) >> 3) & 1;
+          dst[idx] = dash ? 255 : 59;
+          dst[idx + 1] = dash ? 255 : 130;
+          dst[idx + 2] = 246;
+          dst[idx + 3] = 255;
+        }
+      }
+    }
+    oCtx.putImageData(out, 0, 0);
+    selectionOverlayCanvasRef.current = ov;
+  };
+
   const handlePointerUp = () => {
     const d = dragRef.current;
     dragRef.current = null;
     if (d?.mode === "draw") {
       commitWorkCanvasToParent();
+    } else if (d?.mode === "select" && objectLocator && selection && selection.w > 16 && selection.h > 16) {
+      void handleAiCutoutSelection(selection);
     }
   };
 
   const applySelectionAction = (action: "keep" | "erase") => {
+    if (hasPixelSelection) {
+      applyMaskFromSelection(action);
+      return;
+    }
     const work = workCanvasRef.current;
     if (!work || !selection || selection.w < 4 || selection.h < 4) return;
     pushUndo();
@@ -523,7 +619,7 @@ export const RecortePhotoCraftEditor: React.FC<Props> = ({
       ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
       ctx.drawImage(tmp, sx, sy, sw, sh, sx, sy, sw, sh);
     }
-    setSelection(null);
+    clearSelection();
     renderDisplay();
     commitWorkCanvasToParent();
   };
@@ -548,41 +644,43 @@ export const RecortePhotoCraftEditor: React.FC<Props> = ({
     return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
   };
 
+  // Passo 1 (estilo PhotoCraft): Seleciona o assunto gerando apenas a máscara de seleção, SEM remover o fundo ainda
   const handleSelectSubject = async () => {
-    const work = workCanvasRef.current;
-    if (!work) return;
     setIsSelectingSubject(true);
     try {
-      const rembgRes =
-        (await removePhotoBackgroundWithRembg(originalSrc, "isnet-general-use")) ||
-        (await removePhotoBackgroundWithRembg(originalSrc, "birefnet-general"));
-      const subjectUrl = rembgRes?.dataUrl || (await removePhotoBackgroundWithLocalAi(originalSrc));
-      if (!subjectUrl) return;
+      const maskUrl = await segmentSubjectMaskFromUrl(originalSrc);
+      if (!maskUrl) return;
 
-      const subjectImg = await loadImage(subjectUrl);
-      pushUndo();
-      const ctx = work.getContext("2d");
-      if (!ctx) return;
+      const subjectImg = await loadImage(maskUrl);
+      const maskCanvas = document.createElement("canvas");
+      maskCanvas.width = CANVAS_SIZE;
+      maskCanvas.height = CANVAS_SIZE;
+      const mCtx = maskCanvas.getContext("2d");
+      if (!mCtx) return;
+
       const b = imgBoxRef.current;
-      ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
-      ctx.drawImage(subjectImg, b.x, b.y, b.w, b.h);
-      const bounds = detectAlphaBounds(ctx);
+      mCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+      mCtx.drawImage(subjectImg, b.x, b.y, b.w, b.h);
+      selectionMaskCanvasRef.current = maskCanvas;
+      rebuildSelectionOverlay();
+      setHasPixelSelection(true);
+      const bounds = detectAlphaBounds(mCtx);
       if (bounds) setSelection(bounds);
       renderDisplay();
-      commitWorkCanvasToParent();
     } finally {
       setIsSelectingSubject(false);
     }
   };
 
-  const handleAiCutoutSelection = async () => {
-    const work = workCanvasRef.current;
+  // Passo 1B (Localizador de objetos): Seleciona apenas dentro do retângulo arrastado, SEM remover o fundo ainda
+  const handleAiCutoutSelection = async (rectOverride?: SelectionRect) => {
     const orig = origCanvasRef.current;
-    if (!work || !orig || !selection || selection.w < 8 || selection.h < 8) return;
+    const rect = rectOverride || selection;
+    if (!orig || !rect || rect.w < 8 || rect.h < 8) return;
     setIsSelectingSubject(true);
     try {
-      const tl = toWorkCoords(selection.x, selection.y);
-      const br = toWorkCoords(selection.x + selection.w, selection.y + selection.h);
+      const tl = toWorkCoords(rect.x, rect.y);
+      const br = toWorkCoords(rect.x + rect.w, rect.y + rect.h);
       const sx = Math.max(0, Math.round(tl.x));
       const sy = Math.max(0, Math.round(tl.y));
       const sw = Math.max(8, Math.min(CANVAS_SIZE - sx, Math.round(br.x - tl.x)));
@@ -594,23 +692,87 @@ export const RecortePhotoCraftEditor: React.FC<Props> = ({
       crop.getContext("2d")?.drawImage(orig, sx, sy, sw, sh, 0, 0, sw, sh);
       const cropUrl = crop.toDataURL("image/png");
 
-      const rembgRes = await removePhotoBackgroundWithRembg(cropUrl, "isnet-general-use");
-      const subjectUrl = rembgRes?.dataUrl || (await removePhotoBackgroundWithLocalAi(cropUrl));
-      if (!subjectUrl) return;
+      const maskUrl = await segmentSubjectMaskFromUrl(cropUrl);
+      if (!maskUrl) return;
 
-      const subjectImg = await loadImage(subjectUrl);
-      pushUndo();
-      const ctx = work.getContext("2d");
-      if (!ctx) return;
-      ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
-      ctx.drawImage(subjectImg, sx, sy, sw, sh);
-      const bounds = detectAlphaBounds(ctx);
+      const subjectImg = await loadImage(maskUrl);
+      const maskCanvas = document.createElement("canvas");
+      maskCanvas.width = CANVAS_SIZE;
+      maskCanvas.height = CANVAS_SIZE;
+      const mCtx = maskCanvas.getContext("2d");
+      if (!mCtx) return;
+
+      mCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+      mCtx.drawImage(subjectImg, sx, sy, sw, sh);
+      selectionMaskCanvasRef.current = maskCanvas;
+      rebuildSelectionOverlay();
+      setHasPixelSelection(true);
+      const bounds = detectAlphaBounds(mCtx);
       if (bounds) setSelection(bounds);
       renderDisplay();
-      commitWorkCanvasToParent();
     } finally {
       setIsSelectingSubject(false);
     }
+  };
+
+  // Passo 2 (estilo PhotoCraft): Usuário escolhe aplicar a máscara da seleção para remover o fundo (ou apagar a área selecionada)
+  const applyMaskFromSelection = (mode: "keep" | "erase") => {
+    const work = workCanvasRef.current;
+    const orig = origCanvasRef.current;
+    const mask = selectionMaskCanvasRef.current;
+    if (!work || !mask) return;
+    pushUndo();
+    const ctx = work.getContext("2d");
+    if (!ctx) return;
+
+    if (mode === "keep") {
+      // Restaura da original e aplica máscara alfa apenas na área selecionada (remove o fundo fora da seleção)
+      const source = orig || work;
+      const tmp = document.createElement("canvas");
+      tmp.width = CANVAS_SIZE;
+      tmp.height = CANVAS_SIZE;
+      const tCtx = tmp.getContext("2d");
+      if (tCtx) {
+        tCtx.drawImage(source, 0, 0);
+        tCtx.globalCompositeOperation = "destination-in";
+        tCtx.drawImage(mask, 0, 0);
+        ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+        ctx.drawImage(tmp, 0, 0);
+      }
+    } else {
+      ctx.save();
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.drawImage(mask, 0, 0);
+      ctx.restore();
+    }
+
+    clearSelection();
+    renderDisplay();
+    commitWorkCanvasToParent();
+  };
+
+  const invertPixelSelection = () => {
+    const mask = selectionMaskCanvasRef.current;
+    if (!mask) return;
+    const mCtx = mask.getContext("2d");
+    if (!mCtx) return;
+    const imgData = mCtx.getImageData(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+    const data = imgData.data;
+    const b = imgBoxRef.current;
+    for (let y = b.y; y < b.y + b.h; y++) {
+      for (let x = b.x; x < b.x + b.w; x++) {
+        const idx = (y * CANVAS_SIZE + x) * 4;
+        data[idx] = 255;
+        data[idx + 1] = 255;
+        data[idx + 2] = 255;
+        data[idx + 3] = 255 - data[idx + 3];
+      }
+    }
+    mCtx.putImageData(imgData, 0, 0);
+    rebuildSelectionOverlay();
+    const bounds = detectAlphaBounds(mCtx);
+    if (bounds) setSelection(bounds);
+    renderDisplay();
   };
 
   const bgPreviewStyle: React.CSSProperties =
@@ -680,9 +842,11 @@ export const RecortePhotoCraftEditor: React.FC<Props> = ({
                   {menu === "Selecionar" && (
                     <>
                       <button type="button" onClick={() => { setOpenMenu(null); setTool("select"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Ferramenta Seleção de Objeto</button>
-                      <button type="button" disabled={!selection} onClick={() => { setOpenMenu(null); applySelectionAction("keep"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Manter Apenas Seleção</button>
-                      <button type="button" disabled={!selection} onClick={() => { setOpenMenu(null); applySelectionAction("erase"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Apagar Área Selecionada</button>
-                      <button type="button" onClick={() => { setOpenMenu(null); setSelection(null); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Limpar Seleção</button>
+                      <button type="button" onClick={() => { setOpenMenu(null); setTool("select"); void handleSelectSubject(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Selecionar Assunto (IA)</button>
+                      <button type="button" disabled={!hasPixelSelection} onClick={() => { setOpenMenu(null); invertPixelSelection(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Inverter Seleção (Ctrl+Shift+I)</button>
+                      <button type="button" disabled={!hasPixelSelection && !selection} onClick={() => { setOpenMenu(null); applySelectionAction("keep"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Usar Máscara p/ Remover Fundo</button>
+                      <button type="button" disabled={!hasPixelSelection && !selection} onClick={() => { setOpenMenu(null); applySelectionAction("erase"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Apagar Área Selecionada</button>
+                      <button type="button" onClick={() => { setOpenMenu(null); clearSelection(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Limpar Seleção (Ctrl+D)</button>
                     </>
                   )}
                   {menu === "Exibir" && (
@@ -815,26 +979,60 @@ export const RecortePhotoCraftEditor: React.FC<Props> = ({
                 {isSelectingSubject ? <Loader2 className="h-3 w-3 animate-spin" /> : <Wand2 className="h-3 w-3 text-purple-300" />}
                 Selecionar assunto
               </button>
-              {selection && selection.w > 4 && (
+              {hasPixelSelection ? (
                 <>
                   <button
                     type="button"
-                    disabled={isSelectingSubject}
-                    onClick={() => void handleAiCutoutSelection()}
-                    className="px-2 py-0.5 rounded bg-purple-600 hover:bg-purple-500 text-white font-bold flex items-center gap-1 cursor-pointer"
+                    onClick={() => applyMaskFromSelection("keep")}
+                    data-testid="btn-apply-mask-remove-bg"
+                    className="px-2.5 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center gap-1 cursor-pointer"
                   >
-                    <Sparkles className="h-3 w-3" /> Recortar Seleção (IA)
+                    <Check className="h-3 w-3" /> Usar Máscara p/ Remover Fundo
                   </button>
-                  <button type="button" onClick={() => applySelectionAction("keep")} className="px-2 py-0.5 rounded bg-blue-600 text-white font-bold">
-                    <Crop className="h-3 w-3 inline mr-1" />Manter Seleção
+                  <button
+                    type="button"
+                    onClick={invertPixelSelection}
+                    className="px-2 py-0.5 rounded bg-neutral-700 hover:bg-neutral-600 text-neutral-100 font-semibold cursor-pointer"
+                  >
+                    Inverter
                   </button>
-                  <button type="button" onClick={() => applySelectionAction("erase")} className="px-2 py-0.5 rounded bg-rose-600 text-white font-bold">
+                  <button
+                    type="button"
+                    onClick={() => applyMaskFromSelection("erase")}
+                    className="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer"
+                  >
                     <Trash2 className="h-3 w-3 inline mr-1" />Apagar Seleção
                   </button>
-                  <button type="button" onClick={() => setSelection(null)} className="px-2 py-0.5 rounded bg-neutral-800 text-neutral-300">
+                  <button
+                    type="button"
+                    onClick={clearSelection}
+                    className="px-2 py-0.5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-300 cursor-pointer"
+                  >
                     Limpar
                   </button>
                 </>
+              ) : (
+                selection && selection.w > 4 && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={isSelectingSubject}
+                      onClick={() => void handleAiCutoutSelection()}
+                      className="px-2 py-0.5 rounded bg-purple-600 hover:bg-purple-500 text-white font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Sparkles className="h-3 w-3" /> Detectar Assunto na Área
+                    </button>
+                    <button type="button" onClick={() => applySelectionAction("keep")} className="px-2 py-0.5 rounded bg-blue-600 text-white font-bold">
+                      <Crop className="h-3 w-3 inline mr-1" />Manter Seleção
+                    </button>
+                    <button type="button" onClick={() => applySelectionAction("erase")} className="px-2 py-0.5 rounded bg-rose-600 text-white font-bold">
+                      <Trash2 className="h-3 w-3 inline mr-1" />Apagar Seleção
+                    </button>
+                    <button type="button" onClick={clearSelection} className="px-2 py-0.5 rounded bg-neutral-800 text-neutral-300">
+                      Limpar
+                    </button>
+                  </>
+                )
               )}
             </div>
           )}
