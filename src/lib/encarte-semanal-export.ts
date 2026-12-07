@@ -596,62 +596,27 @@ export async function exportAllEncarteSemanalPagesAsZip(
 }
 
 /**
- * Exporta uma página como arquivo PSD (Adobe Photoshop) com camadas separadas:
- * Fundo (KV), cada Box de Produto individual e Rodapé.
+ * Exporta uma página como arquivo PSD (Adobe Photoshop) com grupos por Box,
+ * fotos individuais, barras e camadas de texto editáveis.
  */
 export async function exportEncarteSemanalPageAsPsd(
   products: (EncarteSemanalProduct | null | undefined)[],
   config: EncarteSemanalConfig,
   pageNumber = 1
 ): Promise<void> {
-  const { writePsd } = await import("ag-psd");
+  const [{ writePsd }, { buildGroupedPsdDocument }] = await Promise.all([
+    import("ag-psd"),
+    import("./encarte-semanal-psd"),
+  ]);
   const psdConfig: EncarteSemanalConfig = {
     ...config,
     exportScale: 1,
   };
-  const width = psdConfig.gridConfig.canvasWidth || 1080;
-  const height = psdConfig.gridConfig.canvasHeight || 1920;
 
   const compositeCanvas = await renderEncarteSemanalPageToCanvas(products, psdConfig);
-  const bgCanvas = await renderEncarteSemanalPageToCanvas([], psdConfig, undefined, {
-    skipBackground: false,
-    skipFooter: true,
-  });
+  const psdDoc = await buildGroupedPsdDocument(products, psdConfig, compositeCanvas);
 
-  const children: Array<{ name: string; canvas: HTMLCanvasElement; opacity?: number }> = [
-    { name: "Fundo (KV)", canvas: bgCanvas },
-  ];
-
-  const cells = calculateEncarteSemanalGridCells(psdConfig.gridConfig);
-  for (let i = 0; i < cells.length; i++) {
-    const product = products[i];
-    if (!product || (!product.code?.trim() && !product.description?.trim() && !product.image && !product.isPrincipal)) {
-      continue;
-    }
-    const slotCanvas = await renderEncarteSemanalPageToCanvas(products, psdConfig, undefined, {
-      skipBackground: true,
-      skipFooter: true,
-      onlySlotIndex: i,
-    });
-    const label = (product.description || product.code || `Produto ${i + 1}`).trim().slice(0, 40);
-    children.push({
-      name: `Box ${i + 1} - ${label}`,
-      canvas: slotCanvas,
-    });
-  }
-
-  const footerCanvas = await renderEncarteSemanalPageToCanvas([], psdConfig, undefined, {
-    skipBackground: true,
-    skipFooter: false,
-  });
-  children.push({ name: "Rodapé (Data)", canvas: footerCanvas });
-
-  const buffer = writePsd({
-    width,
-    height,
-    canvas: compositeCanvas,
-    children,
-  });
+  const buffer = writePsd(psdDoc);
   const blob = new Blob([buffer], { type: "application/octet-stream" });
   const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, "_");
   triggerFileDownload(blob, `encarte_semanal_${dateStr}_pag_${pageNumber}.psd`);
