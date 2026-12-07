@@ -558,7 +558,24 @@ export function findSemanalVariations(
   const targetFirstWord = baseTarget.split(" ")[0] || "";
   const targetVol = getNormalizedVolumeAmount(targetDescription);
 
-  const candidates: Array<{ code: string; description: string; image?: string; vol: number; exactBase: boolean }> = [];
+  const stripAccents = (v: string) =>
+    v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+  const stopWords = new Set(["DE", "DA", "DO", "DAS", "DOS", "COM", "PARA", "EM", "NA", "NO", "E", "A", "O"]);
+  const tokenize = (v: string) =>
+    stripAccents(v)
+      .split(/[^A-Z0-9]+/)
+      .filter((w) => w.length >= 2 && !stopWords.has(w) && !/^\d+$/.test(w));
+
+  const targetTokens = tokenize(baseTarget);
+
+  const candidates: Array<{
+    code: string;
+    description: string;
+    image?: string;
+    vol: number;
+    exactBase: boolean;
+    sharedTokens: number;
+  }> = [];
   const seenCodes = new Set<string>();
   if (targetCode) seenCodes.add(targetCode.trim());
 
@@ -578,14 +595,21 @@ export function findSemanalVariations(
     const itemFirstWord = baseItem.split(" ")[0] || "";
     if (targetFirstWord && itemFirstWord && itemFirstWord !== targetFirstWord) continue;
 
-    // Verifica se a base bate (ex: ambos são "ALVEJANTE Q BOA" ou compartilham a base principal)
+    // Verifica se a base bate (ex: ambos são "ALVEJANTE Q BOA" ou compartilham marca/linha mesmo com fragrância no meio)
     const minSubLen = Math.max(6, Math.floor(baseTarget.length * 0.65));
-    const matchesBase =
+    const exactOrSub =
       baseItem.includes(baseTarget) ||
       (baseItem.length >= minSubLen && baseTarget.includes(baseItem)) ||
       (baseTarget.length > 5 && desc.toUpperCase().includes(baseTarget));
 
-    if (matchesBase) {
+    const itemTokens = new Set(tokenize(baseItem));
+    const sharedTokens = targetTokens.filter((t) => itemTokens.has(t)).length;
+    const minTokensNeeded = targetTokens.length >= 3 ? 2 : targetTokens.length;
+    const matchesByTokens =
+      sharedTokens >= minTokensNeeded &&
+      sharedTokens / Math.max(1, targetTokens.length) >= 0.5;
+
+    if (exactOrSub || matchesByTokens) {
       seenCodes.add(code);
       const img = item.image || findKnownPhotoForCode(code);
       candidates.push({
@@ -594,6 +618,7 @@ export function findSemanalVariations(
         image: img,
         vol: getNormalizedVolumeAmount(desc),
         exactBase: baseItem === baseTarget,
+        sharedTokens,
       });
     }
   }
@@ -603,8 +628,8 @@ export function findSemanalVariations(
 
   return pool
     .sort((a, b) => {
-      const scoreA = (a.exactBase ? 2 : 0) + (a.image ? 1 : 0);
-      const scoreB = (b.exactBase ? 2 : 0) + (b.image ? 1 : 0);
+      const scoreA = (a.exactBase ? 10 : 0) + a.sharedTokens * 3 + (a.image ? 1 : 0);
+      const scoreB = (b.exactBase ? 10 : 0) + b.sharedTokens * 3 + (b.image ? 1 : 0);
       return scoreB - scoreA;
     })
     .slice(0, 8)
@@ -623,13 +648,17 @@ export async function findBestPrincipalVariationOnline(
   const cleanDesc = cleanPrincipalDescription(origDesc);
   if (!cleanDesc || cleanDesc.length < 3) return null;
 
-  const words = cleanDesc.split(/\s+/).filter((w) => w.length >= 2);
+  const words = cleanDesc.split(/\s+/).filter((w) => w.length >= 2 && !/^\d+$/.test(w));
   const shortQuery = words.slice(0, 2).join(" ");
+  const tailQuery = words.length >= 3 ? `${words[0]} ${words[words.length - 1]}` : "";
 
-  const [onlineFull, onlineShort, onlineSelf] = await Promise.all([
+  const [onlineFull, onlineShort, onlineTail, onlineSelf] = await Promise.all([
     searchCescomProductsOnline(cleanDesc, 10),
     shortQuery && shortQuery !== cleanDesc
       ? searchCescomProductsOnline(shortQuery, 12)
+      : Promise.resolve([]),
+    tailQuery && tailQuery !== cleanDesc && tailQuery !== shortQuery
+      ? searchCescomProductsOnline(tailQuery, 12)
       : Promise.resolve([]),
     !getNormalizedVolumeAmount(origDesc) && origCode
       ? fetchCescomProductOnline(origCode)
@@ -650,6 +679,7 @@ export async function findBestPrincipalVariationOnline(
     })),
     ...onlineFull,
     ...onlineShort,
+    ...onlineTail,
   ]).filter((c) => c.code.trim() && c.code.trim() !== origCode.trim());
 
   if (candidates.length === 0) return null;
