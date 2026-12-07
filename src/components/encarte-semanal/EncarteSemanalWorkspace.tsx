@@ -1944,149 +1944,6 @@ export const EncarteSemanalWorkspace: React.FC = () => {
               </div>
             )}
 
-            {/* Controles de Navegação e Zoom */}
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-neutral-900 border border-neutral-800 p-2.5 rounded-xl text-xs">
-              {/* Navegação entre páginas */}
-              <div className="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={currentPage <= 1}
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  className="h-8 bg-neutral-800 border-neutral-700 text-white"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </Button>
-                <span className="font-bold text-white px-2">
-                  Tela {currentPage} de {effectiveTotalPages} (
-                  {gridCells.filter((_, idx) => Boolean(getProductAtSlot(idx))).length} produtos)
-                </span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={currentPage >= effectiveTotalPages}
-                  onClick={() => setCurrentPage((p) => Math.min(effectiveTotalPages, p + 1))}
-                  className="h-8 bg-neutral-800 border-neutral-700 text-white"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    const nextPage = effectiveTotalPages + 1;
-                    setManualPagesCount(nextPage);
-                    setCurrentPage(nextPage);
-                    setSelectedSlotIndex(null);
-                    setInspectorOpen(false);
-                  }}
-                  className="h-8 bg-amber-500/15 border-amber-500/40 text-amber-300 hover:bg-amber-500/25 hover:text-amber-200 font-bold text-xs px-2.5 cursor-pointer"
-                  title="Criar uma nova página (ex: Página 2) para montar outro encarte na mesma campanha"
-                  data-testid="btn-add-page"
-                >
-                  <Plus className="h-3.5 w-3.5 mr-1" />
-                  Página {effectiveTotalPages + 1}
-                </Button>
-                <div className="flex items-center gap-1.5 bg-neutral-950/70 border border-neutral-800 rounded-md px-2 h-8">
-                  <span className="text-[11px] text-neutral-400 font-semibold whitespace-nowrap">
-                    Boxes Pág. {currentPage}:
-                  </span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={36}
-                    value={currentPageGridConfig.itemsPerPage}
-                    onChange={(e) => {
-                      const count = Math.max(1, Math.min(36, parseInt(e.target.value) || 1));
-                      const updated: EncarteSemanalGridConfig = {
-                        ...gridConfig,
-                        perPageItems: {
-                          ...(gridConfig.perPageItems || {}),
-                          [currentPage]: count,
-                        },
-                      };
-                      setGridConfig(updated);
-                      saveEncarteSemanalGridConfig(updated);
-
-                      // Se existirem produtos além de `count` enquanto há buracos vazios na página, compacta os slots para não esconder produtos
-                      const hasOutOfRange = products.some(
-                        (p) =>
-                          p.included !== false &&
-                          (p.pageIndex || 1) === currentPage &&
-                          (p.pageSlotIndex ?? 0) >= count
-                      );
-                      if (hasOutOfRange) {
-                        const compacted = compactPageSlots(products, updated, currentPage);
-                        setProducts(compacted);
-                        saveEncarteSemanalProducts(compacted);
-                        pushHistoryState(compacted);
-                      }
-                    }}
-                    className="w-11 bg-neutral-900 border border-neutral-700 rounded px-1.5 py-0.5 text-center text-amber-300 font-bold text-xs focus:outline-none focus:border-amber-400"
-                    title="Quantidade de boxes apenas nesta página"
-                    data-testid="input-page-box-count"
-                  />
-                </div>
-              </div>
-
-              {/* Informação do Modelo Atual */}
-              <div className="text-[11px] text-neutral-400 hidden sm:block">
-                1080×1920 • {currentProducts.length} produto(s) nesta tela
-              </div>
-
-              {/* Controles de Zoom estilo Illustrator / Canva */}
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setPreviewZoom((z) => Math.max(0.25, Number((z - 0.08).toFixed(2))))}
-                  className="h-7 px-2 text-neutral-300 hover:text-white"
-                  title="Reduzir zoom (Ctrl + Scroll)"
-                >
-                  <ZoomOut className="h-3.5 w-3.5" />
-                </Button>
-                <span className="font-mono text-neutral-300 w-11 text-center text-xs font-bold">
-                  {Math.round(previewZoom * 100)}%
-                </span>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setPreviewZoom((z) => Math.min(1.2, Number((z + 0.08).toFixed(2))))}
-                  className="h-7 px-2 text-neutral-300 hover:text-white"
-                  title="Aumentar zoom (Ctrl + Scroll)"
-                >
-                  <ZoomIn className="h-3.5 w-3.5" />
-                </Button>
-                <button
-                  type="button"
-                  onClick={handleFitToScreen}
-                  className="px-2 py-1 rounded text-[11px] font-bold transition-colors cursor-pointer bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
-                  title="Ajustar zoom à altura da tela"
-                >
-                  Ajustar
-                </button>
-                {[
-                  { label: "55%", val: 0.55 },
-                  { label: "75%", val: 0.75 },
-                  { label: "100%", val: 1.0 },
-                ].map((preset) => (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => setPreviewZoom(preset.val)}
-                    className={`px-2 py-1 rounded text-[11px] font-bold transition-colors cursor-pointer ${
-                      Math.abs(previewZoom - preset.val) < 0.03
-                        ? "bg-amber-500 text-neutral-950"
-                        : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
-                    }`}
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
             <SemanalPhotoCraftTopBar
               activeTool={studioTool}
               autoSelectMode={autoSelectMode}
@@ -2176,17 +2033,124 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                 showLayersPanel={showLayersPanel}
               />
 
-              {/* Área do Canvas 1080x1920 com Aba de Documento estilo PhotoCraft, Zoom suave e Ctrl+Scroll */}
-              <div className="flex-1 min-w-0 w-full flex flex-col rounded-lg border border-neutral-800 bg-[#141416] overflow-hidden h-[calc(100vh-195px)] min-h-[580px]">
-                <div className="bg-[#1b1b1e] border-b border-neutral-800 px-3 py-1 flex items-center justify-between text-[11px] shrink-0">
-                  <div className="flex items-center gap-1.5">
+              {/* Área do Canvas 1080x1920 com Aba de Documento + Paginação/Zoom integrados */}
+              <div className="flex-1 min-w-0 w-full flex flex-col rounded-lg border border-neutral-800 bg-[#141416] overflow-hidden h-[calc(100vh-165px)] min-h-[600px]">
+                <div className="bg-[#1b1b1e] border-b border-neutral-800 px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="px-2.5 py-0.5 rounded-t bg-[#26262a] border-t-2 border-blue-500 text-neutral-100 font-semibold">
-                      Encarte Semanal · Pág. {currentPage} @ {Math.round(previewZoom * 100)}% (RGB/8)
+                      Pág. {currentPage}/{effectiveTotalPages} · {products.length} itens @ {Math.round(previewZoom * 100)}%
                     </span>
+                    <button
+                      type="button"
+                      disabled={currentPage <= 1}
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      className="p-1 rounded hover:bg-neutral-800 text-neutral-300 disabled:opacity-30 cursor-pointer"
+                      title="Tela anterior"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={currentPage >= effectiveTotalPages}
+                      onClick={() => setCurrentPage((p) => Math.min(effectiveTotalPages, p + 1))}
+                      className="p-1 rounded hover:bg-neutral-800 text-neutral-300 disabled:opacity-30 cursor-pointer"
+                      title="Próxima tela"
+                    >
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextPage = effectiveTotalPages + 1;
+                        setManualPagesCount(nextPage);
+                        setCurrentPage(nextPage);
+                        setSelectedSlotIndex(null);
+                      }}
+                      className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/25 font-bold cursor-pointer flex items-center gap-1"
+                      data-testid="btn-add-page"
+                    >
+                      <Plus className="h-3 w-3" /> Pág. {effectiveTotalPages + 1}
+                    </button>
+                    <div className="flex items-center gap-1 bg-neutral-900 border border-neutral-800 rounded px-1.5 py-0.5">
+                      <span className="text-neutral-400 text-[10px]">Boxes:</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={36}
+                        value={currentPageGridConfig.itemsPerPage}
+                        onChange={(e) => {
+                          const count = Math.max(1, Math.min(36, parseInt(e.target.value) || 1));
+                          const updated: EncarteSemanalGridConfig = {
+                            ...gridConfig,
+                            perPageItems: {
+                              ...(gridConfig.perPageItems || {}),
+                              [currentPage]: count,
+                            },
+                          };
+                          setGridConfig(updated);
+                          saveEncarteSemanalGridConfig(updated);
+                          const hasOutOfRange = products.some(
+                            (p) =>
+                              p.included !== false &&
+                              (p.pageIndex || 1) === currentPage &&
+                              (p.pageSlotIndex ?? 0) >= count
+                          );
+                          if (hasOutOfRange) {
+                            const compacted = compactPageSlots(products, updated, currentPage);
+                            setProducts(compacted);
+                            saveEncarteSemanalProducts(compacted);
+                            pushHistoryState(compacted);
+                          }
+                        }}
+                        className="w-10 bg-transparent text-center text-amber-300 font-bold text-[11px] focus:outline-none"
+                        data-testid="input-page-box-count"
+                      />
+                    </div>
                   </div>
-                  <span className="text-[10px] text-neutral-400">
-                    {viewFormat === "arte-final" ? "Modo Arte Final" : "Modo Editor"}
-                  </span>
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewZoom((z) => Math.max(0.25, Number((z - 0.08).toFixed(2))))}
+                      className="p-1 rounded hover:bg-neutral-800 text-neutral-300 cursor-pointer"
+                      title="Reduzir zoom"
+                    >
+                      <ZoomOut className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewZoom((z) => Math.min(1.2, Number((z + 0.08).toFixed(2))))}
+                      className="p-1 rounded hover:bg-neutral-800 text-neutral-300 cursor-pointer"
+                      title="Aumentar zoom"
+                    >
+                      <ZoomIn className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleFitToScreen}
+                      className="px-2 py-0.5 rounded bg-neutral-800 text-neutral-300 hover:bg-neutral-700 font-semibold cursor-pointer"
+                    >
+                      Ajustar
+                    </button>
+                    {[
+                      { label: "55%", val: 0.55 },
+                      { label: "75%", val: 0.75 },
+                      { label: "100%", val: 1.0 },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => setPreviewZoom(preset.val)}
+                        className={`px-1.5 py-0.5 rounded font-semibold cursor-pointer ${
+                          Math.abs(previewZoom - preset.val) < 0.03
+                            ? "bg-amber-500 text-neutral-950"
+                            : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 <div
                   ref={canvasViewportRef}
@@ -2405,17 +2369,10 @@ export const EncarteSemanalWorkspace: React.FC = () => {
               {/* DOCK DIREITO ESTILO PHOTOCRAFT: Somente Edição (Propriedades + Camadas) */}
               <aside className="w-full lg:w-[360px] shrink-0 flex flex-col gap-2.5 lg:h-[calc(100vh-195px)] lg:min-h-[580px] overflow-y-auto">
                 <div className="bg-[#1b1b1e] border border-neutral-800 rounded-lg overflow-hidden shrink-0">
-                  <div className="flex items-center justify-between px-3 py-2 border-b border-neutral-800 bg-[#17171a] text-[11px] font-bold">
+                  <div className="flex items-center justify-between px-3 py-1.5 border-b border-neutral-800 bg-[#17171a] text-[11px] font-bold">
                     <span className="text-white">
                       Propriedades {selectedSlotIndex !== null ? `· Box ${selectedSlotIndex + 1}` : ""}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => setConfigModalOpen(true)}
-                      className="text-[10.5px] text-amber-300 hover:text-amber-200 font-semibold cursor-pointer"
-                    >
-                      Planilha & Config.
-                    </button>
                   </div>
 
                   {inspectorOpen && selectedSlotIndex !== null && gridCells[selectedSlotIndex] ? (

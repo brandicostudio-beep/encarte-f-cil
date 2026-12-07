@@ -257,29 +257,18 @@ export const SemanalPhotoCraftTopBar: React.FC<TopBarProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={onOpenEncarteConfig}
-            className="px-2 py-0.5 rounded border border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
-            data-testid="btn-open-encarte-config"
-            title="Planilha, Modo Auto/Manual, Trocar Fundo (KV), Remoção em Massa e Rodapé"
-          >
-            <Settings className="h-3.5 w-3.5" /> Planilha & Config.
-          </button>
-          <button
-            type="button"
-            onClick={onToggleLayersPanel}
-            className={`px-2 py-0.5 rounded border text-[11px] font-semibold flex items-center gap-1 cursor-pointer ${
-              showLayersPanel
-                ? "bg-blue-600/25 border-blue-500 text-blue-200"
-                : "bg-neutral-900 border-neutral-700 text-neutral-300 hover:text-white"
-            }`}
-            data-testid="btn-toggle-layers-panel"
-          >
-            <Layers className="h-3.5 w-3.5" /> Camadas
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onToggleLayersPanel}
+          className={`px-2 py-0.5 rounded border text-[11px] font-semibold flex items-center gap-1 cursor-pointer ${
+            showLayersPanel
+              ? "bg-blue-600/25 border-blue-500 text-blue-200"
+              : "bg-neutral-900 border-neutral-700 text-neutral-300 hover:text-white"
+          }`}
+          data-testid="btn-toggle-layers-panel"
+        >
+          <Layers className="h-3.5 w-3.5" /> Camadas
+        </button>
       </div>
     </div>
   );
