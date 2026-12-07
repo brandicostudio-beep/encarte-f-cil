@@ -80,6 +80,14 @@ import { buildSemanalBrandFields } from "@/lib/encarte-semanal-groups";
 import { EncarteSemanalGridConfigModal } from "./EncarteSemanalGridConfigModal";
 import { EncarteSemanalSourceModal } from "./EncarteSemanalSourceModal";
 import { EncarteSemanalInArtEditor } from "./EncarteSemanalInArtEditor";
+import {
+  SemanalPhotoCraftTopBar,
+  SemanalPhotoCraftToolRail,
+  SemanalPhotoCraftLayersPanel,
+  SemanalPhotoCraftRetouchModal,
+  type SemanalStudioTool,
+  type SemanalViewFormat,
+} from "./SemanalPhotoCraftStudio";
 import { GlobalSettingsModal } from "@/components/encarte/GlobalSettingsModal";
 import { cleanPrincipalDescription } from "@/lib/encarte-semanal-catalog";
 import { NavigationDrawer } from "@/components/encarte/NavigationDrawer";
@@ -192,6 +200,13 @@ export const EncarteSemanalWorkspace: React.FC = () => {
   const [dragOverSlotIndex, setDragOverSlotIndex] = useState<number | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState<boolean>(false);
   const [inspectorFocusTick, setInspectorFocusTick] = useState<number>(0);
+  const [studioTool, setStudioTool] = useState<SemanalStudioTool>("move");
+  const [autoSelectMode, setAutoSelectMode] = useState<"camada" | "grupo">("camada");
+  const [showTransformControls, setShowTransformControls] = useState<boolean>(true);
+  const [viewFormat, setViewFormat] = useState<SemanalViewFormat>("editor");
+  const [showLayersPanel, setShowLayersPanel] = useState<boolean>(false);
+  const [retouchModalOpen, setRetouchModalOpen] = useState<boolean>(false);
+  const [isRetouchAiProcessing, setIsRetouchAiProcessing] = useState<boolean>(false);
   const canvasViewportRef = useRef<HTMLDivElement>(null);
 
   const handleFitToScreen = useCallback(() => {
@@ -1989,8 +2004,94 @@ export const EncarteSemanalWorkspace: React.FC = () => {
               </div>
             </div>
 
-            {/* Layout Estúdio Profissional estilo Photoshop (Sidebar Ferramentas + Canvas Central + Inspetor Direito) */}
+            <SemanalPhotoCraftTopBar
+              activeTool={studioTool}
+              autoSelectMode={autoSelectMode}
+              onChangeAutoSelectMode={setAutoSelectMode}
+              showTransformControls={showTransformControls}
+              onToggleTransformControls={setShowTransformControls}
+              viewFormat={viewFormat}
+              onChangeViewFormat={setViewFormat}
+              showLayersPanel={showLayersPanel}
+              onToggleLayersPanel={() => setShowLayersPanel((v) => !v)}
+              selectedProduct={selectedSlotIndex !== null ? getProductAtSlot(selectedSlotIndex) : null}
+              canUndo={historyIndex > 0}
+              canRedo={historyIndex < history.length - 1}
+              onUndo={handleUndo}
+              onRedo={handleRedo}
+              onOpenFile={() => void handleOpenFromComputer()}
+              onSaveFile={() => void handleSaveToComputer(false)}
+              onExportPng={() => void handleExportCurrentPng()}
+              onCenterPhotoH={() => {
+                if (selectedSlotIndex === null) return;
+                const p = getProductAtSlot(selectedSlotIndex);
+                if (p) handleSaveSlotProduct(selectedSlotIndex, { ...p, offsetX: 0 });
+              }}
+              onCenterPhotoV={() => {
+                if (selectedSlotIndex === null) return;
+                const p = getProductAtSlot(selectedSlotIndex);
+                if (p) handleSaveSlotProduct(selectedSlotIndex, { ...p, offsetY: 0 });
+              }}
+              onResetPhotoTransform={() => {
+                if (selectedSlotIndex === null) return;
+                const p = getProductAtSlot(selectedSlotIndex);
+                if (p) handleSaveSlotProduct(selectedSlotIndex, { ...p, offsetX: 0, offsetY: 0, scale: 1 });
+              }}
+              onOpenRetouchSelected={() => {
+                if (selectedSlotIndex === null) return;
+                const p = getProductAtSlot(selectedSlotIndex);
+                if (p?.image) setRetouchModalOpen(true);
+              }}
+              onRunBgRemovalSelected={() => {
+                if (selectedSlotIndex === null) return;
+                const p = getProductAtSlot(selectedSlotIndex);
+                if (!p?.image) return;
+                void (async () => {
+                  setIsRetouchAiProcessing(true);
+                  try {
+                    const nextImg = await removePhotoBgSmart(p.image!);
+                    if (nextImg) handleSaveSlotProduct(selectedSlotIndex, { ...p, image: nextImg });
+                  } finally {
+                    setIsRetouchAiProcessing(false);
+                  }
+                })();
+              }}
+              onTogglePrincipalSelected={() => {
+                if (selectedSlotIndex === null) return;
+                const p = getProductAtSlot(selectedSlotIndex);
+                if (p) handleTogglePrincipal(p.id);
+              }}
+              onSelectAllTool={(t) => {
+                setStudioTool(t);
+                if ((t === "mask" || t === "eraser") && selectedSlotIndex !== null && getProductAtSlot(selectedSlotIndex)?.image) {
+                  setRetouchModalOpen(true);
+                } else if (t === "zoom") {
+                  setPreviewZoom((z) => (Math.abs(z - 1) < 0.05 ? 0.55 : 1));
+                }
+              }}
+              onChangeZoomPreset={(z) => {
+                if (z === "fit") handleFitToScreen();
+                else setPreviewZoom(z);
+              }}
+            />
+
+            {/* Layout Estúdio Profissional estilo Photoshop (Barra Vertical + Ferramentas + Canvas Central + Camadas + Inspetor Direito) */}
             <div className="flex flex-col lg:flex-row gap-3 items-start">
+              <SemanalPhotoCraftToolRail
+                activeTool={studioTool}
+                onSelectTool={(t) => {
+                  setStudioTool(t);
+                  if ((t === "mask" || t === "eraser") && selectedSlotIndex !== null && getProductAtSlot(selectedSlotIndex)?.image) {
+                    setRetouchModalOpen(true);
+                  } else if (t === "zoom") {
+                    setPreviewZoom((z) => (Math.abs(z - 1) < 0.05 ? 0.55 : 1));
+                  }
+                }}
+                onRunAiCutout={() => void handleBatchRemoveAllBackgrounds()}
+                onToggleLayers={() => setShowLayersPanel((v) => !v)}
+                showLayersPanel={showLayersPanel}
+              />
+
               {/* BARRA LATERAL ESQUERDA ENXUTA */}
               <aside className="w-full lg:w-64 shrink-0 bg-[#161616] border border-neutral-800 rounded-xl p-3 flex flex-col justify-between gap-4 lg:h-[calc(100vh-185px)] lg:min-h-[580px] overflow-y-auto">
                 <div className="space-y-4">
@@ -2333,6 +2434,24 @@ export const EncarteSemanalWorkspace: React.FC = () => {
               </div>
               </div>
 
+              {/* Painel de Camadas estilo PhotoCraft */}
+              {showLayersPanel && (
+                <SemanalPhotoCraftLayersPanel
+                  totalSlots={gridCells.length}
+                  getProductAtSlot={getProductAtSlot}
+                  selectedSlotIndex={selectedSlotIndex}
+                  onSelectSlot={(idx) => {
+                    setSelectedSlotIndex(idx);
+                    setInspectorOpen(true);
+                  }}
+                  onOpenRetouchSlot={(idx) => {
+                    setSelectedSlotIndex(idx);
+                    setRetouchModalOpen(true);
+                  }}
+                  onClose={() => setShowLayersPanel(false)}
+                />
+              )}
+
               {/* Painel Inspetor Lateral Fixo: abre somente com 2 cliques contínuos (ou clique no lápis / box vazio) */}
               {inspectorOpen && selectedSlotIndex !== null && gridCells[selectedSlotIndex] && (
                 <aside className="w-full lg:w-[370px] shrink-0 lg:sticky lg:top-4 lg:max-h-[calc(100vh-140px)] overflow-y-auto">
@@ -2376,6 +2495,30 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                 </aside>
               )}
             </div>
+
+            <SemanalPhotoCraftRetouchModal
+              open={retouchModalOpen}
+              product={selectedSlotIndex !== null ? getProductAtSlot(selectedSlotIndex) : null}
+              onClose={() => setRetouchModalOpen(false)}
+              isProcessing={isRetouchAiProcessing}
+              onRunAiCutout={async () => {
+                if (selectedSlotIndex === null) return;
+                const p = getProductAtSlot(selectedSlotIndex);
+                if (!p?.image) return;
+                setIsRetouchAiProcessing(true);
+                try {
+                  const nextImg = await removePhotoBgSmart(p.originalImage || p.image);
+                  if (nextImg) handleSaveSlotProduct(selectedSlotIndex, { ...p, image: nextImg });
+                } finally {
+                  setIsRetouchAiProcessing(false);
+                }
+              }}
+              onApplyEditedPhoto={(newImageDataUrl) => {
+                if (selectedSlotIndex === null) return;
+                const p = getProductAtSlot(selectedSlotIndex);
+                if (p) handleSaveSlotProduct(selectedSlotIndex, { ...p, image: newImageDataUrl });
+              }}
+            />
           </div>
         )}
 
