@@ -96,6 +96,7 @@ import { clearClientSession } from "@/lib/auth-constants";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   FileSpreadsheet,
   Download,
@@ -205,7 +206,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
   const [showTransformControls, setShowTransformControls] = useState<boolean>(true);
   const [viewFormat, setViewFormat] = useState<SemanalViewFormat>("editor");
   const [showLayersPanel, setShowLayersPanel] = useState<boolean>(true);
-  const [rightDockTab, setRightDockTab] = useState<"propriedades" | "planilha">("planilha");
+  const [configModalOpen, setConfigModalOpen] = useState<boolean>(false);
   const [retouchModalOpen, setRetouchModalOpen] = useState<boolean>(false);
   const [isRetouchAiProcessing, setIsRetouchAiProcessing] = useState<boolean>(false);
   const canvasViewportRef = useRef<HTMLDivElement>(null);
@@ -1655,6 +1656,18 @@ export const EncarteSemanalWorkspace: React.FC = () => {
               >
                 Salvar como
               </Button>
+
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={handleNewEncarte}
+                className="text-neutral-300 hover:text-red-300 text-xs h-7 px-2"
+                title="Iniciar um novo encarte em branco"
+                data-testid="btn-top-new"
+              >
+                Novo
+              </Button>
             </div>
 
             {/* Desfazer / Refazer */}
@@ -2074,6 +2087,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                 if (z === "fit") handleFitToScreen();
                 else setPreviewZoom(z);
               }}
+              onOpenEncarteConfig={() => setConfigModalOpen(true)}
             />
 
             {/* Layout Estúdio Profissional estilo PhotoCraft (ToolRail 44px + Canvas Central + Dock Direito Empilhado) */}
@@ -2292,34 +2306,19 @@ export const EncarteSemanalWorkspace: React.FC = () => {
               </div>
               </div>
 
-              {/* DOCK DIREITO ESTILO PHOTOCRAFT: Propriedades / Planilha & KV + Camadas */}
+              {/* DOCK DIREITO ESTILO PHOTOCRAFT: Somente Edição (Propriedades + Camadas) */}
               <aside className="w-full lg:w-[360px] shrink-0 flex flex-col gap-2.5 lg:h-[calc(100vh-195px)] lg:min-h-[580px] overflow-y-auto">
                 <div className="bg-[#1b1b1e] border border-neutral-800 rounded-lg overflow-hidden shrink-0">
-                  <div className="flex items-center border-b border-neutral-800 bg-[#17171a] text-[11px] font-bold">
+                  <div className="flex items-center justify-between px-3 py-2 border-b border-neutral-800 bg-[#17171a] text-[11px] font-bold">
+                    <span className="text-white">
+                      Propriedades {selectedSlotIndex !== null ? `· Box ${selectedSlotIndex + 1}` : ""}
+                    </span>
                     <button
                       type="button"
-                      onClick={() => setRightDockTab("propriedades")}
-                      className={`flex-1 py-2 text-center border-b-2 transition-colors cursor-pointer ${
-                        rightDockTab === "propriedades" || (inspectorOpen && selectedSlotIndex !== null)
-                          ? "border-blue-500 text-white bg-[#1b1b1e]"
-                          : "border-transparent text-neutral-400 hover:text-neutral-200"
-                      }`}
+                      onClick={() => setConfigModalOpen(true)}
+                      className="text-[10.5px] text-amber-300 hover:text-amber-200 font-semibold cursor-pointer"
                     >
-                      Propriedades {selectedSlotIndex !== null ? `(Box ${selectedSlotIndex + 1})` : ""}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRightDockTab("planilha");
-                        setInspectorOpen(false);
-                      }}
-                      className={`flex-1 py-2 text-center border-b-2 transition-colors cursor-pointer ${
-                        rightDockTab === "planilha" && !(inspectorOpen && selectedSlotIndex !== null)
-                          ? "border-amber-400 text-amber-300 bg-[#1b1b1e]"
-                          : "border-transparent text-neutral-400 hover:text-neutral-200"
-                      }`}
-                    >
-                      Planilha & KV
+                      Planilha & Config.
                     </button>
                   </div>
 
@@ -2346,10 +2345,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                           handleClearSlotProduct(selectedSlotIndex);
                           setInspectorOpen(false);
                         }}
-                        onClose={() => {
-                          setInspectorOpen(false);
-                          setRightDockTab("planilha");
-                        }}
+                        onClose={() => setInspectorOpen(false)}
                         onSelectPrevSlot={() =>
                           setSelectedSlotIndex((prev) =>
                             prev === null ? 0 : (prev - 1 + gridCells.length) % gridCells.length
@@ -2366,156 +2362,12 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                         }}
                       />
                     </div>
-                  ) : rightDockTab === "propriedades" ? (
-                    <div className="p-4 text-center text-xs text-neutral-400 space-y-2">
-                      <p>Clique em qualquer box na arte ou nas <strong>Camadas</strong> abaixo para editar código, foto, variação e tipo de box.</p>
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={() => setRightDockTab("planilha")}
-                        className="h-7 text-xs bg-neutral-800 hover:bg-neutral-700 text-amber-300"
-                      >
-                        Abrir Planilha & KV
-                      </Button>
-                    </div>
                   ) : (
-                    <div className="p-3 space-y-3">
-                      <div className="space-y-2">
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={() => {
-                            setSourceModalInitialTab("planilha");
-                            setSourceModalOpen(true);
-                          }}
-                          className="w-full justify-center bg-gradient-to-r from-amber-500 via-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-neutral-950 font-black text-xs h-9 shadow-md"
-                          data-testid="btn-open-source-modal"
-                        >
-                          <FileSpreadsheet className="h-4 w-4 mr-2 shrink-0" />
-                          Carregar Planilha
-                        </Button>
-
-                        <div className="bg-neutral-900 border border-neutral-800 p-0.5 rounded-lg grid grid-cols-2 gap-1">
-                          <button
-                            type="button"
-                            onClick={handleSwitchToAutoMode}
-                            className={`flex items-center justify-center gap-1.5 h-7 rounded-md text-xs font-bold transition-all cursor-pointer ${
-                              fillMode === "auto"
-                                ? "bg-amber-500 text-neutral-950 shadow-xs"
-                                : "text-neutral-400 hover:text-white"
-                            }`}
-                            data-testid="btn-mode-auto"
-                          >
-                            <Zap className="h-3.5 w-3.5 shrink-0" /> Auto
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleSwitchToManualMode}
-                            className={`flex items-center justify-center gap-1.5 h-7 rounded-md text-xs font-bold transition-all cursor-pointer ${
-                              fillMode === "manual"
-                                ? "bg-amber-500 text-neutral-950 shadow-xs"
-                                : "text-neutral-400 hover:text-white"
-                            }`}
-                            data-testid="btn-mode-manual"
-                          >
-                            <Edit2 className="h-3.5 w-3.5 shrink-0" /> Manual
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="space-y-2 pt-2 border-t border-neutral-800/80">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => bgFileInputRef.current?.click()}
-                          className="w-full justify-start bg-neutral-900/80 border border-neutral-800 text-neutral-200 hover:text-white text-xs h-8 px-2.5"
-                        >
-                          <ImageIcon className="h-4 w-4 mr-2 text-purple-400 shrink-0" />
-                          Trocar Fundo (KV)
-                        </Button>
-
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => void handleBulkRemoveBackground()}
-                          disabled={isRemovingBulkBg || products.length === 0}
-                          className="w-full justify-start bg-amber-500/10 border border-amber-500/30 text-amber-300 hover:bg-amber-500/20 hover:text-white text-xs h-8 px-2.5 font-semibold"
-                          data-testid="btn-bulk-remove-bg"
-                        >
-                          {isRemovingBulkBg ? (
-                            <Loader2 className="h-4 w-4 mr-2 animate-spin shrink-0" />
-                          ) : (
-                            <Sparkles className="h-4 w-4 mr-2 text-amber-400 shrink-0" />
-                          )}
-                          {isRemovingBulkBg && bulkBgProgress
-                            ? `Removendo (${bulkBgProgress.done}/${bulkBgProgress.total})...`
-                            : "Remover Fundos em Massa"}
-                        </Button>
-
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => setQualityModalOpen(true)}
-                          className="w-full justify-between bg-emerald-950/30 border border-emerald-800/50 text-emerald-200 hover:bg-emerald-950/60 hover:text-white text-xs h-8 px-2.5 font-semibold"
-                        >
-                          <span className="flex items-center">
-                            <CheckCheck className="h-4 w-4 mr-2 text-emerald-400 shrink-0" />
-                            Checklist de Qualidade
-                          </span>
-                          {pendingProducts.length > 0 && (
-                            <span className="text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 px-1.5 py-0.2 rounded-full">
-                              {pendingProducts.length}
-                            </span>
-                          )}
-                        </Button>
-
-                        <div className="rounded-lg bg-neutral-900/70 border border-neutral-800 p-2 space-y-1.5">
-                          <Label
-                            htmlFor="footerOffer"
-                            className="text-[11px] font-semibold text-neutral-300 flex items-center gap-1.5"
-                          >
-                            <Calendar className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-                            Data no Rodapé
-                          </Label>
-                          <Input
-                            id="footerOffer"
-                            value={footerText}
-                            onChange={(e) => handleFooterTextChange(e.target.value)}
-                            placeholder="Ex: OFERTAS VÁLIDAS DE 01 A 07/12/2026"
-                            className="h-8 bg-neutral-950 border-neutral-700 text-amber-300 font-semibold text-[11px] uppercase"
-                            data-testid="input-semanal-footer"
-                          />
-                        </div>
-                      </div>
-
+                    <div className="p-3 space-y-2.5 text-xs text-neutral-400">
+                      <p className="text-center py-1">
+                        Clique em qualquer box na arte ou nas <strong>Camadas</strong> abaixo para editar.
+                      </p>
                       <SemanalBrandBoxSuggestions products={products} onCreate={handleCreateBrandBox} />
-
-                      <div className="pt-2 border-t border-neutral-800/80">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => {
-                            if (
-                              typeof window !== "undefined" &&
-                              !window.confirm(
-                                "Deseja limpar todos os boxes da arte atual para começar um novo encarte?"
-                              )
-                            ) {
-                              return;
-                            }
-                            handleNewEncarte();
-                          }}
-                          className="w-full justify-start text-neutral-400 hover:text-red-300 hover:bg-red-500/10 border border-neutral-800/80 text-xs h-8 px-2.5"
-                          data-testid="btn-new-encarte"
-                        >
-                          <RotateCcw className="h-3.5 w-3.5 mr-2 text-neutral-400 shrink-0" />
-                          Limpar Arte / Novo
-                        </Button>
-                      </div>
                     </div>
                   )}
                 </div>
@@ -2528,7 +2380,6 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                     onSelectSlot={(idx) => {
                       setSelectedSlotIndex(idx);
                       setInspectorOpen(true);
-                      setRightDockTab("propriedades");
                     }}
                     onOpenRetouchSlot={(idx) => {
                       setSelectedSlotIndex(idx);
@@ -2539,6 +2390,155 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                 )}
               </aside>
             </div>
+
+            <Dialog open={configModalOpen} onOpenChange={setConfigModalOpen}>
+              <DialogContent className="max-w-md bg-[#161618] border-neutral-800 text-neutral-100">
+                <DialogHeader>
+                  <DialogTitle className="text-sm font-black text-white">
+                    Planilha & Configurações do Encarte
+                  </DialogTitle>
+                </DialogHeader>
+                <div className="space-y-3 pt-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      setConfigModalOpen(false);
+                      setSourceModalInitialTab("planilha");
+                      setSourceModalOpen(true);
+                    }}
+                    className="w-full justify-center bg-gradient-to-r from-amber-500 via-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-neutral-950 font-black text-xs h-9 shadow-md"
+                    data-testid="btn-open-source-modal"
+                  >
+                    <FileSpreadsheet className="h-4 w-4 mr-2 shrink-0" />
+                    Carregar Planilha
+                  </Button>
+
+                  <div className="bg-neutral-900 border border-neutral-800 p-0.5 rounded-lg grid grid-cols-2 gap-1">
+                    <button
+                      type="button"
+                      onClick={handleSwitchToAutoMode}
+                      className={`flex items-center justify-center gap-1.5 h-7 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                        fillMode === "auto"
+                          ? "bg-amber-500 text-neutral-950 shadow-xs"
+                          : "text-neutral-400 hover:text-white"
+                      }`}
+                      data-testid="btn-mode-auto"
+                    >
+                      <Zap className="h-3.5 w-3.5 shrink-0" /> Auto
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSwitchToManualMode}
+                      className={`flex items-center justify-center gap-1.5 h-7 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                        fillMode === "manual"
+                          ? "bg-amber-500 text-neutral-950 shadow-xs"
+                          : "text-neutral-400 hover:text-white"
+                      }`}
+                      data-testid="btn-mode-manual"
+                    >
+                      <Edit2 className="h-3.5 w-3.5 shrink-0" /> Manual
+                    </button>
+                  </div>
+
+                  <div className="space-y-2 pt-2 border-t border-neutral-800">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => bgFileInputRef.current?.click()}
+                      className="w-full justify-start bg-neutral-900/80 border border-neutral-800 text-neutral-200 hover:text-white text-xs h-8 px-2.5"
+                    >
+                      <ImageIcon className="h-4 w-4 mr-2 text-purple-400 shrink-0" />
+                      Trocar Fundo (KV)
+                    </Button>
+
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => void handleBulkRemoveBackground()}
+                      disabled={isRemovingBulkBg || products.length === 0}
+                      className="w-full justify-start bg-amber-500/10 border border-amber-500/30 text-amber-300 hover:bg-amber-500/20 hover:text-white text-xs h-8 px-2.5 font-semibold"
+                      data-testid="btn-bulk-remove-bg"
+                    >
+                      {isRemovingBulkBg ? (
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin shrink-0" />
+                      ) : (
+                        <Sparkles className="h-4 w-4 mr-2 text-amber-400 shrink-0" />
+                      )}
+                      {isRemovingBulkBg && bulkBgProgress
+                        ? `Removendo (${bulkBgProgress.done}/${bulkBgProgress.total})...`
+                        : "Remover Fundos em Massa"}
+                    </Button>
+
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setConfigModalOpen(false);
+                        setQualityModalOpen(true);
+                      }}
+                      className="w-full justify-between bg-emerald-950/30 border border-emerald-800/50 text-emerald-200 hover:bg-emerald-950/60 hover:text-white text-xs h-8 px-2.5 font-semibold"
+                    >
+                      <span className="flex items-center">
+                        <CheckCheck className="h-4 w-4 mr-2 text-emerald-400 shrink-0" />
+                        Checklist de Qualidade
+                      </span>
+                      {pendingProducts.length > 0 && (
+                        <span className="text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 px-1.5 py-0.2 rounded-full">
+                          {pendingProducts.length}
+                        </span>
+                      )}
+                    </Button>
+
+                    <div className="rounded-lg bg-neutral-900/70 border border-neutral-800 p-2 space-y-1.5">
+                      <Label
+                        htmlFor="footerOffer"
+                        className="text-[11px] font-semibold text-neutral-300 flex items-center gap-1.5"
+                      >
+                        <Calendar className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                        Data no Rodapé
+                      </Label>
+                      <Input
+                        id="footerOffer"
+                        value={footerText}
+                        onChange={(e) => handleFooterTextChange(e.target.value)}
+                        placeholder="Ex: OFERTAS VÁLIDAS DE 01 A 07/12/2026"
+                        className="h-8 bg-neutral-950 border-neutral-700 text-amber-300 font-semibold text-[11px] uppercase"
+                        data-testid="input-semanal-footer"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-neutral-800">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        if (
+                          typeof window !== "undefined" &&
+                          !window.confirm(
+                            "Deseja limpar todos os boxes da arte atual para começar um novo encarte?"
+                          )
+                        ) {
+                          return;
+                        }
+                        handleNewEncarte();
+                        setConfigModalOpen(false);
+                      }}
+                      className="w-full justify-start text-neutral-400 hover:text-red-300 hover:bg-red-500/10 border border-neutral-800/80 text-xs h-8 px-2.5"
+                      data-testid="btn-new-encarte"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5 mr-2 text-neutral-400 shrink-0" />
+                      Limpar Arte / Novo
+                    </Button>
+                  </div>
+                </div>
+              </DialogContent>
+            </Dialog>
 
             <SemanalPhotoCraftRetouchModal
               open={retouchModalOpen}
