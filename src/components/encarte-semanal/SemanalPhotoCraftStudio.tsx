@@ -18,6 +18,16 @@ import {
   Image as ImageIcon,
   Wand2,
   Settings,
+  Download,
+  FileArchive,
+  Save,
+  FolderOpen,
+  Redo2,
+  Undo2,
+  Edit2,
+  AlertTriangle,
+  HardDrive,
+  FileCode2,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -29,6 +39,13 @@ import {
 
 export type SemanalStudioTool = "move" | "select" | "mask" | "eraser" | "zoom";
 export type SemanalViewFormat = "editor" | "arte-final";
+
+export interface SemanalRecentItem {
+  id: string;
+  name: string;
+  productCount: number;
+  savedAt: string | number;
+}
 
 interface TopBarProps {
   activeTool: SemanalStudioTool;
@@ -45,9 +62,30 @@ interface TopBarProps {
   canRedo: boolean;
   onUndo: () => void;
   onRedo: () => void;
+  onNewFile?: () => void;
   onOpenFile: () => void;
   onSaveFile: () => void;
+  onSaveAsFile?: () => void;
   onExportPng: () => void;
+  onExportPsd?: () => void;
+  onExportZip?: () => void;
+  isExporting?: boolean;
+  isSavingFile?: boolean;
+  hasAnyProduct?: boolean;
+  currentFileName?: string | null;
+  autoSaveLabel?: string | null;
+  recentFlyers?: SemanalRecentItem[];
+  onOpenRecentFlyer?: (id: string) => void;
+  onDeleteRecentFlyer?: (id: string) => void;
+  activeTab?: "preview" | "tabela" | "pendencias";
+  onChangeActiveTab?: (tab: "preview" | "tabela" | "pendencias") => void;
+  totalPages?: number;
+  currentPage?: number;
+  totalProducts?: number;
+  pendingCount?: number;
+  onOpenRecorteStudio?: () => void;
+  onOpenBannerStudio?: () => void;
+  onOpenGlobalSettings?: () => void;
   onCenterPhotoH: () => void;
   onCenterPhotoV: () => void;
   onResetPhotoTransform: () => void;
@@ -75,9 +113,30 @@ export const SemanalPhotoCraftTopBar: React.FC<TopBarProps> = ({
   canRedo,
   onUndo,
   onRedo,
+  onNewFile,
   onOpenFile,
   onSaveFile,
+  onSaveAsFile,
   onExportPng,
+  onExportPsd,
+  onExportZip,
+  isExporting = false,
+  isSavingFile = false,
+  hasAnyProduct = true,
+  currentFileName,
+  autoSaveLabel,
+  recentFlyers = [],
+  onOpenRecentFlyer,
+  onDeleteRecentFlyer,
+  activeTab = "preview",
+  onChangeActiveTab,
+  totalPages = 1,
+  currentPage = 1,
+  totalProducts = 0,
+  pendingCount = 0,
+  onOpenRecorteStudio,
+  onOpenBannerStudio,
+  onOpenGlobalSettings,
   onCenterPhotoH,
   onCenterPhotoV,
   onResetPhotoTransform,
@@ -90,95 +149,291 @@ export const SemanalPhotoCraftTopBar: React.FC<TopBarProps> = ({
   onOpenEncarteConfig,
 }) => {
   const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const [showRecentsSub, setShowRecentsSub] = useState<boolean>(false);
 
   return (
     <div className="rounded-lg border border-neutral-800 bg-[#18181b] overflow-visible shadow-sm" data-testid="semanal-photocraft-topbar">
-      {/* Linha 1: Menus PhotoCraft + Formato de Visualização */}
-      <div className="px-3 py-1 border-b border-neutral-800 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-        <div className="flex items-center gap-0.5 flex-wrap">
+      {/* Linha 1: Menus PhotoCraft + Arquivo Atual + Abas + Exportação (PNG / PSD) */}
+      <div className="px-2.5 py-1 border-b border-neutral-800 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div className="flex items-center gap-1 flex-wrap">
+          <div className="h-5 w-5 rounded bg-gradient-to-br from-amber-500 to-amber-700 flex items-center justify-center text-neutral-950 font-black text-[10px] mr-1 shrink-0" title="Encarte Semanal 1080×1920">
+            ES
+          </div>
+
           {(["Arquivo", "Editar", "Camada", "Selecionar", "Exibir", "Janela"] as const).map((menu) => (
             <div key={menu} className="relative">
               <button
                 type="button"
-                onClick={() => setOpenMenu((m) => (m === menu ? null : menu))}
+                onClick={() => {
+                  setOpenMenu((m) => (m === menu ? null : menu));
+                  setShowRecentsSub(false);
+                }}
                 className={`px-2 py-0.5 rounded hover:bg-neutral-800 text-neutral-200 font-medium cursor-pointer ${
                   openMenu === menu ? "bg-neutral-800 text-white" : ""
                 }`}
               >
                 {menu}
               </button>
-              {openMenu === menu && (
-                <div
-                  onMouseLeave={() => setOpenMenu(null)}
-                  className="absolute left-0 top-full mt-0.5 w-56 bg-[#232326] border border-neutral-700 rounded-md shadow-2xl z-50 py-1 text-xs"
-                >
-                  {menu === "Arquivo" && (
-                    <>
-                      <button type="button" onClick={() => { setOpenMenu(null); onOpenEncarteConfig(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Planilha & Configurações...</button>
-                      <button type="button" onClick={() => { setOpenMenu(null); onOpenFile(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Abrir Projeto (.json)...</button>
-                      <button type="button" onClick={() => { setOpenMenu(null); onSaveFile(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Salvar Projeto</button>
-                      <button type="button" onClick={() => { setOpenMenu(null); onExportPng(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Exportar PNG</button>
-                    </>
-                  )}
-                  {menu === "Editar" && (
-                    <>
-                      <button type="button" disabled={!canUndo} onClick={() => { setOpenMenu(null); onUndo(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Desfazer (Ctrl+Z)</button>
-                      <button type="button" disabled={!canRedo} onClick={() => { setOpenMenu(null); onRedo(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Refazer (Ctrl+Y)</button>
-                      <button type="button" disabled={!selectedProduct} onClick={() => { setOpenMenu(null); onResetPhotoTransform(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Resetar Posição da Foto</button>
-                    </>
-                  )}
-                  {menu === "Camada" && (
-                    <>
-                      <button type="button" disabled={!selectedProduct} onClick={() => { setOpenMenu(null); onTogglePrincipalSelected(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Alternar Item Principal</button>
-                      <button type="button" disabled={!selectedProduct?.image} onClick={() => { setOpenMenu(null); onRunBgRemovalSelected(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Remover Fundo da Camada (IA)</button>
-                      <button type="button" disabled={!selectedProduct?.image} onClick={() => { setOpenMenu(null); onOpenRetouchSelected(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Editar Máscara / Borracha...</button>
-                    </>
-                  )}
-                  {menu === "Selecionar" && (
-                    <>
-                      <button type="button" onClick={() => { setOpenMenu(null); onSelectAllTool("move"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Ferramenta Mover Objeto (V)</button>
-                      <button type="button" onClick={() => { setOpenMenu(null); onSelectAllTool("select"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Seleção de Objeto (W)</button>
-                      <button type="button" disabled={!selectedProduct?.image} onClick={() => { setOpenMenu(null); (onSelectSubjectSelected || onOpenRetouchSelected)(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Selecionar Assunto (IA)</button>
-                      <button type="button" onClick={() => { setOpenMenu(null); onSelectAllTool("mask"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Selecionar Máscara p/ Recorte (B)</button>
-                      <button type="button" onClick={() => { setOpenMenu(null); onSelectAllTool("eraser"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Borracha (E)</button>
-                    </>
-                  )}
-                  {menu === "Exibir" && (
-                    <>
-                      <button type="button" onClick={() => { setOpenMenu(null); onChangeViewFormat("editor"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Editor (Com Guias de Box)</button>
-                      <button type="button" onClick={() => { setOpenMenu(null); onChangeViewFormat("arte-final"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Prévia Arte Final (Limpa)</button>
-                      <button type="button" onClick={() => { setOpenMenu(null); onChangeZoomPreset("fit"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Ajustar à Tela</button>
-                      <button type="button" onClick={() => { setOpenMenu(null); onChangeZoomPreset(1); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Zoom 100%</button>
-                    </>
-                  )}
-                  {menu === "Janela" && (
+              <div
+                onMouseLeave={() => {
+                  setOpenMenu(null);
+                  setShowRecentsSub(false);
+                }}
+                className={
+                  openMenu === menu
+                    ? "absolute left-0 top-full mt-0.5 w-64 bg-[#232326] border border-neutral-700 rounded-md shadow-2xl z-50 py-1 text-xs"
+                    : "hidden"
+                }
+              >
+                {menu === "Arquivo" && (
+                  <>
+                    {onNewFile && (
+                      <button type="button" onClick={() => { setOpenMenu(null); onNewFile(); }} data-testid="btn-top-new" className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Novo Encarte</button>
+                    )}
+                    <button type="button" onClick={() => { setOpenMenu(null); onOpenFile(); }} data-testid="btn-open-from-pc" className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 flex items-center gap-2">
+                      <FolderOpen className="h-3.5 w-3.5 text-blue-400" /> Abrir Projeto (.json)...
+                    </button>
+                    {onOpenRecentFlyer && (
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => setShowRecentsSub((v) => !v)}
+                          data-testid="btn-open-recent"
+                          className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 flex items-center justify-between"
+                        >
+                          <span>Recentes ({recentFlyers.length})</span>
+                          <span className="text-[10px] text-neutral-400">{showRecentsSub ? "▲" : "▼"}</span>
+                        </button>
+                        {showRecentsSub && (
+                          <div className="bg-[#18181b] border-y border-neutral-700 max-h-48 overflow-y-auto divide-y divide-neutral-800">
+                            {recentFlyers.length === 0 ? (
+                              <div className="px-3 py-2 text-[11px] text-neutral-400">Nenhum encarte recente salvo.</div>
+                            ) : (
+                              recentFlyers.map((recent) => (
+                                <div key={recent.id} className="flex items-center justify-between px-3 py-1.5 hover:bg-neutral-800/70">
+                                  <button
+                                    type="button"
+                                    onClick={() => { setOpenMenu(null); onOpenRecentFlyer(recent.id); }}
+                                    className="flex-1 text-left min-w-0 cursor-pointer"
+                                  >
+                                    <div className="text-[11px] font-bold text-white truncate">{recent.name}</div>
+                                    <div className="text-[10px] text-neutral-400">{recent.productCount} prod.</div>
+                                  </button>
+                                  {onDeleteRecentFlyer && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onDeleteRecentFlyer(recent.id)}
+                                      className="text-neutral-500 hover:text-red-400 px-1 cursor-pointer"
+                                      title="Remover dos recentes"
+                                    >
+                                      ×
+                                    </button>
+                                  )}
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    <button type="button" disabled={isSavingFile || !hasAnyProduct} onClick={() => { setOpenMenu(null); onSaveFile(); }} data-testid="btn-save-to-pc" className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40 flex items-center gap-2">
+                      <Save className="h-3.5 w-3.5 text-emerald-400" /> Salvar Projeto
+                    </button>
+                    <button type="button" disabled={isSavingFile || !hasAnyProduct} onClick={() => { setOpenMenu(null); (onSaveAsFile || onSaveFile)(); }} data-testid="btn-save-as-pc" className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">
+                      Salvar como...
+                    </button>
+                    <div className="my-1 border-t border-neutral-700" />
+                    <button type="button" onClick={() => { setOpenMenu(null); onOpenEncarteConfig(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 text-amber-300">Planilha & Configurações...</button>
+                    <div className="my-1 border-t border-neutral-700" />
+                    <button type="button" disabled={isExporting || !hasAnyProduct} onClick={() => { setOpenMenu(null); onExportPng(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Exportar PNG (1080×1920)</button>
+                    {onExportPsd && (
+                      <button type="button" disabled={isExporting || !hasAnyProduct} onClick={() => { setOpenMenu(null); onExportPsd(); }} data-testid="menu-export-psd" className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40 text-sky-300 font-semibold">
+                        Exportar PSD (Camadas Editáveis)
+                      </button>
+                    )}
+                    {onExportZip && totalPages > 1 && (
+                      <button type="button" disabled={isExporting} onClick={() => { setOpenMenu(null); onExportZip(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Exportar ZIP ({totalPages} págs.)</button>
+                    )}
+                  </>
+                )}
+                {menu === "Editar" && (
+                  <>
+                    <button type="button" disabled={!canUndo} onClick={() => { setOpenMenu(null); onUndo(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Desfazer (Ctrl+Z)</button>
+                    <button type="button" disabled={!canRedo} onClick={() => { setOpenMenu(null); onRedo(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Refazer (Ctrl+Y)</button>
+                    <button type="button" disabled={!selectedProduct} onClick={() => { setOpenMenu(null); onResetPhotoTransform(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Resetar Posição da Foto</button>
+                    {(onOpenRecorteStudio || onOpenBannerStudio || onOpenGlobalSettings) && (
+                      <div className="my-1 border-t border-neutral-700" />
+                    )}
+                    {onOpenRecorteStudio && (
+                      <button type="button" onClick={() => { setOpenMenu(null); onOpenRecorteStudio(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 text-purple-300">Abrir Estúdio Recorte IA</button>
+                    )}
+                    {onOpenBannerStudio && (
+                      <button type="button" onClick={() => { setOpenMenu(null); onOpenBannerStudio(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 text-amber-300">Gerar Banner (Pág. {currentPage})</button>
+                    )}
+                    {onOpenGlobalSettings && (
+                      <button type="button" onClick={() => { setOpenMenu(null); onOpenGlobalSettings(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Configurações Globais (Grade/Página)...</button>
+                    )}
+                  </>
+                )}
+                {menu === "Camada" && (
+                  <>
+                    <button type="button" disabled={!selectedProduct} onClick={() => { setOpenMenu(null); onTogglePrincipalSelected(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Alternar Item Principal</button>
+                    <button type="button" disabled={!selectedProduct?.image} onClick={() => { setOpenMenu(null); onRunBgRemovalSelected(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Remover Fundo da Camada (IA)</button>
+                    <button type="button" disabled={!selectedProduct?.image} onClick={() => { setOpenMenu(null); onOpenRetouchSelected(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Editar Máscara / Borracha...</button>
+                  </>
+                )}
+                {menu === "Selecionar" && (
+                  <>
+                    <button type="button" onClick={() => { setOpenMenu(null); onSelectAllTool("move"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Ferramenta Mover Objeto (V)</button>
+                    <button type="button" onClick={() => { setOpenMenu(null); onSelectAllTool("select"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Seleção de Objeto (W)</button>
+                    <button type="button" disabled={!selectedProduct?.image} onClick={() => { setOpenMenu(null); (onSelectSubjectSelected || onOpenRetouchSelected)(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Selecionar Assunto (IA)</button>
+                    <button type="button" onClick={() => { setOpenMenu(null); onSelectAllTool("mask"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Selecionar Máscara p/ Recorte (B)</button>
+                    <button type="button" onClick={() => { setOpenMenu(null); onSelectAllTool("eraser"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Borracha (E)</button>
+                  </>
+                )}
+                {menu === "Exibir" && (
+                  <>
+                    <button type="button" onClick={() => { setOpenMenu(null); onChangeViewFormat("editor"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Editor (Com Guias de Box)</button>
+                    <button type="button" onClick={() => { setOpenMenu(null); onChangeViewFormat("arte-final"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Prévia Arte Final (Limpa)</button>
+                    <button type="button" onClick={() => { setOpenMenu(null); onChangeZoomPreset("fit"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Ajustar à Tela</button>
+                    <button type="button" onClick={() => { setOpenMenu(null); onChangeZoomPreset(1); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Zoom 100%</button>
+                  </>
+                )}
+                {menu === "Janela" && (
+                  <>
                     <button type="button" onClick={() => { setOpenMenu(null); onToggleLayersPanel(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">
                       {showLayersPanel ? "Ocultar Painel de Camadas" : "Mostrar Painel de Camadas"}
                     </button>
-                  )}
-                </div>
-              )}
+                    <button type="button" onClick={() => { setOpenMenu(null); onOpenEncarteConfig(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Planilha & Configurações...</button>
+                    {onOpenGlobalSettings && (
+                      <button type="button" onClick={() => { setOpenMenu(null); onOpenGlobalSettings(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Configurações Globais...</button>
+                    )}
+                  </>
+                )}
+              </div>
             </div>
           ))}
+
+          <div className="hidden xl:flex items-center gap-1.5 ml-2 pl-2 border-l border-neutral-800 text-[10px] text-neutral-400 font-mono">
+            <HardDrive className="h-3 w-3 text-emerald-400 shrink-0" />
+            <span className="truncate max-w-[180px] text-neutral-300">{currentFileName || "sem_titulo.json"}</span>
+            {autoSaveLabel && <span className="font-sans text-neutral-500">· {autoSaveLabel}</span>}
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] text-neutral-400">Formato de Visualização:</span>
-          <select
-            value={viewFormat}
-            onChange={(e) => onChangeViewFormat(e.target.value as SemanalViewFormat)}
-            className="h-6 rounded bg-neutral-900 border border-neutral-700 px-2 text-[11px] text-amber-300 font-semibold"
-            data-testid="select-semanal-view-format"
+        <div className="flex flex-wrap items-center gap-1.5">
+          {onChangeActiveTab && (
+            <div className="flex items-center gap-0.5 bg-neutral-900 border border-neutral-800 p-0.5 rounded-md">
+              <button
+                type="button"
+                onClick={() => onChangeActiveTab("preview")}
+                className={`flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
+                  activeTab === "preview" ? "bg-neutral-800 text-amber-300" : "text-neutral-400 hover:text-white"
+                }`}
+              >
+                <ImageIcon className="h-3 w-3" />
+                Visualizar Encarte ({totalPages})
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeActiveTab("tabela")}
+                className={`flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
+                  activeTab === "tabela" ? "bg-neutral-800 text-amber-300" : "text-neutral-400 hover:text-white"
+                }`}
+              >
+                <Edit2 className="h-3 w-3" />
+                Lista de Produtos ({totalProducts})
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeActiveTab("pendencias")}
+                className={`flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
+                  activeTab === "pendencias" ? "bg-amber-500/20 text-amber-300" : "text-neutral-400 hover:text-white"
+                }`}
+              >
+                <AlertTriangle className="h-3 w-3 text-amber-400" />
+                Pendências / Sem Foto ({pendingCount})
+              </button>
+            </div>
+          )}
+
+          {activeTab === "preview" && (
+            <select
+              value={viewFormat}
+              onChange={(e) => onChangeViewFormat(e.target.value as SemanalViewFormat)}
+              className="h-6 rounded bg-neutral-900 border border-neutral-700 px-2 text-[11px] text-amber-300 font-semibold"
+              data-testid="select-semanal-view-format"
+              title="Formato de Visualização"
+            >
+              <option value="editor">Essenciais (Editor)</option>
+              <option value="arte-final">Arte Final (Sem Guias)</option>
+            </select>
+          )}
+
+          <button
+            type="button"
+            disabled={isExporting || !hasAnyProduct}
+            onClick={onExportPng}
+            data-testid="btn-export-png"
+            className="h-6 px-2.5 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer"
           >
-            <option value="editor">Essenciais (Editor)</option>
-            <option value="arte-final">Arte Final (Sem Guias)</option>
-          </select>
+            <Download className="h-3 w-3" />
+            PNG
+          </button>
+
+          {onExportPsd && (
+            <button
+              type="button"
+              disabled={isExporting || !hasAnyProduct}
+              onClick={onExportPsd}
+              data-testid="btn-export-psd"
+              title="Exportar PSD com camadas editáveis (Fundo KV, cada Box e Rodapé)"
+              className="h-6 px-2.5 rounded bg-sky-600 hover:bg-sky-500 disabled:opacity-40 text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer"
+            >
+              <FileCode2 className="h-3 w-3" />
+              PSD
+            </button>
+          )}
+
+          {onExportZip && totalPages > 1 && (
+            <button
+              type="button"
+              disabled={isExporting}
+              onClick={onExportZip}
+              className="h-6 px-2 rounded bg-neutral-900 border border-neutral-700 hover:bg-neutral-800 text-neutral-200 font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
+              title="Exportar todas as páginas em ZIP"
+            >
+              <FileArchive className="h-3 w-3" />
+              ZIP ({totalPages})
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Linha 2: Sub-barra de Opções PhotoCraft */}
+      {/* Linha 2: Sub-barra de Opções PhotoCraft (apenas na aba Editor/Visualizar) */}
+      {activeTab === "preview" && (
       <div className="px-3 py-1.5 bg-[#202024] flex flex-wrap items-center justify-between gap-2 text-[11px]">
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-0.5 border-r border-neutral-700 pr-2">
+            <button
+              type="button"
+              disabled={!canUndo}
+              onClick={onUndo}
+              title="Desfazer (Ctrl+Z)"
+              className="p-1 rounded hover:bg-neutral-700 text-neutral-300 disabled:opacity-30 cursor-pointer"
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={!canRedo}
+              onClick={onRedo}
+              title="Refazer (Ctrl+Y)"
+              className="p-1 rounded hover:bg-neutral-700 text-neutral-300 disabled:opacity-30 cursor-pointer"
+            >
+              <Redo2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
           <div className="flex items-center gap-1.5">
             <span className="text-neutral-400">Seleção automática:</span>
             <select
@@ -260,19 +515,33 @@ export const SemanalPhotoCraftTopBar: React.FC<TopBarProps> = ({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={onToggleLayersPanel}
-          className={`px-2 py-0.5 rounded border text-[11px] font-semibold flex items-center gap-1 cursor-pointer ${
-            showLayersPanel
-              ? "bg-blue-600/25 border-blue-500 text-blue-200"
-              : "bg-neutral-900 border-neutral-700 text-neutral-300 hover:text-white"
-          }`}
-          data-testid="btn-toggle-layers-panel"
-        >
-          <Layers className="h-3.5 w-3.5" /> Camadas
-        </button>
-      </div>
+          <div className="flex items-center gap-1.5">
+            {onOpenGlobalSettings && (
+              <button
+                type="button"
+                onClick={onOpenGlobalSettings}
+                data-testid="btn-global-settings"
+                title="Configurações Globais (Página, Grade e Banco de Fotos)"
+                className="p-1 rounded border border-neutral-700 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 hover:text-white cursor-pointer"
+              >
+                <Settings className="h-3.5 w-3.5" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onToggleLayersPanel}
+              className={`px-2 py-0.5 rounded border text-[11px] font-semibold flex items-center gap-1 cursor-pointer ${
+                showLayersPanel
+                  ? "bg-blue-600/25 border-blue-500 text-blue-200"
+                  : "bg-neutral-900 border-neutral-700 text-neutral-300 hover:text-white"
+              }`}
+              data-testid="btn-toggle-layers-panel"
+            >
+              <Layers className="h-3.5 w-3.5" /> Camadas
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

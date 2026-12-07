@@ -65,6 +65,7 @@ import {
 import type { EncarteProduct } from "@/types/encarte";
 import {
   exportEncarteSemanalPageAsPng,
+  exportEncarteSemanalPageAsPsd,
   exportAllEncarteSemanalPagesAsZip,
 } from "@/lib/encarte-semanal-export";
 import {
@@ -1342,6 +1343,39 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     }
   };
 
+  // Exportação PSD (Adobe Photoshop) com camadas separadas da página atual
+  const handleExportCurrentPsd = async () => {
+    const slotProducts = gridCells.map((_, idx) => getProductAtSlot(idx));
+    const hasAnyProduct = slotProducts.some((p) =>
+      Boolean(p && (p.code?.trim() || p.description?.trim() || p.isPrincipal || p.image))
+    );
+
+    if (!hasAnyProduct) {
+      alert("Nenhum produto cadastrado nesta página para exportar PSD.");
+      return;
+    }
+
+    setIsExporting(true);
+    setExportMessage("Gerando arquivo PSD (1080x1920) com camadas editáveis...");
+    try {
+      const config: EncarteSemanalConfig = {
+        name: "Encarte Semanal - Ofertas da Semana",
+        templateImage,
+        footerText,
+        gridConfig: currentPageGridConfig,
+        exportScale: 1,
+      };
+
+      await exportEncarteSemanalPageAsPsd(slotProducts, config, currentPage);
+      setExportMessage("✓ Arquivo PSD com camadas baixado com sucesso!");
+      setTimeout(() => setExportMessage(null), 3500);
+    } catch (err: any) {
+      alert(`Erro ao exportar PSD: ${err?.message || err}`);
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const handleClearAllSlots = () => {
     if (products.length === 0) return;
     const confirmClear = window.confirm(
@@ -1513,392 +1547,209 @@ export const EncarteSemanalWorkspace: React.FC = () => {
         </div>
       </header>
 
-      {/* 2. BARRA SUPERIOR ENXUTA: ARQUIVO, ABAS E EXPORTAÇÃO */}
-      <div className="bg-[#181818] border-b border-neutral-800 px-3 sm:px-5 py-1.5">
-        <div className="max-w-[1920px] mx-auto flex flex-wrap items-center justify-between gap-2">
-          {/* Inputs ocultos globais (sempre montados) */}
-          <input
-            ref={bgFileInputRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={handleTemplateUpload}
-          />
-          <input
-            ref={openProjectFileInputRef}
-            type="file"
-            accept=".json,.encarte"
-            className="hidden"
-            onChange={handleFallbackFileInputChange}
-          />
-          <input
-            ref={quickFolderInputRef}
-            type="file"
-            multiple
-            // @ts-expect-error webkitdirectory is a non-standard browser attribute
-            webkitdirectory=""
-            directory=""
-            className="hidden"
-            onChange={handleQuickFolderInputChange}
-          />
+      {/* Inputs ocultos globais (sempre montados) */}
+      <input
+        ref={bgFileInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={handleTemplateUpload}
+      />
+      <input
+        ref={openProjectFileInputRef}
+        type="file"
+        accept=".json,.encarte"
+        className="hidden"
+        onChange={handleFallbackFileInputChange}
+      />
+      <input
+        ref={quickFolderInputRef}
+        type="file"
+        multiple
+        // @ts-expect-error webkitdirectory is a non-standard browser attribute
+        webkitdirectory=""
+        directory=""
+        className="hidden"
+        onChange={handleQuickFolderInputChange}
+      />
 
-          {/* Identidade do Encarte Semanal & Indicador de Arquivo */}
-          <div className="flex items-center gap-2.5">
-            <div className="h-7 w-7 rounded-lg bg-gradient-to-br from-amber-500 to-amber-700 flex items-center justify-center text-neutral-950 font-black text-xs shadow-md shrink-0">
-              ES
+      {/* Notificação de Exportação e Barra de Drive */}
+      {(exportMessage || driveBarOpen) && (
+        <div className="max-w-[1920px] w-full mx-auto px-2 sm:px-4 pt-2 space-y-2">
+          {exportMessage && (
+            <div className="p-2 bg-neutral-900/90 border border-emerald-500/40 rounded-lg text-xs text-emerald-300 flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+              <span>{exportMessage}</span>
             </div>
-            <div>
-              <h2 className="text-xs font-black tracking-wide text-white uppercase flex items-center gap-1.5 leading-tight">
-                Encarte Semanal
-                <span className="text-[10px] font-bold text-amber-400 bg-amber-500/10 border border-amber-500/30 px-1.5 py-0.2 rounded">
-                  1080×1920
+          )}
+
+          {driveBarOpen && (
+            <div className="p-2.5 bg-blue-950/70 border border-blue-800/80 rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-bold text-blue-200 flex items-center gap-1.5">
+                  <Cloud className="h-3.5 w-3.5 text-blue-400" />
+                  Pasta Google Drive (FOTOS PALM CESCOM):
                 </span>
-              </h2>
-              {currentFileName ? (
-                <div className="flex items-center gap-1 text-[11px] text-emerald-400 font-mono">
-                  <HardDrive className="h-3 w-3" />
-                  <span className="truncate max-w-[200px]">{currentFileName}</span>
-                  {autoSaveLabel && (
-                    <span className="text-[10px] text-neutral-400 font-sans ml-1">• {autoSaveLabel}</span>
-                  )}
-                </div>
-              ) : (
-                <p className="text-[10px] text-neutral-400">
-                  {autoSaveLabel || "Clique em qualquer box para editar"}
-                </p>
-              )}
-            </div>
-          </div>
-
-          {/* Abas Centrais: Visualizar / Lista / Pendências */}
-          <div className="flex items-center gap-1 bg-black/60 p-0.5 rounded-lg border border-neutral-800">
-            <button
-              type="button"
-              onClick={() => setActiveTab("preview")}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold transition-all cursor-pointer ${
-                activeTab === "preview"
-                  ? "bg-neutral-800 text-amber-300 shadow-xs"
-                  : "text-neutral-400 hover:text-white"
-              }`}
-            >
-              <ImageIcon className="h-3.5 w-3.5" />
-              Visualizar Encarte ({totalPages})
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("tabela")}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold transition-all cursor-pointer ${
-                activeTab === "tabela"
-                  ? "bg-neutral-800 text-amber-300 shadow-xs"
-                  : "text-neutral-400 hover:text-white"
-              }`}
-            >
-              <Edit2 className="h-3.5 w-3.5" />
-              Lista de Produtos ({products.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("pendencias")}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold transition-all cursor-pointer ${
-                activeTab === "pendencias"
-                  ? "bg-amber-500/20 text-amber-300 border border-amber-500/30"
-                  : "text-neutral-400 hover:text-white"
-              }`}
-            >
-              <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
-              Pendências / Sem Foto ({pendingProducts.length})
-            </button>
-          </div>
-
-          {/* Ações Principais: Abrir, Salvar, Desfazer/Refazer, Gerar Banner, Exportar */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <div className="flex items-center gap-0.5 bg-neutral-900 border border-neutral-800 p-0.5 rounded-lg">
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={handleOpenFromComputer}
-                className="text-neutral-300 hover:text-white text-xs h-7 px-2"
-                title="Abrir encarte salvo previamente na pasta do computador"
-                data-testid="btn-open-from-pc"
-              >
-                <FolderOpen className="h-3.5 w-3.5 mr-1 text-blue-400" />
-                Abrir
-              </Button>
-
-              <div className="relative">
+                <Input
+                  type="url"
+                  value={driveUrlInput}
+                  onChange={(e) => setDriveUrlInput(e.target.value)}
+                  placeholder="https://drive.google.com/drive/folders/..."
+                  className="h-7 w-72 sm:w-96 text-[11px] bg-neutral-950 border-blue-800 text-neutral-100 font-mono"
+                  aria-label="Link da pasta do Google Drive"
+                />
+              </div>
+              <div className="flex items-center gap-2">
                 <Button
                   type="button"
                   size="sm"
-                  variant="ghost"
-                  onClick={() => setRecentMenuOpen((v) => !v)}
-                  className={`text-xs h-7 px-2 ${
-                    recentMenuOpen ? "bg-neutral-800 text-amber-300" : "text-neutral-300 hover:text-white"
-                  }`}
-                  title="Abrir encartes recentes salvos"
-                  data-testid="btn-open-recent"
+                  onClick={() => {
+                    setDriveUrlInput(OFFICIAL_PALM_CESCOM_DRIVE_FOLDER_URL);
+                    void handleSyncDriveFromToolbar(OFFICIAL_PALM_CESCOM_DRIVE_FOLDER_URL);
+                  }}
+                  disabled={isSyncingDrive}
+                  className="h-7 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3"
                 >
-                  <CalendarClock className="h-3.5 w-3.5 mr-1 text-amber-400" />
-                  Recentes{recentFlyers.length > 0 ? ` (${recentFlyers.length})` : ""}
+                  {isSyncingDrive ? (
+                    <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+                  ) : (
+                    <Cloud className="h-3.5 w-3.5 mr-1" />
+                  )}
+                  Usar Pasta Palm Cescom do Drive
                 </Button>
-                {recentMenuOpen && (
-                  <div className="absolute right-0 top-full mt-1 w-72 bg-[#161616] border border-neutral-700 rounded-xl shadow-2xl z-50 p-2 space-y-1">
-                    <div className="flex items-center justify-between px-2 py-1 border-b border-neutral-800 text-[10px] font-bold uppercase text-amber-300">
-                      <span>Encartes Recentes</span>
-                      <button
-                        type="button"
-                        onClick={() => setRecentMenuOpen(false)}
-                        className="text-neutral-400 hover:text-white cursor-pointer"
-                      >
-                        ×
-                      </button>
-                    </div>
-                    {recentFlyers.length === 0 ? (
-                      <div className="text-[11px] text-neutral-400 px-2 py-3 text-center">
-                        Nenhum encarte recente salvo ainda.
-                      </div>
-                    ) : (
-                      <div className="max-h-64 overflow-y-auto divide-y divide-neutral-800/80">
-                        {recentFlyers.map((recent) => (
-                          <div
-                            key={recent.id}
-                            className="flex items-center justify-between gap-2 p-2 hover:bg-neutral-800/70 rounded-lg"
-                          >
-                            <button
-                              type="button"
-                              onClick={() => handleOpenRecentFlyer(recent)}
-                              className="flex-1 text-left min-w-0 cursor-pointer"
-                            >
-                              <div className="text-xs font-bold text-white truncate">{recent.name}</div>
-                              <div className="text-[10px] text-neutral-400">
-                                {recent.productCount} produto(s) •{" "}
-                                {new Date(recent.savedAt).toLocaleString("pt-BR", {
-                                  day: "2-digit",
-                                  month: "2-digit",
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                })}
-                              </div>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void deleteRecentSemanalFlyer(recent.id).then(setRecentFlyers)}
-                              className="text-neutral-500 hover:text-red-400 p-1 cursor-pointer"
-                              title="Remover dos recentes"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void handleSyncDriveFromToolbar()}
+                  disabled={isSyncingDrive}
+                  className="h-7 bg-neutral-900 border-blue-700 text-blue-200 hover:text-white text-xs px-3"
+                >
+                  Sincronizar Link
+                </Button>
               </div>
-
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => handleSaveToComputer(false)}
-                disabled={isSavingFile || products.length === 0}
-                className="text-emerald-400 hover:text-emerald-300 text-xs h-7 px-2 font-bold"
-                title="Salvar alterações no arquivo atual"
-                data-testid="btn-save-to-pc"
-              >
-                {isSavingFile ? (
-                  <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
-                ) : (
-                  <Save className="h-3.5 w-3.5 mr-1" />
-                )}
-                Salvar
-              </Button>
-
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => handleSaveToComputer(true)}
-                disabled={isSavingFile || products.length === 0}
-                className="text-emerald-300 hover:text-white text-xs h-7 px-2"
-                title="Salvar como um novo arquivo no computador"
-                data-testid="btn-save-as-pc"
-              >
-                Salvar como
-              </Button>
-
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={handleNewEncarte}
-                className="text-neutral-300 hover:text-red-300 text-xs h-7 px-2"
-                title="Iniciar um novo encarte em branco"
-                data-testid="btn-top-new"
-              >
-                Novo
-              </Button>
             </div>
-
-            {/* Desfazer / Refazer */}
-            <div className="flex items-center gap-0.5 bg-neutral-900 border border-neutral-800 p-0.5 rounded-lg">
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={handleUndo}
-                disabled={historyIndex <= 0}
-                className="text-neutral-300 hover:text-white disabled:opacity-30 text-xs h-7 px-1.5"
-                title="Desfazer (Ctrl + Z)"
-              >
-                <Undo2 className="h-3.5 w-3.5" />
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={handleRedo}
-                disabled={historyIndex >= history.length - 1}
-                className="text-neutral-300 hover:text-white disabled:opacity-30 text-xs h-7 px-1.5"
-                title="Refazer (Ctrl + Y)"
-              >
-                <Redo2 className="h-3.5 w-3.5" />
-              </Button>
-            </div>
-
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                if (typeof window !== "undefined") {
-                  const sourceList = products.length > 0 ? products : storedCatalog;
-                  (window as unknown as Record<string, unknown>)['__RECORTE_HANDOFF__'] = sourceList;
-                }
-                void navigate({ to: "/recorte" });
-              }}
-              className="bg-neutral-900 border-neutral-700 text-purple-300 hover:bg-neutral-800 hover:text-white text-xs h-8 px-2.5 font-semibold"
-              title="Abrir Estúdio de Recorte IA (BiRefNet + rembg)"
-            >
-              <Sparkles className="h-3.5 w-3.5 mr-1.5" />
-              Estúdio Recorte
-            </Button>
-
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => void navigate({ to: "/banners", search: { page: currentPage } })}
-              className="bg-neutral-900 border-neutral-700 text-amber-300 hover:bg-neutral-800 hover:text-white text-xs h-8 px-2.5 font-semibold"
-              title="Abrir estúdio de Banners & Story com os produtos desta tela"
-            >
-              <ImageIcon className="h-3.5 w-3.5 mr-1.5" />
-              Gerar Banner ({currentPage})
-            </Button>
-
-            <Button
-              type="button"
-              size="sm"
-              onClick={handleExportCurrentPng}
-              disabled={isExporting || (currentProducts.length === 0 && products.length === 0)}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs h-8 shadow-md"
-              data-testid="btn-export-png"
-            >
-              {isExporting ? (
-                <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-              ) : (
-                <Download className="h-3.5 w-3.5 mr-1.5" />
-              )}
-              Exportar PNG
-            </Button>
-
-            {totalPages > 1 && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={handleExportAllZip}
-                disabled={isExporting}
-                className="bg-neutral-900 border-neutral-700 text-white hover:bg-neutral-800 text-xs h-8 px-2.5"
-              >
-                ZIP ({totalPages})
-              </Button>
-            )}
-
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => setGlobalSettingsOpen(true)}
-              className="bg-neutral-900 border border-neutral-800 text-neutral-300 hover:text-white h-8 w-8 p-0"
-              title="Configurações Globais (Página, Grade e Banco de Fotos)"
-              data-testid="btn-global-settings"
-            >
-              <Settings className="h-4 w-4" />
-            </Button>
-          </div>
+          )}
         </div>
-
-        {/* Notificação de Exportação */}
-        {exportMessage && (
-          <div className="max-w-[1920px] mx-auto mt-2 p-2 bg-neutral-900/90 border border-emerald-500/40 rounded-lg text-xs text-emerald-300 flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-            <span>{exportMessage}</span>
-          </div>
-        )}
-
-        {driveBarOpen && (
-          <div className="max-w-[1920px] mx-auto mt-2 p-2.5 bg-blue-950/70 border border-blue-800/80 rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-bold text-blue-200 flex items-center gap-1.5">
-                <Cloud className="h-3.5 w-3.5 text-blue-400" />
-                Pasta Google Drive (FOTOS PALM CESCOM):
-              </span>
-              <Input
-                type="url"
-                value={driveUrlInput}
-                onChange={(e) => setDriveUrlInput(e.target.value)}
-                placeholder="https://drive.google.com/drive/folders/..."
-                className="h-7 w-72 sm:w-96 text-[11px] bg-neutral-950 border-blue-800 text-neutral-100 font-mono"
-                aria-label="Link da pasta do Google Drive"
-              />
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => {
-                  setDriveUrlInput(OFFICIAL_PALM_CESCOM_DRIVE_FOLDER_URL);
-                  void handleSyncDriveFromToolbar(OFFICIAL_PALM_CESCOM_DRIVE_FOLDER_URL);
-                }}
-                disabled={isSyncingDrive}
-                className="h-7 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3"
-              >
-                {isSyncingDrive ? (
-                  <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
-                ) : (
-                  <Cloud className="h-3.5 w-3.5 mr-1" />
-                )}
-                Usar Pasta Palm Cescom do Drive
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => void handleSyncDriveFromToolbar()}
-                disabled={isSyncingDrive}
-                className="h-7 bg-neutral-900 border-blue-700 text-blue-200 hover:text-white text-xs px-3"
-              >
-                Sincronizar Link
-              </Button>
-            </div>
-          </div>
-        )}
-      </div>
-
+      )}
 
       {/* 3. CONTEÚDO PRINCIPAL */}
       <main className="flex-1 max-w-[1920px] w-full mx-auto px-2 sm:px-4 py-2 space-y-2">
+        <SemanalPhotoCraftTopBar
+          activeTool={studioTool}
+          autoSelectMode={autoSelectMode}
+          onChangeAutoSelectMode={setAutoSelectMode}
+          showTransformControls={showTransformControls}
+          onToggleTransformControls={setShowTransformControls}
+          viewFormat={viewFormat}
+          onChangeViewFormat={setViewFormat}
+          showLayersPanel={showLayersPanel}
+          onToggleLayersPanel={() => setShowLayersPanel((v) => !v)}
+          selectedProduct={selectedSlotIndex !== null ? getProductAtSlot(selectedSlotIndex) : null}
+          canUndo={historyIndex > 0}
+          canRedo={historyIndex < history.length - 1}
+          onUndo={handleUndo}
+          onRedo={handleRedo}
+          onNewFile={handleNewEncarte}
+          onOpenFile={() => void handleOpenFromComputer()}
+          onSaveFile={() => void handleSaveToComputer(false)}
+          onSaveAsFile={() => void handleSaveToComputer(true)}
+          onExportPng={() => void handleExportCurrentPng()}
+          onExportPsd={() => void handleExportCurrentPsd()}
+          onExportZip={() => void handleExportAllZip()}
+          isExporting={isExporting}
+          isSavingFile={isSavingFile}
+          hasAnyProduct={currentProducts.length > 0 || products.length > 0}
+          currentFileName={currentFileName}
+          autoSaveLabel={autoSaveLabel}
+          recentFlyers={recentFlyers}
+          onOpenRecentFlyer={(id) => {
+            const found = recentFlyers.find((r) => r.id === id);
+            if (found) handleOpenRecentFlyer(found);
+          }}
+          onDeleteRecentFlyer={(id) => {
+            void deleteRecentSemanalFlyer(id).then(setRecentFlyers);
+          }}
+          activeTab={activeTab}
+          onChangeActiveTab={setActiveTab}
+          totalPages={totalPages}
+          currentPage={currentPage}
+          totalProducts={products.length}
+          pendingCount={pendingProducts.length}
+          onOpenRecorteStudio={() => {
+            if (typeof window !== "undefined") {
+              const sourceList = products.length > 0 ? products : storedCatalog;
+              (window as unknown as Record<string, unknown>)['__RECORTE_HANDOFF__'] = sourceList;
+            }
+            void navigate({ to: "/recorte" });
+          }}
+          onOpenBannerStudio={() => void navigate({ to: "/banners", search: { page: currentPage } })}
+          onOpenGlobalSettings={() => setGlobalSettingsOpen(true)}
+          onCenterPhotoH={() => {
+            if (selectedSlotIndex === null) return;
+            const p = getProductAtSlot(selectedSlotIndex);
+            if (p) handleSaveSlotProduct(selectedSlotIndex, { ...p, offsetX: 0 });
+          }}
+          onCenterPhotoV={() => {
+            if (selectedSlotIndex === null) return;
+            const p = getProductAtSlot(selectedSlotIndex);
+            if (p) handleSaveSlotProduct(selectedSlotIndex, { ...p, offsetY: 0 });
+          }}
+          onResetPhotoTransform={() => {
+            if (selectedSlotIndex === null) return;
+            const p = getProductAtSlot(selectedSlotIndex);
+            if (p) handleSaveSlotProduct(selectedSlotIndex, { ...p, offsetX: 0, offsetY: 0, scale: 1 });
+          }}
+          onOpenRetouchSelected={() => {
+            if (selectedSlotIndex === null) return;
+            const p = getProductAtSlot(selectedSlotIndex);
+            if (p?.image) {
+              setRetouchAutoSelect(false);
+              setRetouchModalOpen(true);
+            }
+          }}
+          onSelectSubjectSelected={() => {
+            if (selectedSlotIndex === null) return;
+            const p = getProductAtSlot(selectedSlotIndex);
+            if (p?.image) {
+              setRetouchAutoSelect(true);
+              setRetouchModalOpen(true);
+            }
+          }}
+          onRunBgRemovalSelected={() => {
+            if (selectedSlotIndex === null) return;
+            const p = getProductAtSlot(selectedSlotIndex);
+            if (!p?.image) return;
+            void (async () => {
+              setIsRetouchAiProcessing(true);
+              try {
+                const nextImg = await removePhotoBgSmart(p.image!);
+                if (nextImg) handleSaveSlotProduct(selectedSlotIndex, { ...p, image: nextImg });
+              } finally {
+                setIsRetouchAiProcessing(false);
+              }
+            })();
+          }}
+          onTogglePrincipalSelected={() => {
+            if (selectedSlotIndex === null) return;
+            const p = getProductAtSlot(selectedSlotIndex);
+            if (p) handleTogglePrincipal(p.id);
+          }}
+          onSelectAllTool={(t) => {
+            setStudioTool(t);
+            if ((t === "mask" || t === "eraser") && selectedSlotIndex !== null && getProductAtSlot(selectedSlotIndex)?.image) {
+              setRetouchModalOpen(true);
+            } else if (t === "zoom") {
+              setPreviewZoom((z) => (Math.abs(z - 1) < 0.05 ? 0.55 : 1));
+            }
+          }}
+          onChangeZoomPreset={(z) => {
+            if (z === "fit") handleFitToScreen();
+            else setPreviewZoom(z);
+          }}
+          onOpenEncarteConfig={() => setConfigModalOpen(true)}
+        />
+
         {/* 3.1 ABA DE PRÉ-VISUALIZAÇÃO DO ENCARTE */}
         {activeTab === "preview" && (
           <div className="bg-[#141414] border border-neutral-800 rounded-xl p-2 sm:p-3 space-y-2 shadow-md">
@@ -1944,89 +1795,6 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                 </div>
               </div>
             )}
-
-            <SemanalPhotoCraftTopBar
-              activeTool={studioTool}
-              autoSelectMode={autoSelectMode}
-              onChangeAutoSelectMode={setAutoSelectMode}
-              showTransformControls={showTransformControls}
-              onToggleTransformControls={setShowTransformControls}
-              viewFormat={viewFormat}
-              onChangeViewFormat={setViewFormat}
-              showLayersPanel={showLayersPanel}
-              onToggleLayersPanel={() => setShowLayersPanel((v) => !v)}
-              selectedProduct={selectedSlotIndex !== null ? getProductAtSlot(selectedSlotIndex) : null}
-              canUndo={historyIndex > 0}
-              canRedo={historyIndex < history.length - 1}
-              onUndo={handleUndo}
-              onRedo={handleRedo}
-              onOpenFile={() => void handleOpenFromComputer()}
-              onSaveFile={() => void handleSaveToComputer(false)}
-              onExportPng={() => void handleExportCurrentPng()}
-              onCenterPhotoH={() => {
-                if (selectedSlotIndex === null) return;
-                const p = getProductAtSlot(selectedSlotIndex);
-                if (p) handleSaveSlotProduct(selectedSlotIndex, { ...p, offsetX: 0 });
-              }}
-              onCenterPhotoV={() => {
-                if (selectedSlotIndex === null) return;
-                const p = getProductAtSlot(selectedSlotIndex);
-                if (p) handleSaveSlotProduct(selectedSlotIndex, { ...p, offsetY: 0 });
-              }}
-              onResetPhotoTransform={() => {
-                if (selectedSlotIndex === null) return;
-                const p = getProductAtSlot(selectedSlotIndex);
-                if (p) handleSaveSlotProduct(selectedSlotIndex, { ...p, offsetX: 0, offsetY: 0, scale: 1 });
-              }}
-              onOpenRetouchSelected={() => {
-                if (selectedSlotIndex === null) return;
-                const p = getProductAtSlot(selectedSlotIndex);
-                if (p?.image) {
-                  setRetouchAutoSelect(false);
-                  setRetouchModalOpen(true);
-                }
-              }}
-              onSelectSubjectSelected={() => {
-                if (selectedSlotIndex === null) return;
-                const p = getProductAtSlot(selectedSlotIndex);
-                if (p?.image) {
-                  setRetouchAutoSelect(true);
-                  setRetouchModalOpen(true);
-                }
-              }}
-              onRunBgRemovalSelected={() => {
-                if (selectedSlotIndex === null) return;
-                const p = getProductAtSlot(selectedSlotIndex);
-                if (!p?.image) return;
-                void (async () => {
-                  setIsRetouchAiProcessing(true);
-                  try {
-                    const nextImg = await removePhotoBgSmart(p.image!);
-                    if (nextImg) handleSaveSlotProduct(selectedSlotIndex, { ...p, image: nextImg });
-                  } finally {
-                    setIsRetouchAiProcessing(false);
-                  }
-                })();
-              }}
-              onTogglePrincipalSelected={() => {
-                if (selectedSlotIndex === null) return;
-                const p = getProductAtSlot(selectedSlotIndex);
-                if (p) handleTogglePrincipal(p.id);
-              }}
-              onSelectAllTool={(t) => {
-                setStudioTool(t);
-                if ((t === "mask" || t === "eraser") && selectedSlotIndex !== null && getProductAtSlot(selectedSlotIndex)?.image) {
-                  setRetouchModalOpen(true);
-                } else if (t === "zoom") {
-                  setPreviewZoom((z) => (Math.abs(z - 1) < 0.05 ? 0.55 : 1));
-                }
-              }}
-              onChangeZoomPreset={(z) => {
-                if (z === "fit") handleFitToScreen();
-                else setPreviewZoom(z);
-              }}
-              onOpenEncarteConfig={() => setConfigModalOpen(true)}
-            />
 
             {/* Layout Estúdio Profissional estilo PhotoCraft (ToolRail 44px + Canvas Central + Dock Direito Empilhado) */}
             <div className="flex flex-col lg:flex-row gap-2.5 items-stretch">

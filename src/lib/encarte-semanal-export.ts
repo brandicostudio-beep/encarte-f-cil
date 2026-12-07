@@ -102,7 +102,8 @@ function roundRect(
 export async function renderEncarteSemanalPageToCanvas(
   products: (EncarteSemanalProduct | null | undefined)[],
   config: EncarteSemanalConfig,
-  targetCanvas?: HTMLCanvasElement
+  targetCanvas?: HTMLCanvasElement,
+  options?: { skipBackground?: boolean; skipFooter?: boolean; onlySlotIndex?: number }
 ): Promise<HTMLCanvasElement> {
   const { gridConfig, templateImage, footerText } = config;
   const canvasWidth = gridConfig.canvasWidth || 1080;
@@ -130,25 +131,27 @@ export async function renderEncarteSemanalPageToCanvas(
   ctx.imageSmoothingQuality = "high";
 
   // 1. FUNDO: Desenhar o modelo de arte
-  let templateLoaded = false;
-  if (templateImage) {
-    try {
-      const bgImg = await loadImage(templateImage);
-      ctx.drawImage(bgImg, 0, 0, canvasWidth, canvasHeight);
-      templateLoaded = true;
-    } catch {
-      templateLoaded = false;
+  if (!options?.skipBackground) {
+    let templateLoaded = false;
+    if (templateImage) {
+      try {
+        const bgImg = await loadImage(templateImage);
+        ctx.drawImage(bgImg, 0, 0, canvasWidth, canvasHeight);
+        templateLoaded = true;
+      } catch {
+        templateLoaded = false;
+      }
     }
-  }
 
-  if (!templateLoaded) {
-    // Fallback elegante caso a imagem falhe: gradiente bordô Cescom
-    const grad = ctx.createLinearGradient(0, 0, 0, canvasHeight);
-    grad.addColorStop(0, "#200408");
-    grad.addColorStop(0.3, "#3d060e");
-    grad.addColorStop(1, "#180205");
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+    if (!templateLoaded) {
+      // Fallback elegante caso a imagem falhe: gradiente bordô Cescom
+      const grad = ctx.createLinearGradient(0, 0, 0, canvasHeight);
+      grad.addColorStop(0, "#200408");
+      grad.addColorStop(0.3, "#3d060e");
+      grad.addColorStop(1, "#180205");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+    }
   }
 
   // 2. CALCULAR CÉLULAS DA GRADE
@@ -160,6 +163,7 @@ export async function renderEncarteSemanalPageToCanvas(
     "'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
 
   for (let i = 0; i < cells.length; i++) {
+    if (options?.onlySlotIndex !== undefined && options.onlySlotIndex !== i) continue;
     const cell = cells[i];
     if (gridConfig.boxBgColor) {
       ctx.save();
@@ -483,34 +487,36 @@ export async function renderEncarteSemanalPageToCanvas(
 
   // 4. RODAPÉ DA OFERTA (COBRINDO A SETA E "TEXTO EDITÁVEL")
   // Faixa escura limpa na base da arte (y: 1855 a 1920)
-  ctx.save();
-  ctx.fillStyle = "#0a0204";
-  ctx.fillRect(0, 1855, canvasWidth, 65);
+  if (!options?.skipFooter) {
+    ctx.save();
+    ctx.fillStyle = "#0a0204";
+    ctx.fillRect(0, 1855, canvasWidth, 65);
 
-  if (footerText && footerText.trim()) {
-    ctx.fillStyle = "#ffffff";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
+    if (footerText && footerText.trim()) {
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
 
-    const cleanFooter = footerText.trim().toUpperCase();
-    const rawLines = cleanFooter.includes("\n")
-      ? cleanFooter.split("\n").map((l) => l.trim()).filter(Boolean)
-      : cleanFooter.length > 62 && cleanFooter.includes("OU ENQUANTO")
-      ? [
-          cleanFooter.split("OU ENQUANTO")[0].trim(),
-          `OU ENQUANTO ${cleanFooter.split("OU ENQUANTO")[1].trim()}`,
-        ]
-      : [cleanFooter];
+      const cleanFooter = footerText.trim().toUpperCase();
+      const rawLines = cleanFooter.includes("\n")
+        ? cleanFooter.split("\n").map((l) => l.trim()).filter(Boolean)
+        : cleanFooter.length > 62 && cleanFooter.includes("OU ENQUANTO")
+        ? [
+            cleanFooter.split("OU ENQUANTO")[0].trim(),
+            `OU ENQUANTO ${cleanFooter.split("OU ENQUANTO")[1].trim()}`,
+          ]
+        : [cleanFooter];
 
-    ctx.font = "900 16px 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
-    if (rawLines.length >= 2) {
-      ctx.fillText(rawLines[0], canvasWidth / 2, 1876, canvasWidth - 48);
-      ctx.fillText(rawLines.slice(1).join(" "), canvasWidth / 2, 1898, canvasWidth - 48);
-    } else {
-      ctx.fillText(rawLines[0], canvasWidth / 2, 1887, canvasWidth - 48);
+      ctx.font = "900 16px 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
+      if (rawLines.length >= 2) {
+        ctx.fillText(rawLines[0], canvasWidth / 2, 1876, canvasWidth - 48);
+        ctx.fillText(rawLines.slice(1).join(" "), canvasWidth / 2, 1898, canvasWidth - 48);
+      } else {
+        ctx.fillText(rawLines[0], canvasWidth / 2, 1887, canvasWidth - 48);
+      }
     }
+    ctx.restore();
   }
-  ctx.restore();
   ctx.restore();
 
   return canvas;
@@ -587,4 +593,66 @@ export async function exportAllEncarteSemanalPagesAsZip(
 
   const zipBlob = await zip.generateAsync({ type: "blob" });
   triggerFileDownload(zipBlob, `encarte_semanal_${dateStr}.zip`);
+}
+
+/**
+ * Exporta uma página como arquivo PSD (Adobe Photoshop) com camadas separadas:
+ * Fundo (KV), cada Box de Produto individual e Rodapé.
+ */
+export async function exportEncarteSemanalPageAsPsd(
+  products: (EncarteSemanalProduct | null | undefined)[],
+  config: EncarteSemanalConfig,
+  pageNumber = 1
+): Promise<void> {
+  const { writePsd } = await import("ag-psd");
+  const psdConfig: EncarteSemanalConfig = {
+    ...config,
+    exportScale: 1,
+  };
+  const width = psdConfig.gridConfig.canvasWidth || 1080;
+  const height = psdConfig.gridConfig.canvasHeight || 1920;
+
+  const compositeCanvas = await renderEncarteSemanalPageToCanvas(products, psdConfig);
+  const bgCanvas = await renderEncarteSemanalPageToCanvas([], psdConfig, undefined, {
+    skipBackground: false,
+    skipFooter: true,
+  });
+
+  const children: Array<{ name: string; canvas: HTMLCanvasElement; opacity?: number }> = [
+    { name: "Fundo (KV)", canvas: bgCanvas },
+  ];
+
+  const cells = calculateEncarteSemanalGridCells(psdConfig.gridConfig);
+  for (let i = 0; i < cells.length; i++) {
+    const product = products[i];
+    if (!product || (!product.code?.trim() && !product.description?.trim() && !product.image && !product.isPrincipal)) {
+      continue;
+    }
+    const slotCanvas = await renderEncarteSemanalPageToCanvas(products, psdConfig, undefined, {
+      skipBackground: true,
+      skipFooter: true,
+      onlySlotIndex: i,
+    });
+    const label = (product.description || product.code || `Produto ${i + 1}`).trim().slice(0, 40);
+    children.push({
+      name: `Box ${i + 1} - ${label}`,
+      canvas: slotCanvas,
+    });
+  }
+
+  const footerCanvas = await renderEncarteSemanalPageToCanvas([], psdConfig, undefined, {
+    skipBackground: true,
+    skipFooter: false,
+  });
+  children.push({ name: "Rodapé (Data)", canvas: footerCanvas });
+
+  const buffer = writePsd({
+    width,
+    height,
+    canvas: compositeCanvas,
+    children,
+  });
+  const blob = new Blob([buffer], { type: "application/octet-stream" });
+  const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, "_");
+  triggerFileDownload(blob, `encarte_semanal_${dateStr}_pag_${pageNumber}.psd`);
 }
