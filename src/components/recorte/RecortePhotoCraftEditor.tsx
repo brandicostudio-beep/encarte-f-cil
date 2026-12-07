@@ -97,6 +97,7 @@ export const RecortePhotoCraftEditor: React.FC<Props> = ({
   const selectionMaskCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const selectionOverlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const autoSelectTriggeredRef = useRef<boolean>(false);
+  const lastCommittedCutoutRef = useRef<string | null>(null);
   const undoStackRef = useRef<ImageData[]>([]);
   const [undoCount, setUndoCount] = useState(0);
 
@@ -120,11 +121,25 @@ export const RecortePhotoCraftEditor: React.FC<Props> = ({
 
   const loadImage = (src: string): Promise<HTMLImageElement> =>
     new Promise((resolve, reject) => {
+      const clean = src.trim();
+      const proxied = /^https?:\/\//i.test(clean)
+        ? `/api/proxy-image?url=${encodeURIComponent(clean)}`
+        : clean;
       const img = new Image();
       img.crossOrigin = "anonymous";
       img.onload = () => resolve(img);
-      img.onerror = reject;
-      img.src = src;
+      img.onerror = () => {
+        if (proxied !== clean) {
+          const fallback = new Image();
+          fallback.crossOrigin = "anonymous";
+          fallback.onload = () => resolve(fallback);
+          fallback.onerror = reject;
+          fallback.src = clean;
+        } else {
+          reject(new Error("Falha ao carregar imagem"));
+        }
+      };
+      img.src = proxied;
     });
 
   // Render display canvas from workCanvas + origCanvas + viewMode + transform
@@ -258,8 +273,12 @@ export const RecortePhotoCraftEditor: React.FC<Props> = ({
     }
   }, [offset, layerScale, viewMode, layerVisible, cutoutOpacity, splitPct, showTransformControls, tool, selection, hasPixelSelection, cutoutSrc]);
 
-  // Initialize offscreen canvases when image changes
+  // Initialize offscreen canvases when image changes (skip self-triggered cutoutSrc updates)
   useEffect(() => {
+    if (cutoutSrc && cutoutSrc === lastCommittedCutoutRef.current) {
+      return;
+    }
+    autoSelectTriggeredRef.current = false;
     let active = true;
     const init = async () => {
       try {
@@ -335,7 +354,9 @@ export const RecortePhotoCraftEditor: React.FC<Props> = ({
     out.width = b.w;
     out.height = b.h;
     out.getContext("2d")?.drawImage(work, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h);
-    onUpdateCutout(out.toDataURL("image/png"));
+    const dataUrl = out.toDataURL("image/png");
+    lastCommittedCutoutRef.current = dataUrl;
+    onUpdateCutout(dataUrl);
   };
 
   const handleUndo = () => {
@@ -776,6 +797,7 @@ export const RecortePhotoCraftEditor: React.FC<Props> = ({
   const handleSelectSubject = async () => {
     setIsSelectingSubject(true);
     try {
+      setLayerVisible((v) => (v.cutout ? v : { ...v, cutout: true }));
       const instantMask = tryInstantBorderSubjectMask();
       if (instantMask) {
         selectionMaskCanvasRef.current = instantMask;

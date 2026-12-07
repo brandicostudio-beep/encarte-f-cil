@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import type { EncarteSemanalProduct } from "@/types/encarte-semanal";
 import {
   Move,
@@ -739,6 +739,10 @@ export const SemanalPhotoCraftRetouchModal: React.FC<RetouchModalProps> = ({
 }) => {
   const [bgMode, setBgMode] = useState<PhotoCraftBgMode>("checker");
   const [editedUrl, setEditedUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    setEditedUrl(null);
+  }, [open, product?.id]);
 
   if (!product?.image) return null;
 
