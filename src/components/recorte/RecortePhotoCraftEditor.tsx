@@ -20,8 +20,13 @@ import {
   Trash2,
   Crop,
   ChevronDown,
+  Wand2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  removePhotoBackgroundWithRembg,
+  removePhotoBackgroundWithLocalAi,
+} from "@/lib/encarte-semanal-photos";
 
 export type PhotoCraftTool = "move" | "select" | "mask" | "eraser" | "zoom";
 export type PhotoCraftViewMode = "split" | "cutout" | "mask-overlay" | "side-by-side";
@@ -71,6 +76,8 @@ export const RecortePhotoCraftEditor: React.FC<Props> = ({
   const [zoomPct, setZoomPct] = useState<number>(100);
   const [splitPct, setSplitPct] = useState<number>(50);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const [objectLocator, setObjectLocator] = useState<boolean>(true);
+  const [isSelectingSubject, setIsSelectingSubject] = useState<boolean>(false);
 
   // Transform state for Move tool
   const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -487,6 +494,91 @@ export const RecortePhotoCraftEditor: React.FC<Props> = ({
     commitWorkCanvasToParent();
   };
 
+  const detectAlphaBounds = (ctx: CanvasRenderingContext2D): SelectionRect | null => {
+    const data = ctx.getImageData(0, 0, CANVAS_SIZE, CANVAS_SIZE).data;
+    let minX = CANVAS_SIZE;
+    let minY = CANVAS_SIZE;
+    let maxX = -1;
+    let maxY = -1;
+    for (let y = 0; y < CANVAS_SIZE; y++) {
+      for (let x = 0; x < CANVAS_SIZE; x++) {
+        if (data[(y * CANVAS_SIZE + x) * 4 + 3] > 20) {
+          if (x < minX) minX = x;
+          if (y < minY) minY = y;
+          if (x > maxX) maxX = x;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < minX || maxY < minY) return null;
+    return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+  };
+
+  const handleSelectSubject = async () => {
+    const work = workCanvasRef.current;
+    if (!work) return;
+    setIsSelectingSubject(true);
+    try {
+      const rembgRes =
+        (await removePhotoBackgroundWithRembg(originalSrc, "isnet-general-use")) ||
+        (await removePhotoBackgroundWithRembg(originalSrc, "birefnet-general"));
+      const subjectUrl = rembgRes?.dataUrl || (await removePhotoBackgroundWithLocalAi(originalSrc));
+      if (!subjectUrl) return;
+
+      const subjectImg = await loadImage(subjectUrl);
+      pushUndo();
+      const ctx = work.getContext("2d");
+      if (!ctx) return;
+      const b = imgBoxRef.current;
+      ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+      ctx.drawImage(subjectImg, b.x, b.y, b.w, b.h);
+      const bounds = detectAlphaBounds(ctx);
+      if (bounds) setSelection(bounds);
+      renderDisplay();
+      commitWorkCanvasToParent();
+    } finally {
+      setIsSelectingSubject(false);
+    }
+  };
+
+  const handleAiCutoutSelection = async () => {
+    const work = workCanvasRef.current;
+    const orig = origCanvasRef.current;
+    if (!work || !orig || !selection || selection.w < 8 || selection.h < 8) return;
+    setIsSelectingSubject(true);
+    try {
+      const tl = toWorkCoords(selection.x, selection.y);
+      const br = toWorkCoords(selection.x + selection.w, selection.y + selection.h);
+      const sx = Math.max(0, Math.round(tl.x));
+      const sy = Math.max(0, Math.round(tl.y));
+      const sw = Math.max(8, Math.min(CANVAS_SIZE - sx, Math.round(br.x - tl.x)));
+      const sh = Math.max(8, Math.min(CANVAS_SIZE - sy, Math.round(br.y - tl.y)));
+
+      const crop = document.createElement("canvas");
+      crop.width = sw;
+      crop.height = sh;
+      crop.getContext("2d")?.drawImage(orig, sx, sy, sw, sh, 0, 0, sw, sh);
+      const cropUrl = crop.toDataURL("image/png");
+
+      const rembgRes = await removePhotoBackgroundWithRembg(cropUrl, "isnet-general-use");
+      const subjectUrl = rembgRes?.dataUrl || (await removePhotoBackgroundWithLocalAi(cropUrl));
+      if (!subjectUrl) return;
+
+      const subjectImg = await loadImage(subjectUrl);
+      pushUndo();
+      const ctx = work.getContext("2d");
+      if (!ctx) return;
+      ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+      ctx.drawImage(subjectImg, sx, sy, sw, sh);
+      const bounds = detectAlphaBounds(ctx);
+      if (bounds) setSelection(bounds);
+      renderDisplay();
+      commitWorkCanvasToParent();
+    } finally {
+      setIsSelectingSubject(false);
+    }
+  };
+
   const bgPreviewStyle: React.CSSProperties =
     bgMode === "white"
       ? { backgroundColor: "#ffffff" }
@@ -668,10 +760,37 @@ export const RecortePhotoCraftEditor: React.FC<Props> = ({
           )}
 
           {tool === "select" && (
-            <div className="flex items-center gap-1.5">
-              <span className="text-neutral-400">Arraste para selecionar o objeto:</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-1 cursor-pointer text-neutral-300">
+                <input
+                  type="checkbox"
+                  checked={objectLocator}
+                  onChange={(e) => setObjectLocator(e.target.checked)}
+                  className="accent-blue-500"
+                />
+                Localizador de objetos
+              </label>
+              <span className="text-neutral-400 hidden sm:inline">Arraste um retângulo ao redor do objeto</span>
+              <button
+                type="button"
+                disabled={isSelectingSubject}
+                onClick={() => void handleSelectSubject()}
+                data-testid="btn-select-subject"
+                className="px-2.5 py-0.5 rounded-full border border-neutral-500 bg-neutral-900 hover:bg-blue-600/25 hover:border-blue-400 text-neutral-100 font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+              >
+                {isSelectingSubject ? <Loader2 className="h-3 w-3 animate-spin" /> : <Wand2 className="h-3 w-3 text-purple-300" />}
+                Selecionar assunto
+              </button>
               {selection && selection.w > 4 && (
                 <>
+                  <button
+                    type="button"
+                    disabled={isSelectingSubject}
+                    onClick={() => void handleAiCutoutSelection()}
+                    className="px-2 py-0.5 rounded bg-purple-600 hover:bg-purple-500 text-white font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Sparkles className="h-3 w-3" /> Recortar Seleção (IA)
+                  </button>
                   <button type="button" onClick={() => applySelectionAction("keep")} className="px-2 py-0.5 rounded bg-blue-600 text-white font-bold">
                     <Crop className="h-3 w-3 inline mr-1" />Manter Seleção
                   </button>

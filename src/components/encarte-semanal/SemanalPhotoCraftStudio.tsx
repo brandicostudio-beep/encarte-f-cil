@@ -16,6 +16,7 @@ import {
   X,
   Check,
   Image as ImageIcon,
+  Wand2,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -130,6 +131,7 @@ export const SemanalPhotoCraftTopBar: React.FC<TopBarProps> = ({
                     <>
                       <button type="button" onClick={() => { setOpenMenu(null); onSelectAllTool("move"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Ferramenta Mover Objeto (V)</button>
                       <button type="button" onClick={() => { setOpenMenu(null); onSelectAllTool("select"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Seleção de Objeto (W)</button>
+                      <button type="button" disabled={!selectedProduct?.image} onClick={() => { setOpenMenu(null); onRunBgRemovalSelected(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Selecionar Assunto (IA)</button>
                       <button type="button" onClick={() => { setOpenMenu(null); onSelectAllTool("mask"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Selecionar Máscara p/ Recorte (B)</button>
                       <button type="button" onClick={() => { setOpenMenu(null); onSelectAllTool("eraser"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Borracha (E)</button>
                     </>
@@ -221,6 +223,22 @@ export const SemanalPhotoCraftTopBar: React.FC<TopBarProps> = ({
               <RotateCcw className="h-3.5 w-3.5" />
             </button>
           </div>
+
+          {activeTool === "select" && (
+            <div className="flex items-center gap-2 border-l border-neutral-700 pl-2">
+              <span className="text-neutral-300 hidden md:inline">Localizador de objetos</span>
+              <button
+                type="button"
+                disabled={!selectedProduct?.image}
+                onClick={onRunBgRemovalSelected}
+                data-testid="btn-semanal-select-subject"
+                className="px-2.5 py-0.5 rounded-full border border-neutral-500 bg-neutral-900 hover:bg-blue-600/25 hover:border-blue-400 text-neutral-100 font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-40"
+              >
+                <Wand2 className="h-3 w-3 text-purple-300" />
+                Selecionar assunto
+              </button>
+            </div>
+          )}
 
           {(activeTool === "mask" || activeTool === "eraser" || activeTool === "select") && (
             <button
