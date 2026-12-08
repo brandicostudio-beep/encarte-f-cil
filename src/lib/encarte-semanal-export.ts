@@ -17,6 +17,7 @@ import {
   resolveSemanalCellPhotos,
 } from "./encarte-semanal-layout";
 import { computeSemanalTwoPhotoLayout } from "./encarte-semanal-editing";
+import { trimEmptyMarginsSafe } from "./encarte-semanal-photos";
 import { buildPhotoCraftFilter } from "./photocraft-styles";
 import { computeSemanalGroupLayout, semanalGroupCodeLines, semanalGroupCodes, semanalSizeAmount } from "./encarte-semanal-groups";
 import { removeWhiteBackground } from "./colecoes-image-processor";
@@ -273,9 +274,13 @@ export async function renderEncarteSemanalPageToCanvas(
       });
     } else if (hasTwoPhotos && photo1 && photo2) {
       try {
+        const [trimmed1, trimmed2] = await Promise.all([
+          trimEmptyMarginsSafe(photo1),
+          photo2 === photo1 ? trimEmptyMarginsSafe(photo1) : trimEmptyMarginsSafe(photo2),
+        ]);
         const [img1, img2] = await Promise.all([
-          loadImage(photo1),
-          loadImage(photo2),
+          loadImage(trimmed1 || photo1),
+          loadImage(trimmed2 || photo2),
         ]);
 
         const aspect1 = (img1.naturalWidth || img1.width) / (img1.naturalHeight || img1.height);
@@ -340,7 +345,8 @@ export async function renderEncarteSemanalPageToCanvas(
       }
     } else if (photo1) {
       try {
-        const photoImg = await loadImage(photo1);
+        const trimmed1 = await trimEmptyMarginsSafe(photo1);
+        const photoImg = await loadImage(trimmed1 || photo1);
 
         const aspect = (photoImg.naturalWidth || photoImg.width) / (photoImg.naturalHeight || photoImg.height);
         const maxW = availableW * 0.88 * scale;

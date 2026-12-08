@@ -6,6 +6,7 @@ import type {
 } from "@/types/encarte-semanal";
 import { Edit2, ImageOff, Plus, Move, Maximize2 } from "lucide-react";
 import { resolveSemanalCellPhotos } from "@/lib/encarte-semanal-layout";
+import { trimEmptyMarginsSafe } from "@/lib/encarte-semanal-photos";
 import { computeSemanalTwoPhotoLayout } from "@/lib/encarte-semanal-editing";
 import { buildPhotoCraftFilter } from "@/lib/photocraft-styles";
 import { semanalGroupCodeLines, semanalGroupCodes } from "@/lib/encarte-semanal-groups";
@@ -103,6 +104,25 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
     const { photo1, photo2 } = resolveSemanalCellPhotos(product);
     setCleanPhoto1(photo1 || "");
     setCleanPhoto2(photo2 || "");
+
+    let cancelled = false;
+    if (photo1) {
+      void trimEmptyMarginsSafe(photo1).then((trimmed) => {
+        if (!cancelled && trimmed && trimmed !== photo1) setCleanPhoto1(trimmed);
+      });
+    }
+    if (photo2 && photo2 !== photo1) {
+      void trimEmptyMarginsSafe(photo2).then((trimmed) => {
+        if (!cancelled && trimmed && trimmed !== photo2) setCleanPhoto2(trimmed);
+      });
+    } else if (photo2 && photo2 === photo1 && photo1) {
+      void trimEmptyMarginsSafe(photo1).then((trimmed) => {
+        if (!cancelled && trimmed && trimmed !== photo1) setCleanPhoto2(trimmed);
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
   }, [
     product?.image,
     product?.secondaryImage,
