@@ -345,9 +345,12 @@ export async function renderEncarteSemanalPageToCanvas(
     }
 
     // B. DESENHAR BARRA INFERIOR AMARELA/DOURADA
+    const barFillColor = product.barColor || gridConfig.barColor || "#F6E0A6";
+    const barInkColor = product.barTextColor || gridConfig.barTextColor || "#7A0D12";
+
     // Cobre perfeitamente as guias "COD / DESCRIÇÃO" do modelo
     ctx.save();
-    ctx.fillStyle = gridConfig.barColor || "#F6E0A6";
+    ctx.fillStyle = barFillColor;
     roundRect(ctx, barX, barY, barW, barH, 7);
     ctx.fill();
 
@@ -400,7 +403,7 @@ export async function renderEncarteSemanalPageToCanvas(
       const maxCodeWidth = Math.max(...codeLines.map((c) => ctx.measureText(c).width));
       const codeBoxW = Math.min(maxCodeWidth + 12, barW * 0.42);
 
-      ctx.fillStyle = gridConfig.barTextColor || "#7A0D12";
+      ctx.fillStyle = barInkColor;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       if (codeLines.length > 2) {
@@ -430,7 +433,7 @@ export async function renderEncarteSemanalPageToCanvas(
     // Descrição do Produto (ajusta fonte automaticamente de 13.5px até 10.5px para nunca cortar palavras)
     const familySizes = isGroupBox && product.boxKind === "familia" ? (product.sizesLabel || "").trim() : "";
     if (desc && familySizes) {
-      ctx.fillStyle = gridConfig.barTextColor || "#7A0D12";
+      ctx.fillStyle = barInkColor;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       const cx = textStartX + availableDescWidth / 2;
@@ -444,7 +447,7 @@ export async function renderEncarteSemanalPageToCanvas(
       ctx.font = `800 11px ${descFontFamily}`;
       ctx.fillText(familySizes, cx, barY + barH / 2 + 9, availableDescWidth);
     } else if (desc) {
-      ctx.fillStyle = gridConfig.barTextColor || "#7A0D12";
+      ctx.fillStyle = barInkColor;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
 

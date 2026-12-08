@@ -2,6 +2,7 @@ import type { Layer } from "ag-psd";
 import type { EncarteSemanalConfig, EncarteSemanalProduct } from "@/types/encarte-semanal";
 import {
   calculateEncarteSemanalGridCells,
+  calculateEncarteSemanalBackdropRect,
   resolveSemanalCellPhotos,
 } from "./encarte-semanal-layout";
 import { computeSemanalTwoPhotoLayout } from "./encarte-semanal-editing";
@@ -62,6 +63,55 @@ function hexToRgb(hex: string): { r: number; g: number; b: number } {
     r: (num >> 16) & 255,
     g: (num >> 8) & 255,
     b: num & 255,
+  };
+}
+
+/**
+ * Gera uma máscara vetorial (LayerVectorMask) de retângulo arredondado em coordenadas de pixel,
+ * permitindo que PhotoCraft e Photoshop editem a cor de preenchimento diretamente como camada de forma.
+ */
+function makeRoundedRectVectorMask(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radius: number
+): NonNullable<Layer["vectorMask"]> {
+  const r = Math.max(0, Math.min(radius, w / 2, h / 2));
+  const k = r * 0.5522847498;
+  const x0 = x;
+  const x1 = x + w;
+  const y0 = y;
+  const y1 = y + h;
+
+  const knots =
+    r > 0
+      ? [
+          { linked: false, points: [x0 + r - k, y0, x0 + r, y0, x0 + r, y0] },
+          { linked: false, points: [x1 - r, y0, x1 - r, y0, x1 - r + k, y0] },
+          { linked: false, points: [x1, y0 + r - k, x1, y0 + r, x1, y0 + r] },
+          { linked: false, points: [x1, y1 - r, x1, y1 - r, x1, y1 - r + k] },
+          { linked: false, points: [x1 - r + k, y1, x1 - r, y1, x1 - r, y1] },
+          { linked: false, points: [x0 + r, y1, x0 + r, y1, x0 + r - k, y1] },
+          { linked: false, points: [x0, y1 - r + k, x0, y1 - r, x0, y1 - r] },
+          { linked: false, points: [x0, y0 + r, x0, y0 + r, x0, y0 + r - k] },
+        ]
+      : [
+          { linked: false, points: [x0, y0, x0, y0, x0, y0] },
+          { linked: false, points: [x1, y0, x1, y0, x1, y0] },
+          { linked: false, points: [x1, y1, x1, y1, x1, y1] },
+          { linked: false, points: [x0, y1, x0, y1, x0, y1] },
+        ];
+
+  return {
+    paths: [
+      {
+        open: false,
+        operation: "combine",
+        fillRule: "non-zero",
+        knots,
+      },
+    ],
   };
 }
 
@@ -325,6 +375,36 @@ export async function buildGroupedPsdDocument(
 
   // 2. Um Grupo por Box preenchido (Fotos separadas + Barra + Textos Editáveis + Selo)
   const cells = calculateEncarteSemanalGridCells(gridConfig);
+
+  // Camada editável do Retângulo de Fundo (se ativada no editor)
+  const activeCount = products.filter((p) => p && !p.isHidden).length;
+  const backdropRect = calculateEncarteSemanalBackdropRect(gridConfig, cells, activeCount);
+  if (backdropRect) {
+    const bdCanvas = document.createElement("canvas");
+    bdCanvas.width = Math.max(4, backdropRect.width);
+    bdCanvas.height = Math.max(4, backdropRect.height);
+    const bdCtx = bdCanvas.getContext("2d");
+    if (bdCtx) {
+      bdCtx.fillStyle = backdropRect.color;
+      roundRectPath(bdCtx, 0, 0, backdropRect.width, backdropRect.height, backdropRect.radius);
+      bdCtx.fill();
+    }
+    rootChildren[0].children?.push({
+      name: "Retângulo Fundo Boxes",
+      left: backdropRect.x,
+      top: backdropRect.y,
+      opacity: backdropRect.opacity,
+      vectorFill: { type: "color", color: hexToRgb(backdropRect.color) },
+      vectorMask: makeRoundedRectVectorMask(
+        backdropRect.x,
+        backdropRect.y,
+        backdropRect.width,
+        backdropRect.height,
+        backdropRect.radius
+      ),
+      canvas: bdCanvas,
+    });
+  }
   const descFontFamily =
     gridConfig.barFontFamily ||
     "'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
@@ -519,8 +599,11 @@ export async function buildGroupedPsdDocument(
     let codeLines: string[] = [];
     let codeFontSize = 15;
 
+    const barColorHex = product.barColor || gridConfig.barColor || "#F6E0A6";
+    const barTextColor = product.barTextColor || gridConfig.barTextColor || "#7A0D12";
+
     if (barCtx) {
-      barCtx.fillStyle = gridConfig.barColor || "#F6E0A6";
+      barCtx.fillStyle = barColorHex;
       roundRectPath(barCtx, 0, 0, barW, barH, 7);
       barCtx.fill();
 
@@ -555,10 +638,10 @@ export async function buildGroupedPsdDocument(
       name: "Barra de Descrição (Fundo)",
       left: Math.round(barX),
       top: Math.round(barY),
+      vectorFill: { type: "color", color: hexToRgb(barColorHex) },
+      vectorMask: makeRoundedRectVectorMask(barX, barY, barW, barH, 7),
       canvas: barCanvas,
     });
-
-    const barTextColor = gridConfig.barTextColor || "#7A0D12";
 
     // 2D. Texto Editável: Código
     if (displayCode && codeLines.length > 0) {

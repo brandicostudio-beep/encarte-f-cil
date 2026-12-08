@@ -2174,6 +2174,76 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
                 />
               </label>
             </div>
+
+            {/* Cor da Barra de Descrição deste Box (padrão #F6E0A6 / #7A0D12) */}
+            <div className="pt-1.5 mt-1 border-t border-neutral-800 space-y-1">
+              <div className="flex items-center justify-between text-[9.5px]">
+                <span className="font-semibold text-neutral-300">Barra de Descrição (Box)</span>
+                {(product.barColor || product.barTextColor) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSaveProduct({
+                        ...product,
+                        barColor: undefined,
+                        barTextColor: undefined,
+                      })
+                    }
+                    className="text-[9px] text-neutral-400 hover:text-white underline cursor-pointer"
+                  >
+                    Padrão
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center justify-between gap-1.5">
+                <div className="flex items-center gap-1">
+                  {[
+                    { bg: "#F6E0A6", txt: "#7A0D12", label: "Creme Padrão" },
+                    { bg: "#FFFFFF", txt: "#7A0D12", label: "Branco" },
+                    { bg: "#FFE600", txt: "#111827", label: "Amarelo" },
+                    { bg: "#E30613", txt: "#FFFFFF", label: "Vermelho" },
+                    { bg: "#111827", txt: "#FFFFFF", label: "Preto" },
+                  ].map((preset) => (
+                    <button
+                      key={preset.bg}
+                      type="button"
+                      title={preset.label}
+                      onClick={() =>
+                        onSaveProduct({
+                          ...product,
+                          barColor: preset.bg,
+                          barTextColor: preset.txt,
+                        })
+                      }
+                      className={`w-4 h-4 rounded-xs border cursor-pointer ${
+                        (product.barColor || "#F6E0A6").toUpperCase() === preset.bg
+                          ? "ring-1 ring-white border-white"
+                          : "border-neutral-600"
+                      }`}
+                      style={{ backgroundColor: preset.bg }}
+                    />
+                  ))}
+                </div>
+                <div className="flex items-center gap-1 text-[9px] text-neutral-400">
+                  <span>Fundo</span>
+                  <input
+                    type="color"
+                    value={product.barColor || "#F6E0A6"}
+                    onChange={(e) => onSaveProduct({ ...product, barColor: e.target.value })}
+                    title="Cor de fundo da barra"
+                    className="h-4 w-5 rounded border border-neutral-700 bg-transparent cursor-pointer p-0"
+                  />
+                  <span>Texto</span>
+                  <input
+                    type="color"
+                    value={product.barTextColor || "#7A0D12"}
+                    onChange={(e) => onSaveProduct({ ...product, barTextColor: e.target.value })}
+                    title="Cor do texto da barra"
+                    className="h-4 w-5 rounded border border-neutral-700 bg-transparent cursor-pointer p-0"
+                  />
+                </div>
+              </div>
+            </div>
           </div>
         )}
 

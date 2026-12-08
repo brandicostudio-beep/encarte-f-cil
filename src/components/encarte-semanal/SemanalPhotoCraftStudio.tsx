@@ -799,6 +799,46 @@ export const SemanalPhotoCraftLayersPanel: React.FC<LayersPanelProps> = ({
           );
         })}
 
+        {/* Camada editável da Barra de Descrição Global (padrão #F6E0A6) */}
+        {onUpdateBackdrop && (
+          <div
+            data-testid="semanal-layer-bar"
+            className="px-2 py-1.5 rounded border bg-neutral-900/70 border-neutral-800 text-neutral-300 flex items-center justify-between gap-1.5"
+          >
+            <span className="font-bold truncate text-[10.5px]">
+              Barra Descrição (Geral)
+            </span>
+            <div className="flex items-center gap-1 shrink-0">
+              {["#F6E0A6", "#FFFFFF", "#FFE600", "#E30613"].map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  title={`Cor geral da barra ${c}`}
+                  onClick={() =>
+                    onUpdateBackdrop({
+                      barColor: c,
+                      barTextColor: c === "#E30613" ? "#FFFFFF" : c === "#FFE600" ? "#111827" : "#7A0D12",
+                    })
+                  }
+                  className={`w-3.5 h-3.5 rounded-xs border cursor-pointer ${
+                    (gridConfig?.barColor || "#F6E0A6").toUpperCase() === c
+                      ? "ring-1 ring-white border-white"
+                      : "border-neutral-600"
+                  }`}
+                  style={{ backgroundColor: c }}
+                />
+              ))}
+              <input
+                type="color"
+                value={gridConfig?.barColor || "#F6E0A6"}
+                onChange={(e) => onUpdateBackdrop({ barColor: e.target.value })}
+                title="Escolher cor geral da barra de descrição"
+                className="h-4 w-5 rounded border border-neutral-700 bg-transparent cursor-pointer p-0"
+              />
+            </div>
+          </div>
+        )}
+
         {/* Camada editável do Retângulo de Fundo (atrás dos boxes) */}
         {onUpdateBackdrop && (
           <div

@@ -57,6 +57,8 @@ export interface EncarteSemanalProduct {
   photoBrightness?: number;      // Brilho % (padrão 100)
   photoContrast?: number;        // Contraste % (padrão 100)
   photoSaturate?: number;        // Saturação % (padrão 100)
+  barColor?: string;             // Cor personalizada da barra de descrição deste box
+  barTextColor?: string;         // Cor personalizada do texto da barra deste box
   included?: boolean;            // Se está ativo no encarte
   pageIndex?: number;            // Índice da página em que está posicionado (1, 2, 3...)
   pageSlotIndex?: number;        // Posição local dentro da página (0..N-1), independente de outras páginas
