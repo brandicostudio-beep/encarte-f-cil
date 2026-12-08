@@ -78,6 +78,72 @@ export function calculateEncarteSemanalGridCells(
   return cells;
 }
 
+export interface SemanalBackdropRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  radius: number;
+  color: string;
+  opacity: number;
+}
+
+/**
+ * Calcula o retângulo de fundo atrás dos boxes do Encarte Semanal.
+ * Quando backdropAutoFit está ativo, ajusta a área exata para envolver a quantidade
+ * de boxes definida (ou o total de células da página), com margem interna uniforme.
+ */
+export function calculateEncarteSemanalBackdropRect(
+  gridConfig: EncarteSemanalGridConfig,
+  cells: EncarteSemanalCellPosition[],
+  activeBoxesCount?: number
+): SemanalBackdropRect | null {
+  if (!gridConfig.backdropEnabled) return null;
+
+  const canvasW = gridConfig.canvasWidth || 1080;
+  const canvasH = gridConfig.canvasHeight || 1920;
+  const color = gridConfig.backdropColor || "#3D060E";
+  const opacity = gridConfig.backdropOpacity ?? 1;
+  const radius = gridConfig.backdropRadius ?? 24;
+  const autoFit = gridConfig.backdropAutoFit !== false;
+
+  const targetCount =
+    typeof gridConfig.backdropBoxCount === "number" && gridConfig.backdropBoxCount > 0
+      ? Math.min(cells.length, gridConfig.backdropBoxCount)
+      : typeof activeBoxesCount === "number" && activeBoxesCount > 0
+      ? Math.min(cells.length, activeBoxesCount)
+      : cells.length;
+
+  if (!autoFit || cells.length === 0 || targetCount <= 0) {
+    return {
+      x: gridConfig.xStart,
+      y: gridConfig.yStart,
+      width: Math.max(0, gridConfig.xEnd - gridConfig.xStart),
+      height: Math.max(0, gridConfig.yEnd - gridConfig.yStart),
+      radius,
+      color,
+      opacity,
+    };
+  }
+
+  const slice = cells.slice(0, targetCount);
+  const pad = 12;
+  const minX = Math.max(0, Math.min(...slice.map((c) => c.x)) - pad);
+  const minY = Math.max(0, Math.min(...slice.map((c) => c.y)) - pad);
+  const maxX = Math.min(canvasW, Math.max(...slice.map((c) => c.x + c.width)) + pad);
+  const maxY = Math.min(canvasH, Math.max(...slice.map((c) => c.y + c.height)) + pad);
+
+  return {
+    x: Math.round(minX),
+    y: Math.round(minY),
+    width: Math.max(20, Math.round(maxX - minX)),
+    height: Math.max(20, Math.round(maxY - minY)),
+    radius,
+    color,
+    opacity,
+  };
+}
+
 /**
  * Retorna a configuração de grade efetiva para uma página específica (ex.: Página 1 com 18 itens, Página 2 com 10).
  */

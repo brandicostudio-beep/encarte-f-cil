@@ -1120,4 +1120,25 @@ describe("Encarte Semanal - Regras de Negócio e Testes Obrigatórios", () => {
     expect(page2.some((p) => p.code === "3238")).toBe(true);
     expect(page2.some((p) => p.code === "9651")).toBe(true);
   });
+
+  it("Teste 35: calculateEncarteSemanalBackdropRect calcula área exata do retângulo pela quantidade de boxes e cor personalizada", async () => {
+    const { calculateEncarteSemanalBackdropRect } = await import("./encarte-semanal-layout");
+    const cells = calculateEncarteSemanalGridCells(DEFAULT_ENCARTE_SEMANAL_GRID);
+
+    const rect20 = calculateEncarteSemanalBackdropRect(
+      { ...DEFAULT_ENCARTE_SEMANAL_GRID, backdropEnabled: true, backdropColor: "#1E3A8A", backdropAutoFit: true },
+      cells,
+      20
+    )!;
+    const rect8 = calculateEncarteSemanalBackdropRect(
+      { ...DEFAULT_ENCARTE_SEMANAL_GRID, backdropEnabled: true, backdropColor: "#1E3A8A", backdropAutoFit: true, backdropBoxCount: 8 },
+      cells,
+      20
+    )!;
+
+    expect(rect20.color).toBe("#1E3A8A");
+    expect(rect8.color).toBe("#1E3A8A");
+    expect(rect8.height).toBeLessThan(rect20.height);
+    expect(rect8.width).toBe(rect20.width);
+  });
 });

@@ -84,6 +84,12 @@ export interface EncarteSemanalGridConfig {
   barColor: string;              // "#F6E0A6"
   barTextColor: string;          // "#7A0D12"
   boxBgColor?: string;           // Cor personalizada do box de fundo (undefined = padrão bordô da arte)
+  backdropEnabled?: boolean;     // Ativa camada retangular personalizável atrás dos boxes
+  backdropColor?: string;        // Cor do retângulo de fundo (padrão "#3D060E" vinho)
+  backdropOpacity?: number;      // Opacidade do retângulo (0.1 a 1)
+  backdropRadius?: number;       // Arredondamento dos cantos do retângulo em px (padrão 24)
+  backdropAutoFit?: boolean;     // Calcula área exata do retângulo pela quantidade de boxes
+  backdropBoxCount?: number;     // Quantidade definida de boxes para ajustar a área (undefined = automático)
   barFontFamily?: string;        // Fonte personalizada da descrição (undefined = padrão Inter)
 }
 

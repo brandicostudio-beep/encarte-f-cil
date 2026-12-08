@@ -12,6 +12,7 @@ import type {
 } from "@/types/encarte-semanal";
 import {
   calculateEncarteSemanalGridCells,
+  calculateEncarteSemanalBackdropRect,
   getSemanalPageGridConfig,
   resolveSemanalCellPhotos,
 } from "./encarte-semanal-layout";
@@ -156,6 +157,25 @@ export async function renderEncarteSemanalPageToCanvas(
 
   // 2. CALCULAR CÉLULAS DA GRADE
   const cells = calculateEncarteSemanalGridCells(gridConfig);
+
+  // 2b. RETÂNGULO DE FUNDO PERSONALIZADO (Camada ajustável por cor e quantidade de boxes)
+  const activeCount = products.filter((p) => p && !p.isHidden).length;
+  const backdropRect = calculateEncarteSemanalBackdropRect(gridConfig, cells, activeCount);
+  if (backdropRect && !options?.skipBackground) {
+    ctx.save();
+    ctx.globalAlpha = backdropRect.opacity;
+    ctx.fillStyle = backdropRect.color;
+    roundRect(
+      ctx,
+      backdropRect.x,
+      backdropRect.y,
+      backdropRect.width,
+      backdropRect.height,
+      backdropRect.radius
+    );
+    ctx.fill();
+    ctx.restore();
+  }
 
   // 3. RENDERIZAR CADA CÉLULA (FUNDO OPCIONAL + FOTO + BARRA COM COD E DESCRIÇÃO)
   const descFontFamily =

@@ -31,6 +31,7 @@ import {
 } from "@/lib/encarte-semanal-storage";
 import {
   calculateEncarteSemanalGridCells,
+  calculateEncarteSemanalBackdropRect,
   getSemanalPageGridConfig,
   getSemanalPageStartOffset,
   paginateEncarteSemanalProducts,
@@ -1189,6 +1190,16 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     pushHistoryState(updated);
   };
 
+  // Atualiza o Retângulo de Fundo personalizado (Cor, Visibilidade, Qtd. de Boxes)
+  const handleUpdateSemanalBackdrop = (patch: Partial<EncarteSemanalGridConfig>) => {
+    const updated: EncarteSemanalGridConfig = {
+      ...gridConfig,
+      ...patch,
+    };
+    setGridConfig(updated);
+    saveEncarteSemanalGridConfig(updated);
+  };
+
   // Atalhos internos estilo PhotoCraft (Ctrl+Z/Y/A/D/+/−/0, V/W/B/E/Z, Shift/Ctrl/Alt, Delete, Setas)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -2159,6 +2170,36 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                     className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none"
                   />
 
+                  {/* Retângulo de Fundo Personalizado (ajustável em Camadas por cor e quantidade de boxes) */}
+                  {(() => {
+                    const activeCount = gridCells.filter((_, i) => {
+                      const p = getProductAtSlot(i);
+                      return Boolean(p && !p.isHidden);
+                    }).length;
+                    const backdrop = calculateEncarteSemanalBackdropRect(
+                      currentPageGridConfig,
+                      gridCells,
+                      activeCount
+                    );
+                    if (!backdrop) return null;
+                    return (
+                      <div
+                        data-testid="semanal-backdrop-rect"
+                        className="absolute pointer-events-none select-none"
+                        style={{
+                          left: `${backdrop.x}px`,
+                          top: `${backdrop.y}px`,
+                          width: `${backdrop.width}px`,
+                          height: `${backdrop.height}px`,
+                          backgroundColor: backdrop.color,
+                          opacity: backdrop.opacity,
+                          borderRadius: `${backdrop.radius}px`,
+                          zIndex: 2,
+                        }}
+                      />
+                    );
+                  })()}
+
                   {/* Células dos Produtos da Grade (20 boxes interativos sem popover tapando a arte) */}
                   {gridCells.map((cell, idx) => {
                     const product = getProductAtSlot(idx);
@@ -2433,6 +2474,8 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                     onArrangeLayer={handleArrangeSemanalLayer}
                     onToggleHiddenSlot={handleToggleSemanalHidden}
                     onToggleLockSlot={handleToggleSemanalLock}
+                    gridConfig={currentPageGridConfig}
+                    onUpdateBackdrop={handleUpdateSemanalBackdrop}
                     onClose={() => setShowLayersPanel(false)}
                   />
                 )}
