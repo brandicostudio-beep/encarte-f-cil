@@ -41,7 +41,9 @@ import {
   Wand2,
   Check,
   Loader2,
+  FileCode2,
 } from "lucide-react";
+import { exportEncarteValidadePageAsPsd } from "@/lib/encarte-validade-psd";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   RecortePhotoCraftEditor,
@@ -106,6 +108,7 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
   const [retouchEditedUrl, setRetouchEditedUrl] = useState<string | null>(null);
   const [retouchBgMode, setRetouchBgMode] = useState<PhotoCraftBgMode>("checker");
   const [isRetouchAiProcessing, setIsRetouchAiProcessing] = useState<boolean>(false);
+  const [isExportingPsd, setIsExportingPsd] = useState<boolean>(false);
 
   // Scope: 'product' | 'page' | 'all'
   const [scope, setScope] = useState<ChangeScope>("product");
@@ -1015,6 +1018,21 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
     }
   };
 
+  const handleExportPsd = async () => {
+    if (pageProducts.length === 0 || isExportingPsd) return;
+    setIsExportingPsd(true);
+    try {
+      await exportEncarteValidadePageAsPsd({
+        pageProducts,
+        store,
+        campaign,
+        pageNumber: activePage,
+      });
+    } finally {
+      setIsExportingPsd(false);
+    }
+  };
+
   return (
     <div
       data-testid="final-editor-container"
@@ -1051,6 +1069,7 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
                     {menu === "Arquivo" && (
                       <>
                         <button type="button" onClick={() => { setOpenMenu(null); onBackToCampaign(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Voltar para Campanha</button>
+                        <button type="button" disabled={isExportingPsd || pageProducts.length === 0} onClick={() => { setOpenMenu(null); void handleExportPsd(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 text-sky-300 font-semibold disabled:opacity-40">Exportar PSD (Camadas Editáveis)</button>
                         <button type="button" onClick={() => { setOpenMenu(null); handleProceedClick(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 text-emerald-300 font-semibold">Avançar para Exportação</button>
                       </>
                     )}
@@ -1111,6 +1130,18 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
             >
               <ChevronLeft className="h-3.5 w-3.5 mr-0.5" />
               Voltar
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={isExportingPsd || pageProducts.length === 0}
+              onClick={() => void handleExportPsd()}
+              data-testid="btn-validade-export-psd"
+              title="Exportar PSD com camadas editáveis"
+              className="h-6 px-2 bg-sky-600 hover:bg-sky-500 text-white font-bold text-[11px]"
+            >
+              {isExportingPsd ? <Loader2 className="h-3 w-3 mr-1 animate-spin" /> : <FileCode2 className="h-3 w-3 mr-1" />}
+              PSD
             </Button>
             <Button
               onClick={handleProceedClick}

@@ -112,25 +112,115 @@ function makeTextLayer(
     justification?: "left" | "center" | "right";
   }
 ): Layer {
+  const lines = text.split("\n");
+  const lineHeight = Math.round(opts.fontSize * 1.18);
+  const just = opts.justification || "center";
+
+  // Mede e pré-renderiza o texto em canvas próprio (igual ao PhotoCraft) para abrir visível no Photoshop
+  const probe = document.createElement("canvas");
+  const pCtx = probe.getContext("2d");
+  const cssFont = `800 ${opts.fontSize}px 'Inter', Arial, sans-serif`;
+  let maxW = opts.fontSize * 4;
+  if (pCtx) {
+    pCtx.font = cssFont;
+    maxW = Math.max(20, ...lines.map((l) => Math.ceil(pCtx.measureText(l).width)));
+  }
+
+  const totalH = Math.max(opts.fontSize + 8, lines.length * lineHeight + 8);
+  const padX = 12;
+  const padY = 6;
+  const cw = maxW + padX * 2;
+  const ch = totalH + padY * 2;
+
+  const textCanvas = document.createElement("canvas");
+  textCanvas.width = cw;
+  textCanvas.height = ch;
+  const tCtx = textCanvas.getContext("2d");
+
+  const leftEdge =
+    just === "center"
+      ? Math.round(opts.x - cw / 2)
+      : just === "right"
+      ? Math.round(opts.x - cw + padX)
+      : Math.round(opts.x - padX);
+  const topEdge = Math.round(opts.y - opts.fontSize - padY);
+
+  if (tCtx) {
+    tCtx.font = cssFont;
+    tCtx.fillStyle = opts.colorHex;
+    tCtx.textBaseline = "alphabetic";
+    tCtx.textAlign = just;
+    const drawX = just === "center" ? cw / 2 : just === "right" ? cw - padX : padX;
+    lines.forEach((line, idx) => {
+      tCtx.fillText(line, drawX, opts.fontSize + padY + idx * lineHeight);
+    });
+  }
+
+  const boundLeft = just === "center" ? -maxW / 2 : just === "right" ? -maxW : 0;
+  const boundRight = just === "center" ? maxW / 2 : just === "right" ? 0 : maxW;
+  const boundTop = -opts.fontSize;
+  const boundBottom = (lines.length - 1) * lineHeight + Math.round(opts.fontSize * 0.25);
+
   return {
     name,
+    left: leftEdge,
+    top: topEdge,
+    canvas: textCanvas,
     text: {
       text,
       transform: [1, 0, 0, 1, Math.round(opts.x), Math.round(opts.y)],
+      gridding: "none",
       antiAlias: "smooth",
       orientation: "horizontal",
+      warp: {
+        style: "none",
+        value: 0,
+        perspective: 0,
+        perspectiveOther: 0,
+        rotate: "horizontal",
+      },
+      bounds: {
+        top: { value: boundTop, units: "Points" },
+        left: { value: boundLeft, units: "Points" },
+        right: { value: boundRight, units: "Points" },
+        bottom: { value: boundBottom, units: "Points" },
+      },
+      boundingBox: {
+        top: { value: boundTop, units: "Points" },
+        left: { value: boundLeft, units: "Points" },
+        right: { value: boundRight, units: "Points" },
+        bottom: { value: boundBottom, units: "Points" },
+      },
+      useFractionalGlyphWidths: true,
       shapeType: "point",
       pointBase: [0, 0],
       paragraphStyle: {
-        justification: opts.justification || "center",
-        autoLeading: 1.15,
+        justification: just,
+        autoLeading: 1.2,
+        leadingType: 0,
       },
       style: {
         font: { name: opts.fontName || "Arial-BoldMT" },
         fontSize: opts.fontSize,
+        fauxBold: false,
+        fauxItalic: false,
+        autoLeading: true,
+        leading: 0,
+        horizontalScale: 1,
+        verticalScale: 1,
+        tracking: 0,
+        autoKerning: true,
+        kerning: 0,
+        baselineShift: 0,
+        fontCaps: 0,
+        fontBaseline: 0,
+        underline: false,
+        strikethrough: false,
+        ligatures: true,
+        dLigatures: false,
+        baselineDirection: 1,
         fillColor: hexToRgb(opts.colorHex),
         fillFlag: true,
-        autoLeading: true,
       },
     },
   };
@@ -145,30 +235,40 @@ function makeTightPhotoLayer(
   drawH: number,
   flipHorizontal = false
 ): Layer {
-  const pad = 16;
-  const cw = Math.max(4, Math.ceil(drawW) + pad * 2);
-  const ch = Math.max(4, Math.ceil(drawH) + pad * 2);
+  const cw = Math.max(4, Math.ceil(drawW));
+  const ch = Math.max(4, Math.ceil(drawH));
   const canvas = document.createElement("canvas");
   canvas.width = cw;
   canvas.height = ch;
   const ctx = canvas.getContext("2d");
   if (ctx) {
-    ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
-    ctx.shadowBlur = 11;
-    ctx.shadowOffsetY = 4;
     if (flipHorizontal) {
-      ctx.translate(pad + drawW, pad);
+      ctx.translate(drawW, 0);
       ctx.scale(-1, 1);
       ctx.drawImage(img, 0, 0, drawW, drawH);
     } else {
-      ctx.drawImage(img, pad, pad, drawW, drawH);
+      ctx.drawImage(img, 0, 0, drawW, drawH);
     }
   }
   return {
     name,
-    left: Math.round(drawX - pad),
-    top: Math.round(drawY - pad),
+    left: Math.round(drawX),
+    top: Math.round(drawY),
     canvas,
+    effects: {
+      dropShadow: [
+        {
+          enabled: true,
+          blendMode: "multiply",
+          color: { r: 0, g: 0, b: 0 },
+          opacity: 0.45,
+          angle: 90,
+          distance: { value: 5, units: "Pixels" },
+          size: { value: 11, units: "Pixels" },
+          choke: { value: 0, units: "Pixels" },
+        },
+      ],
+    },
   };
 }
 
