@@ -52,7 +52,7 @@ import {
 import { ProductEditModal } from "@/components/encarte/ProductEditModal";
 import { StoreSettingsModal } from "@/components/encarte/StoreSettingsModal";
 import { HowItWorksModal } from "@/components/encarte/HowItWorksModal";
-import { WelcomeHubModal, WELCOME_DISMISSED_KEY } from "@/components/encarte/WelcomeHubModal";
+import { WelcomeHubModal } from "@/components/encarte/WelcomeHubModal";
 import { NavigationDrawer } from "@/components/encarte/NavigationDrawer";
 import { FinalEditor } from "@/components/encarte/FinalEditor";
 import { ProjectTopBar } from "@/components/encarte/projects/ProjectTopBar";
@@ -247,30 +247,10 @@ function EncarteApp() {
     (() => void) | null
   >(null);
   const [howItWorksOpen, setHowItWorksOpen] = useState(false);
-  const [welcomeHubOpen, setWelcomeHubOpen] = useState(false);
-
-  // Abre a tela inicial estilo PhotoCraft automaticamente ao entrar no programa (se não dispensada)
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const isDismissed = localStorage.getItem(WELCOME_DISMISSED_KEY) === "true";
-    const shownThisSession = sessionStorage.getItem("encarte_welcome_shown_session_v1") === "1";
-    if (!isDismissed && !shownThisSession) {
-      sessionStorage.setItem("encarte_welcome_shown_session_v1", "1");
-      setWelcomeHubOpen(true);
-    }
-  }, []);
+  // Tela inicial estilo PhotoCraft é sempre a tela principal ao abrir o programa
+  const [welcomeHubOpen, setWelcomeHubOpen] = useState(true);
   const [navDrawerOpen, setNavDrawerOpen] = useState(false);
   const [lastImportBackup, setLastImportBackup] = useState<EncarteProduct[] | null>(null);
-
-  // Exibir a Tela de Boas-Vindas automaticamente na primeira vez se não tiver sido dispensada
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const isDismissed = localStorage.getItem("encarte_welcome_dismissed_v1") === "true";
-      if (!isDismissed) {
-        setWelcomeHubOpen(true);
-      }
-    }
-  }, []);
 
   // Estado e Gerenciamento de Projetos (IndexedDB + Google Drive)
   const [currentProject, setCurrentProject] = useState<ProjectData | null>(() => {
@@ -1824,13 +1804,19 @@ function EncarteApp() {
 
             {/* Segmented Control Unificado (Validade, Semanal, Acompanhamento) */}
             <nav className="flex items-center bg-neutral-900 border border-neutral-800 p-0.5 rounded-xl ml-1 sm:ml-3">
-              <span
-                className="px-3 py-1.5 rounded-lg text-xs font-bold bg-gradient-to-r from-[#6B1124] to-[#C91E2A] text-white shadow-2xs flex items-center gap-1.5 cursor-default"
-                title="Você está no Encarte de Validade"
+              <button
+                type="button"
+                onClick={() => setWelcomeHubOpen(false)}
+                className={`px-3 py-1.5 rounded-lg text-xs transition-all flex items-center gap-1.5 cursor-pointer ${
+                  !welcomeHubOpen
+                    ? "font-bold bg-gradient-to-r from-[#6B1124] to-[#C91E2A] text-white shadow-2xs"
+                    : "font-semibold text-neutral-400 hover:text-white hover:bg-neutral-800/60"
+                }`}
+                title="Ir para o Encarte de Validade"
               >
-                <LayoutGrid className="w-3.5 h-3.5 text-red-200" />
+                <LayoutGrid className={`w-3.5 h-3.5 ${!welcomeHubOpen ? "text-red-200" : "text-red-400"}`} />
                 <span>Validade</span>
-              </span>
+              </button>
 
               <button
                 type="button"
