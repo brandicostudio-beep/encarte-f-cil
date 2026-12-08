@@ -23,8 +23,8 @@ interface ProductCard916Props {
   globalStyle?: CampaignGlobalStyle;
   isSelected?: boolean;
   selectedElement?: TargetElementType | null;
-  onSelect?: () => void;
-  onSelectElement?: (element: TargetElementType) => void;
+  onSelect?: (e?: React.MouseEvent) => void;
+  onSelectElement?: (element: TargetElementType, e?: React.MouseEvent) => void;
   isInteractive?: boolean;
 }
 
@@ -82,14 +82,19 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
   const handleSubElementClick = (element: TargetElementType, e: React.MouseEvent) => {
     if (!isInteractive) return;
     e.stopPropagation();
-    onSelectElement?.(element);
+    onSelectElement?.(element, e);
   };
 
-  const handleBoxClick = () => {
+  const handleBoxClick = (e: React.MouseEvent) => {
+    if (e.shiftKey) {
+      e.stopPropagation();
+      onSelect?.(e);
+      return;
+    }
     if (isSelected && onSelectElement && !selectedElement) {
-      onSelectElement("name");
+      onSelectElement("name", e);
     } else {
-      onSelect?.();
+      onSelect?.(e);
     }
   };
 
@@ -245,6 +250,7 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
     return (
       <div
         id={`product-card-${product.id || index}`}
+        data-product-id={product.id}
         data-testid={`product-box-${product.id || index}`}
         data-element-type="box"
         onClick={handleBoxClick}
@@ -415,6 +421,7 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
   return (
     <div
       id={`product-card-${product.id || index}`}
+      data-product-id={product.id}
       data-testid={`product-box-${product.id || index}`}
       data-element-type="box"
       onClick={handleBoxClick}

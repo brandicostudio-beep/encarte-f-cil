@@ -232,11 +232,15 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
   );
   const currentGlobalStyle = campaign.globalStyle || {};
 
-  // Auto-select first product if none selected
+  // Auto-select first product once on initial load
+  const hasAutoSelectedRef = useRef(false);
   useEffect(() => {
-    if (!selectedProductId && pageProducts.length > 0) {
-      setSelectedProductId(pageProducts[0].id);
+    if (!hasAutoSelectedRef.current && !selectedProductId && pageProducts.length > 0) {
+      hasAutoSelectedRef.current = true;
+      const firstId = pageProducts[0].id;
+      setSelectedProductId(firstId);
       setSelectedElement("box");
+      setSelectedTargets([{ productId: firstId, element: "box" }]);
     }
   }, [pageProducts, selectedProductId]);
 
@@ -362,26 +366,35 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
     [products, campaign, selectedProductId, recordChange]
   );
 
-  // Delete product
+  // Delete product(s)
   const handleDeleteProduct = useCallback(
     (productId?: string) => {
-      const targetId = productId || selectedProductId;
-      if (!targetId) return;
+      const targetIds = productId
+        ? [productId]
+        : selectedTargets.length > 1
+        ? Array.from(new Set(selectedTargets.map((t) => t.productId)))
+        : selectedProductId
+        ? [selectedProductId]
+        : [];
+      if (targetIds.length === 0) return;
 
+      const targetSet = new Set(targetIds);
       const updated = products.map((p) =>
-        p.id === targetId ? { ...p, included: false } : p
+        targetSet.has(p.id) ? { ...p, included: false } : p
       );
       recordChange(updated, campaign);
 
       const remaining = updated.filter((p) => p.included);
       if (remaining.length > 0) {
         setSelectedProductId(remaining[0].id);
+        setSelectedTargets([{ productId: remaining[0].id, element: "box" }]);
       } else {
         setSelectedProductId(null);
+        setSelectedTargets([]);
       }
       setSelectedElement("box");
     },
-    [products, campaign, selectedProductId, recordChange]
+    [products, campaign, selectedProductId, selectedTargets, recordChange]
   );
 
   // Copy product
@@ -524,17 +537,80 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
     nameFontSize: number;
     boxOffsetX: number;
     boxOffsetY: number;
+    multiBoxes?: Record<string, { boxOffsetX: number; boxOffsetY: number }>;
   } | null>(null);
 
   const measureCurrentBoundingBox = useCallback(() => {
-    if (!selectedProductId || typeof document === "undefined") {
+    if (typeof document === "undefined") {
+      setCurrentBoundingBox((prev) => (prev === null ? prev : null));
+      return;
+    }
+
+    const storyPageEl = document.getElementById(`story-page-editor-${activePage}`);
+    if (!storyPageEl) {
+      setCurrentBoundingBox((prev) => (prev === null ? prev : null));
+      return;
+    }
+
+    const pageRect = storyPageEl.getBoundingClientRect();
+    if (pageRect.width === 0 || pageRect.height === 0) {
+      setCurrentBoundingBox((prev) => (prev === null ? prev : null));
+      return;
+    }
+
+    const scaleX = 1080 / pageRect.width;
+    const scaleY = 1920 / pageRect.height;
+
+    const uniqueMultiIds = Array.from(new Set(selectedTargets.map((t) => t.productId)));
+    if (uniqueMultiIds.length > 1) {
+      let minLeft = Infinity;
+      let minTop = Infinity;
+      let maxRight = -Infinity;
+      let maxBottom = -Infinity;
+
+      for (const pid of uniqueMultiIds) {
+        const el = document.getElementById(`product-card-${pid}`);
+        if (!el) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) continue;
+        minLeft = Math.min(minLeft, r.left);
+        minTop = Math.min(minTop, r.top);
+        maxRight = Math.max(maxRight, r.right);
+        maxBottom = Math.max(maxBottom, r.bottom);
+      }
+
+      if (!Number.isFinite(minLeft)) {
+        setCurrentBoundingBox((prev) => (prev === null ? prev : null));
+        return;
+      }
+
+      const nextBox = {
+        x: Math.round((minLeft - pageRect.left) * scaleX),
+        y: Math.round((minTop - pageRect.top) * scaleY),
+        width: Math.max(20, Math.round((maxRight - minLeft) * scaleX)),
+        height: Math.max(16, Math.round((maxBottom - minTop) * scaleY)),
+        rotation: 0,
+      };
+      setCurrentBoundingBox((prev) =>
+        prev &&
+        prev.x === nextBox.x &&
+        prev.y === nextBox.y &&
+        prev.width === nextBox.width &&
+        prev.height === nextBox.height &&
+        prev.rotation === nextBox.rotation
+          ? prev
+          : nextBox
+      );
+      return;
+    }
+
+    if (!selectedProductId) {
       setCurrentBoundingBox((prev) => (prev === null ? prev : null));
       return;
     }
 
     const cardEl = document.getElementById(`product-card-${selectedProductId}`);
-    const storyPageEl = document.getElementById(`story-page-editor-${activePage}`);
-    if (!cardEl || !storyPageEl) {
+    if (!cardEl) {
       setCurrentBoundingBox((prev) => (prev === null ? prev : null));
       return;
     }
@@ -545,17 +621,7 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
       if (sub) targetEl = sub;
     }
 
-    const pageRect = storyPageEl.getBoundingClientRect();
     const targetRect = targetEl.getBoundingClientRect();
-
-    if (pageRect.width === 0 || pageRect.height === 0) {
-      setCurrentBoundingBox((prev) => (prev === null ? prev : null));
-      return;
-    }
-
-    const scaleX = 1080 / pageRect.width;
-    const scaleY = 1920 / pageRect.height;
-
     const x = Math.round((targetRect.left - pageRect.left) * scaleX);
     const y = Math.round((targetRect.top - pageRect.top) * scaleY);
     const width = Math.round(targetRect.width * scaleX);
@@ -578,7 +644,7 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
         ? prev
         : nextBox
     );
-  }, [selectedProductId, selectedElement, activePage, currentCustom.photoRotation]);
+  }, [selectedProductId, selectedTargets, selectedElement, activePage, currentCustom.photoRotation]);
 
   useLayoutEffect(() => {
     measureCurrentBoundingBox();
@@ -592,8 +658,21 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
 
   // Handle bounding box transformation without compounding scale on pointermove
   const handleTransformBox = (newBox: BoundingBox) => {
-    if (!selectedProductId) return;
+    const uniqueMultiIds = Array.from(new Set(selectedTargets.map((t) => t.productId)));
+    const isMulti = uniqueMultiIds.length > 1;
+    if (!selectedProductId && !isMulti) return;
+
     if (!transformStartRef.current && currentBoundingBox) {
+      const multiBoxes: Record<string, { boxOffsetX: number; boxOffsetY: number }> = {};
+      if (isMulti) {
+        for (const pid of uniqueMultiIds) {
+          const prod = products.find((p) => p.id === pid);
+          multiBoxes[pid] = {
+            boxOffsetX: prod?.customStyle?.boxOffsetX || 0,
+            boxOffsetY: prod?.customStyle?.boxOffsetY || 0,
+          };
+        }
+      }
       transformStartRef.current = {
         box: currentBoundingBox,
         photoScale: currentCustom.photoScale ?? currentCustom.imageScale ?? 1.0,
@@ -602,11 +681,49 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
         nameFontSize: currentCustom.nameFontSize || 30,
         boxOffsetX: currentCustom.boxOffsetX || 0,
         boxOffsetY: currentCustom.boxOffsetY || 0,
+        multiBoxes,
       };
     }
 
     const start = transformStartRef.current;
     const baseBox = start?.box || currentBoundingBox;
+
+    // Multi-selection group move (with PhotoCraft Smart Guides snap to canvas center)
+    if (isMulti && baseBox && start?.multiBoxes) {
+      let dx = newBox.x - baseBox.x;
+      let dy = newBox.y - baseBox.y;
+      const guides: SnapGuide[] = [];
+      if (snapToGuides) {
+        const nextCenterX = baseBox.x + dx + baseBox.width / 2;
+        const nextCenterY = baseBox.y + dy + baseBox.height / 2;
+        if (Math.abs(nextCenterX - 540) <= 10) {
+          dx += Math.round(540 - nextCenterX);
+          guides.push({ type: "vertical", position: 540, label: "Centro H" });
+        }
+        if (Math.abs(nextCenterY - 960) <= 10) {
+          dy += Math.round(960 - nextCenterY);
+          guides.push({ type: "horizontal", position: 960, label: "Centro V" });
+        }
+      }
+      setSmartGuides(guides);
+
+      const multiSet = new Set(uniqueMultiIds);
+      const updated = products.map((p) => {
+        if (!multiSet.has(p.id)) return p;
+        const initial = start.multiBoxes![p.id] || { boxOffsetX: 0, boxOffsetY: 0 };
+        return {
+          ...p,
+          customStyle: {
+            ...(p.customStyle || {}),
+            boxOffsetX: Math.round(initial.boxOffsetX + dx),
+            boxOffsetY: Math.round(initial.boxOffsetY + dy),
+            isCustomized: true,
+          },
+        };
+      });
+      recordChange(updated, campaign);
+      return;
+    }
 
     if (selectedElement === "image") {
       const origW = baseBox?.width || 160;
@@ -639,13 +756,27 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
         nameFontSize: Math.max(12, Math.min(60, Math.round(baseSize * scale))),
       });
     } else if (baseBox) {
-      const dx = newBox.x - baseBox.x;
-      const dy = newBox.y - baseBox.y;
+      let dx = newBox.x - baseBox.x;
+      let dy = newBox.y - baseBox.y;
+      const guides: SnapGuide[] = [];
+      if (snapToGuides) {
+        const nextCenterX = baseBox.x + dx + baseBox.width / 2;
+        const nextCenterY = baseBox.y + dy + baseBox.height / 2;
+        if (Math.abs(nextCenterX - 540) <= 10) {
+          dx += Math.round(540 - nextCenterX);
+          guides.push({ type: "vertical", position: 540, label: "Centro H" });
+        }
+        if (Math.abs(nextCenterY - 960) <= 10) {
+          dy += Math.round(960 - nextCenterY);
+          guides.push({ type: "horizontal", position: 960, label: "Centro V" });
+        }
+      }
+      setSmartGuides(guides);
       const baseX = start?.boxOffsetX ?? currentCustom.boxOffsetX ?? 0;
       const baseY = start?.boxOffsetY ?? currentCustom.boxOffsetY ?? 0;
       updateCustomStyle({
-        boxOffsetX: baseX + dx,
-        boxOffsetY: baseY + dy,
+        boxOffsetX: Math.round(baseX + dx),
+        boxOffsetY: Math.round(baseY + dy),
       });
     }
   };
@@ -745,21 +876,36 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
         setSelectedProductId(null);
         setSelectedElement(null);
       }
-      // Arrow keys (1px or 10px with Shift)
-      else if (selectedProductId && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) {
+      // Arrow keys (1px or 10px with Shift) — supports single and multi-selection
+      else if (
+        (selectedProductId || selectedTargets.length > 0) &&
+        ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)
+      ) {
         e.preventDefault();
         const step = e.shiftKey ? 10 : 1;
-        const currentOffsetX = currentCustom.boxOffsetX || 0;
-        const currentOffsetY = currentCustom.boxOffsetY || 0;
+        const deltaX = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
+        const deltaY = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
 
-        if (e.key === "ArrowLeft") {
-          updateCustomStyle({ boxOffsetX: currentOffsetX - step });
-        } else if (e.key === "ArrowRight") {
-          updateCustomStyle({ boxOffsetX: currentOffsetX + step });
-        } else if (e.key === "ArrowUp") {
-          updateCustomStyle({ boxOffsetY: currentOffsetY - step });
-        } else if (e.key === "ArrowDown") {
-          updateCustomStyle({ boxOffsetY: currentOffsetY + step });
+        if (selectedTargets.length > 1) {
+          const multiSet = new Set(selectedTargets.map((t) => t.productId));
+          const updated = products.map((p) => {
+            if (!multiSet.has(p.id)) return p;
+            return {
+              ...p,
+              customStyle: {
+                ...(p.customStyle || {}),
+                boxOffsetX: (p.customStyle?.boxOffsetX || 0) + deltaX,
+                boxOffsetY: (p.customStyle?.boxOffsetY || 0) + deltaY,
+                isCustomized: true,
+              },
+            };
+          });
+          recordChange(updated, campaign);
+        } else {
+          updateCustomStyle({
+            boxOffsetX: (currentCustom.boxOffsetX || 0) + deltaX,
+            boxOffsetY: (currentCustom.boxOffsetY || 0) + deltaY,
+          });
         }
       }
       // Tab / Shift+Tab to cycle elements
@@ -794,6 +940,10 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
     isSpacePressed,
     pageProducts,
     selectedProductId,
+    selectedTargets,
+    products,
+    campaign,
+    recordChange,
     currentCustom,
     updateCustomStyle,
     handleDuplicateProduct,
@@ -817,7 +967,7 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
     }
   };
 
-  // Pan mouse down
+  // Pan & Marquee mouse down
   const handleMouseDownCanvas = (e: React.MouseEvent) => {
     if (isSpacePressed || activeTool === "hand" || e.button === 1) {
       e.preventDefault();
@@ -828,8 +978,14 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
         panX: panOffset.x,
         panY: panOffset.y,
       };
-    } else if (activeTool === "select" && e.target === e.currentTarget) {
-      // Clicked on empty canvas space -> Marquee selection
+      return;
+    }
+
+    const targetEl = e.target as HTMLElement | null;
+    const clickedCard = targetEl?.closest("[data-product-id]");
+    const clickedHandle = targetEl?.closest("[data-handle]");
+    if (activeTool === "select" && e.button === 0 && !clickedCard && !clickedHandle) {
+      // Clicked on empty canvas/page space -> Start Marquee box selection
       isMarqueeRef.current = true;
       const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
       const startX = e.clientX - rect.left;
@@ -861,13 +1017,65 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
     }
   };
 
-  const handleMouseUpCanvas = () => {
+  const handleMouseUpCanvas = (e: React.MouseEvent) => {
     if (isPanning) {
       setIsPanning(false);
     }
     if (isMarqueeRef.current) {
       isMarqueeRef.current = false;
+      const box = marqueeBox;
       setMarqueeBox(null);
+
+      if (box && (box.width > 4 || box.height > 4) && mainRef.current) {
+        const mainRect = mainRef.current.getBoundingClientRect();
+        const mLeft = mainRect.left + box.x;
+        const mTop = mainRect.top + box.y;
+        const mRight = mLeft + box.width;
+        const mBottom = mTop + box.height;
+
+        const storyPageEl = document.getElementById(`story-page-editor-${activePage}`);
+        const cardEls = storyPageEl
+          ? Array.from(storyPageEl.querySelectorAll<HTMLElement>("[data-product-id]"))
+          : [];
+
+        const matchedTargets: SelectedTarget[] = [];
+        for (const el of cardEls) {
+          const pid = el.getAttribute("data-product-id");
+          if (!pid) continue;
+          const r = el.getBoundingClientRect();
+          const intersects = !(r.right < mLeft || r.left > mRight || r.bottom < mTop || r.top > mBottom);
+          if (intersects) {
+            matchedTargets.push({ productId: pid, element: "box" });
+          }
+        }
+
+        if (e.shiftKey) {
+          setSelectedTargets((prev) => {
+            const existingIds = new Set(prev.map((t) => t.productId));
+            const merged = [...prev];
+            for (const m of matchedTargets) {
+              if (!existingIds.has(m.productId)) merged.push(m);
+            }
+            if (merged.length > 0 && !selectedProductId) {
+              setSelectedProductId(merged[0].productId);
+              setSelectedElement("box");
+            }
+            return merged;
+          });
+        } else if (matchedTargets.length > 0) {
+          setSelectedTargets(matchedTargets);
+          setSelectedProductId(matchedTargets[0].productId);
+          setSelectedElement("box");
+        } else {
+          setSelectedTargets([]);
+          setSelectedProductId(null);
+          setSelectedElement(null);
+        }
+      } else if (!e.shiftKey) {
+        setSelectedTargets([]);
+        setSelectedProductId(null);
+        setSelectedElement(null);
+      }
     }
   };
 
@@ -1568,15 +1776,14 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
                   campaign={campaign}
                   domId={`story-page-editor-${activePage}`}
                   selectedProductId={selectedProductId}
+                  selectedProductIds={selectedTargets.map((t) => t.productId)}
                   selectedElement={selectedElement}
-                  onSelectProduct={(id) => {
-                    setSelectedProductId(id);
-                    setSelectedElement("box");
-                  }}
-                  onSelectElement={(id, el) => {
-                    setSelectedProductId(id);
-                    setSelectedElement(el);
-                  }}
+                  onSelectProduct={(id, multi) =>
+                    handleSelectTarget({ productId: id, element: "box" }, multi)
+                  }
+                  onSelectElement={(id, el, multi) =>
+                    handleSelectTarget({ productId: id, element: el }, multi)
+                  }
                   isInteractive={true}
                 />
 
@@ -1592,11 +1799,11 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
                 )}
 
                 {/* 3. Transform Bounding Box with 8 handles & Smart Guides */}
-                {currentBoundingBox && selectedProduct && !currentCustom.isLocked && (
+                {currentBoundingBox && (selectedProduct || selectedTargets.length > 1) && !currentCustom.isLocked && (
                   <TransformBoundingBox
                     box={currentBoundingBox}
                     zoom={zoom}
-                    allowRotation={selectedElement === "image"}
+                    allowRotation={selectedTargets.length <= 1 && selectedElement === "image"}
                     snapGuides={smartGuides}
                     onTransform={handleTransformBox}
                     onTransformEnd={() => {
@@ -1632,7 +1839,18 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
               <span>
                 Zoom: <b className="text-foreground">{Math.round(zoom * 100)}%</b>
               </span>
-              {selectedProduct && (
+              {selectedTargets.length > 1 ? (
+                <>
+                  <span>·</span>
+                  <span>
+                    Selecionados:{" "}
+                    <b className="text-blue-400">
+                      {selectedTargets.length} itens
+                    </b>{" "}
+                    <span className="hidden md:inline">(arraste para mover juntos ou alinhe à direita)</span>
+                  </span>
+                </>
+              ) : selectedProduct ? (
                 <>
                   <span>·</span>
                   <span>
@@ -1642,7 +1860,7 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
                     </b>
                   </span>
                 </>
-              )}
+              ) : null}
             </div>
 
             <div className="flex items-center gap-2">
@@ -1681,6 +1899,68 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
             onDeleteProduct={handleDeleteProduct}
             onCopyProduct={handleCopyProduct}
             onAlignElements={(type) => {
+              const uniqueMultiIds = Array.from(new Set(selectedTargets.map((t) => t.productId)));
+              if (uniqueMultiIds.length > 1 && typeof document !== "undefined") {
+                const storyPageEl = document.getElementById(`story-page-editor-${activePage}`);
+                if (storyPageEl) {
+                  const pageRect = storyPageEl.getBoundingClientRect();
+                  const scaleX = pageRect.width > 0 ? 1080 / pageRect.width : 1;
+                  const scaleY = pageRect.height > 0 ? 1920 / pageRect.height : 1;
+                  const rects = uniqueMultiIds
+                    .map((pid) => {
+                      const el = document.getElementById(`product-card-${pid}`);
+                      if (!el) return null;
+                      const r = el.getBoundingClientRect();
+                      return {
+                        pid,
+                        x: (r.left - pageRect.left) * scaleX,
+                        y: (r.top - pageRect.top) * scaleY,
+                        w: r.width * scaleX,
+                        h: r.height * scaleY,
+                      };
+                    })
+                    .filter((item): item is NonNullable<typeof item> => item !== null);
+
+                  if (rects.length > 1) {
+                    const minX = Math.min(...rects.map((r) => r.x));
+                    const maxRight = Math.max(...rects.map((r) => r.x + r.w));
+                    const centerX = (minX + maxRight) / 2;
+                    const minY = Math.min(...rects.map((r) => r.y));
+                    const maxBottom = Math.max(...rects.map((r) => r.y + r.h));
+                    const centerY = (minY + maxBottom) / 2;
+
+                    const deltaMap = new Map<string, { dx: number; dy: number }>();
+                    for (const r of rects) {
+                      let dx = 0;
+                      let dy = 0;
+                      if (type === "left") dx = minX - r.x;
+                      if (type === "center") dx = centerX - (r.x + r.w / 2);
+                      if (type === "right") dx = maxRight - (r.x + r.w);
+                      if (type === "top") dy = minY - r.y;
+                      if (type === "middle") dy = centerY - (r.y + r.h / 2);
+                      if (type === "bottom") dy = maxBottom - (r.y + r.h);
+                      deltaMap.set(r.pid, { dx: Math.round(dx), dy: Math.round(dy) });
+                    }
+
+                    const updated = products.map((p) => {
+                      const d = deltaMap.get(p.id);
+                      if (!d) return p;
+                      return {
+                        ...p,
+                        customStyle: {
+                          ...(p.customStyle || {}),
+                          boxOffsetX: (p.customStyle?.boxOffsetX || 0) + d.dx,
+                          boxOffsetY: (p.customStyle?.boxOffsetY || 0) + d.dy,
+                          isCustomized: true,
+                        },
+                      };
+                    });
+                    recordChange(updated, campaign);
+                    return;
+                  }
+                }
+              }
+
               if (type === "left") updateCustomStyle({ nameAlign: "left" });
               if (type === "center") updateCustomStyle({ nameAlign: "center" });
               if (type === "right") updateCustomStyle({ nameAlign: "right" });

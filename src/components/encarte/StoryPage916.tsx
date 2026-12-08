@@ -13,9 +13,10 @@ interface StoryPage916Props {
   campaign: CampaignConfig;
   domId?: string;
   selectedProductId?: string | null;
+  selectedProductIds?: string[];
   selectedElement?: TargetElementType | null;
-  onSelectProduct?: (productId: string) => void;
-  onSelectElement?: (productId: string, element: TargetElementType) => void;
+  onSelectProduct?: (productId: string, multiSelect?: boolean) => void;
+  onSelectElement?: (productId: string, element: TargetElementType, multiSelect?: boolean) => void;
   isInteractive?: boolean;
 }
 
@@ -59,11 +60,14 @@ export const StoryPage916: React.FC<StoryPage916Props> = ({
   campaign,
   domId,
   selectedProductId,
+  selectedProductIds,
   selectedElement,
   onSelectProduct,
   onSelectElement,
   isInteractive = false,
 }) => {
+  const isCardSelected = (id?: string) =>
+    Boolean(id && (selectedProductId === id || selectedProductIds?.includes(id)));
   const isLastPage = pageNumber === totalPages;
   const count = products.length;
 
@@ -193,10 +197,10 @@ export const StoryPage916: React.FC<StoryPage916Props> = ({
               store={store}
               layoutMode="hero"
               perPage={effectivePerPage}
-              isSelected={selectedProductId === products[0]?.id}
+              isSelected={isCardSelected(products[0]?.id)}
               selectedElement={selectedProductId === products[0]?.id ? selectedElement : null}
-              onSelect={() => onSelectProduct?.(products[0]?.id)}
-              onSelectElement={(el) => onSelectElement?.(products[0]?.id, el)}
+              onSelect={(e) => onSelectProduct?.(products[0]?.id, Boolean(e?.shiftKey))}
+              onSelectElement={(el, e) => onSelectElement?.(products[0]?.id, el, Boolean(e?.shiftKey))}
               isInteractive={isInteractive}
               customStyle={products[0]?.customStyle}
               pageStyle={pageStyle}
@@ -227,10 +231,10 @@ export const StoryPage916: React.FC<StoryPage916Props> = ({
                     index={colIdx}
                     store={store}
                     perPage={effectivePerPage}
-                    isSelected={selectedProductId === prod.id}
+                    isSelected={isCardSelected(prod.id)}
                     selectedElement={selectedProductId === prod.id ? selectedElement : null}
-                    onSelect={() => onSelectProduct?.(prod.id)}
-                    onSelectElement={(el) => onSelectElement?.(prod.id, el)}
+                    onSelect={(e) => onSelectProduct?.(prod.id, Boolean(e?.shiftKey))}
+                    onSelectElement={(el, e) => onSelectElement?.(prod.id, el, Boolean(e?.shiftKey))}
                     isInteractive={isInteractive}
                     customStyle={prod.customStyle}
                     pageStyle={pageStyle}
@@ -273,10 +277,10 @@ export const StoryPage916: React.FC<StoryPage916Props> = ({
                           index={rowIdx * numCols + colIdx}
                           store={store}
                           perPage={effectivePerPage}
-                          isSelected={selectedProductId === prod.id}
+                          isSelected={isCardSelected(prod.id)}
                           selectedElement={selectedProductId === prod.id ? selectedElement : null}
-                          onSelect={() => onSelectProduct?.(prod.id)}
-                          onSelectElement={(el) => onSelectElement?.(prod.id, el)}
+                          onSelect={(e) => onSelectProduct?.(prod.id, Boolean(e?.shiftKey))}
+                          onSelectElement={(el, e) => onSelectElement?.(prod.id, el, Boolean(e?.shiftKey))}
                           isInteractive={isInteractive}
                           customStyle={prod.customStyle}
                           pageStyle={pageStyle}
@@ -313,10 +317,10 @@ export const StoryPage916: React.FC<StoryPage916Props> = ({
                         index={rowIdx * numCols + colIdx}
                         store={store}
                         perPage={effectivePerPage}
-                        isSelected={selectedProductId === prod.id}
+                        isSelected={isCardSelected(prod.id)}
                         selectedElement={selectedProductId === prod.id ? selectedElement : null}
-                        onSelect={() => onSelectProduct?.(prod.id)}
-                        onSelectElement={(el) => onSelectElement?.(prod.id, el)}
+                        onSelect={(e) => onSelectProduct?.(prod.id, Boolean(e?.shiftKey))}
+                        onSelectElement={(el, e) => onSelectElement?.(prod.id, el, Boolean(e?.shiftKey))}
                         isInteractive={isInteractive}
                         customStyle={prod.customStyle}
                         pageStyle={pageStyle}

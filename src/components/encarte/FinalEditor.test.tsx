@@ -824,4 +824,54 @@ describe("Correções de Edição Visual e Recursos Novos (Figma/Canva/Illustrat
     expect(html).toContain("Excluir");
     expect(html).toContain("Restaurar");
   });
+
+  it("Multisseleção e Marquee: StoryPage916 marca múltiplos cards selecionados via selectedProductIds com data-product-id", () => {
+    const prods = [
+      {
+        id: "multi-p1",
+        code: "101",
+        name: "DESODORANTE AEROSOL",
+        packaging: "150ML",
+        validity: "01/02/2027",
+        price: "12,90",
+        unit: "UND",
+        badge: "oferta" as const,
+        image: "",
+        included: true,
+      },
+      {
+        id: "multi-p2",
+        code: "102",
+        name: "AZEITONA VERDE VIDRO",
+        packaging: "200G",
+        validity: "01/02/2027",
+        price: "9,90",
+        unit: "UND",
+        badge: "oferta" as const,
+        image: "",
+        included: true,
+      },
+    ];
+
+    const html = renderToString(
+      React.createElement(StoryPage916, {
+        pageNumber: 1,
+        totalPages: 1,
+        products: prods,
+        store: DEFAULT_STORE,
+        campaign: {
+          ...DEFAULT_CAMPAIGN,
+          productsPerPage: 10,
+        },
+        selectedProductId: "multi-p1",
+        selectedProductIds: ["multi-p1", "multi-p2"],
+        isInteractive: true,
+      })
+    );
+
+    expect(html).toContain('data-product-id="multi-p1"');
+    expect(html).toContain('data-product-id="multi-p2"');
+    const ringMatches = html.match(/ring-4 ring-blue-500/g) || [];
+    expect(ringMatches.length).toBe(2);
+  });
 });

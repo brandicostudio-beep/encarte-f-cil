@@ -221,6 +221,14 @@ export const EncarteSemanalWorkspace: React.FC = () => {
   const [retouchModalOpen, setRetouchModalOpen] = useState<boolean>(false);
   const [retouchAutoSelect, setRetouchAutoSelect] = useState<boolean>(false);
   const [isRetouchAiProcessing, setIsRetouchAiProcessing] = useState<boolean>(false);
+  const [semanalMarqueeBox, setSemanalMarqueeBox] = useState<{
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  } | null>(null);
+  const isSemanalMarqueeRef = useRef(false);
+  const semanalMarqueeOriginRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const canvasViewportRef = useRef<HTMLDivElement>(null);
 
   const handleFitToScreen = useCallback(() => {
@@ -1979,12 +1987,80 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                 </div>
                 <div
                   ref={canvasViewportRef}
-                  className="flex-1 min-w-0 w-full flex justify-center overflow-auto p-2 sm:p-4 bg-[#121214]"
+                  className="flex-1 min-w-0 w-full flex justify-center overflow-auto p-2 sm:p-4 bg-[#121214] relative select-none"
                   onWheel={(e) => {
                     if (e.ctrlKey || e.metaKey) {
                       e.preventDefault();
                       const delta = e.deltaY < 0 ? 0.06 : -0.06;
                       setPreviewZoom((z) => Math.max(0.25, Math.min(1.2, Number((z + delta).toFixed(2)))));
+                    }
+                  }}
+                  onMouseDown={(e) => {
+                    if (e.button !== 0 || studioTool === "zoom") return;
+                    const target = e.target as HTMLElement | null;
+                    if (target?.closest("[data-semanal-slot-idx]") || target?.closest("input,button")) return;
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const startX = e.clientX - rect.left + e.currentTarget.scrollLeft;
+                    const startY = e.clientY - rect.top + e.currentTarget.scrollTop;
+                    isSemanalMarqueeRef.current = true;
+                    semanalMarqueeOriginRef.current = { x: startX, y: startY };
+                    setSemanalMarqueeBox({ x: startX, y: startY, width: 0, height: 0 });
+                  }}
+                  onMouseMove={(e) => {
+                    if (!isSemanalMarqueeRef.current) return;
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const curX = e.clientX - rect.left + e.currentTarget.scrollLeft;
+                    const curY = e.clientY - rect.top + e.currentTarget.scrollTop;
+                    setSemanalMarqueeBox({
+                      x: Math.min(semanalMarqueeOriginRef.current.x, curX),
+                      y: Math.min(semanalMarqueeOriginRef.current.y, curY),
+                      width: Math.abs(curX - semanalMarqueeOriginRef.current.x),
+                      height: Math.abs(curY - semanalMarqueeOriginRef.current.y),
+                    });
+                  }}
+                  onMouseUp={(e) => {
+                    if (!isSemanalMarqueeRef.current) return;
+                    isSemanalMarqueeRef.current = false;
+                    const box = semanalMarqueeBox;
+                    setSemanalMarqueeBox(null);
+
+                    if (box && (box.width > 4 || box.height > 4) && canvasViewportRef.current) {
+                      const vp = canvasViewportRef.current;
+                      const vpRect = vp.getBoundingClientRect();
+                      const mLeft = vpRect.left + box.x - vp.scrollLeft;
+                      const mTop = vpRect.top + box.y - vp.scrollTop;
+                      const mRight = mLeft + box.width;
+                      const mBottom = mTop + box.height;
+
+                      const slotEls = Array.from(
+                        vp.querySelectorAll<HTMLElement>("[data-semanal-slot-idx]")
+                      );
+                      const hitIndices: number[] = [];
+                      for (const el of slotEls) {
+                        const idxAttr = Number(el.getAttribute("data-semanal-slot-idx"));
+                        if (!Number.isFinite(idxAttr) || !getProductAtSlot(idxAttr)) continue;
+                        const r = el.getBoundingClientRect();
+                        if (!(r.right < mLeft || r.left > mRight || r.bottom < mTop || r.top > mBottom)) {
+                          hitIndices.push(idxAttr);
+                        }
+                      }
+
+                      if (e.shiftKey) {
+                        setSelectedSlotIndices((prev) => {
+                          const merged = Array.from(new Set([...prev, ...hitIndices]));
+                          if (merged.length > 0 && selectedSlotIndex === null) setSelectedSlotIndex(merged[0]);
+                          return merged;
+                        });
+                      } else if (hitIndices.length > 0) {
+                        setSelectedSlotIndices(hitIndices);
+                        setSelectedSlotIndex(hitIndices[0]);
+                      } else {
+                        setSelectedSlotIndices([]);
+                        setSelectedSlotIndex(null);
+                      }
+                    } else if (!e.shiftKey) {
+                      setSelectedSlotIndices([]);
+                      setSelectedSlotIndex(null);
                     }
                   }}
               >
@@ -2014,6 +2090,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                     return (
                       <div
                         key={product?.id || `slot-${currentPage}-${idx}`}
+                        data-semanal-slot-idx={idx}
                         style={{ zIndex: isSelected || isDragTarget ? 40 : 10 }}
                         className="group/slot relative"
                         onClickCapture={(e) => {
@@ -2187,6 +2264,17 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                     </div>
                   )}
                 </div>
+                {semanalMarqueeBox && (
+                  <div
+                    className="absolute pointer-events-none border border-blue-400 bg-blue-500/20 z-50"
+                    style={{
+                      left: `${semanalMarqueeBox.x}px`,
+                      top: `${semanalMarqueeBox.y}px`,
+                      width: `${semanalMarqueeBox.width}px`,
+                      height: `${semanalMarqueeBox.height}px`,
+                    }}
+                  />
+                )}
               </div>
               </div>
               </div>
