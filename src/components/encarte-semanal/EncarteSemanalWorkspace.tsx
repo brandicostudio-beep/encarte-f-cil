@@ -2202,22 +2202,24 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                       gridCells,
                       activeCount
                     );
-                    if (!backdrop) return null;
+                    if (!backdrop || backdrop.opacity <= 0) return null;
                     return (
                       <>
-                        {/* Limpa o retângulo bordô fixo do template PNG para respeitar o tamanho/cor definidos */}
-                        <div
-                          className="absolute pointer-events-none select-none"
-                          style={{
-                            left: `${Math.max(0, currentPageGridConfig.xStart - 12)}px`,
-                            top: `${Math.max(0, currentPageGridConfig.yStart - 12)}px`,
-                            width: `${currentPageGridConfig.xEnd - currentPageGridConfig.xStart + 24}px`,
-                            height: `${currentPageGridConfig.yEnd - currentPageGridConfig.yStart + 24}px`,
-                            backgroundColor: "#0a0204",
-                            borderRadius: `${backdrop.radius}px`,
-                            zIndex: 1,
-                          }}
-                        />
+                        {/* Limpa o retângulo bordô fixo do template PNG quando o fundo está opaco */}
+                        {backdrop.opacity >= 0.99 && (
+                          <div
+                            className="absolute pointer-events-none select-none"
+                            style={{
+                              left: `${Math.max(0, currentPageGridConfig.xStart - 12)}px`,
+                              top: `${Math.max(0, currentPageGridConfig.yStart - 12)}px`,
+                              width: `${currentPageGridConfig.xEnd - currentPageGridConfig.xStart + 24}px`,
+                              height: `${currentPageGridConfig.yEnd - currentPageGridConfig.yStart + 24}px`,
+                              backgroundColor: "#0a0204",
+                              borderRadius: `${backdrop.radius}px`,
+                              zIndex: 1,
+                            }}
+                          />
+                        )}
                         <div
                           data-testid="semanal-backdrop-rect"
                           className="absolute pointer-events-none select-none"

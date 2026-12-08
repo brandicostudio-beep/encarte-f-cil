@@ -763,6 +763,8 @@ export const SemanalPhotoCraftLayersPanel: React.FC<LayersPanelProps> = ({
                   onUpdateBackdrop({
                     backdropEnabled: true,
                     backdropColor: e.target.value,
+                    backdropOpacity:
+                      (gridConfig?.backdropOpacity ?? 1) === 0 ? 1 : gridConfig?.backdropOpacity,
                   })
                 }
                 title="Escolher cor do retângulo de fundo"
@@ -772,6 +774,28 @@ export const SemanalPhotoCraftLayersPanel: React.FC<LayersPanelProps> = ({
 
             <div className="flex items-center justify-between gap-1 text-[9.5px]">
               <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateBackdrop({
+                      backdropEnabled: true,
+                      backdropOpacity: (gridConfig?.backdropOpacity ?? 1) === 0 ? 1 : 0,
+                    })
+                  }
+                  title="Deixar retângulo transparente (0%)"
+                  className={`w-3.5 h-3.5 rounded-xs border cursor-pointer ${
+                    gridConfig?.backdropEnabled && (gridConfig?.backdropOpacity ?? 1) === 0
+                      ? "ring-1 ring-white border-white"
+                      : "border-neutral-600"
+                  }`}
+                  style={{
+                    backgroundImage:
+                      "linear-gradient(45deg, #52525b 25%, transparent 25%), linear-gradient(-45deg, #52525b 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #52525b 75%), linear-gradient(-45deg, transparent 75%, #52525b 75%)",
+                    backgroundSize: "6px 6px",
+                    backgroundPosition: "0 0, 0 3px, 3px -3px, -3px 0px",
+                    backgroundColor: "#27272a",
+                  }}
+                />
                 {["#3D060E", "#200408", "#111827", "#FFFFFF", "#1E3A8A"].map((c) => (
                   <button
                     key={c}
@@ -780,10 +804,15 @@ export const SemanalPhotoCraftLayersPanel: React.FC<LayersPanelProps> = ({
                       onUpdateBackdrop({
                         backdropEnabled: true,
                         backdropColor: c,
+                        backdropOpacity:
+                          (gridConfig?.backdropOpacity ?? 1) === 0
+                            ? 1
+                            : gridConfig?.backdropOpacity,
                       })
                     }
                     title={`Cor ${c}`}
                     className={`w-3.5 h-3.5 rounded-xs border cursor-pointer ${
+                      (gridConfig?.backdropOpacity ?? 1) > 0 &&
                       (gridConfig?.backdropColor || "#3D060E").toUpperCase() === c
                         ? "ring-1 ring-white border-white"
                         : "border-neutral-600"
@@ -816,6 +845,27 @@ export const SemanalPhotoCraftLayersPanel: React.FC<LayersPanelProps> = ({
                   className="w-14 h-5 rounded bg-neutral-950 border border-neutral-700 px-1 text-center text-[10px] text-white"
                 />
               </div>
+            </div>
+
+            <div className="flex items-center gap-2 text-[9.5px] text-neutral-400 pt-0.5">
+              <span className="shrink-0">
+                Opacidade: {Math.round((gridConfig?.backdropOpacity ?? 1) * 100)}%
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={Math.round((gridConfig?.backdropOpacity ?? 1) * 100)}
+                onChange={(e) =>
+                  onUpdateBackdrop({
+                    backdropEnabled: true,
+                    backdropOpacity: Number(e.target.value) / 100,
+                  })
+                }
+                title="Opacidade do retângulo de fundo (0% = totalmente transparente)"
+                className="flex-1 accent-purple-500 h-1.5 cursor-pointer"
+              />
             </div>
           </div>
 

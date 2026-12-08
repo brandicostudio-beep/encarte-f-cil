@@ -162,19 +162,21 @@ export async function renderEncarteSemanalPageToCanvas(
   // 2b. RETÂNGULO DE FUNDO PERSONALIZADO (Camada ajustável por cor e quantidade de boxes)
   const activeCount = products.filter((p) => p && !p.isHidden).length;
   const backdropRect = calculateEncarteSemanalBackdropRect(gridConfig, cells, activeCount);
-  if (backdropRect && !options?.skipBackground) {
-    ctx.save();
-    ctx.fillStyle = "#0a0204";
-    roundRect(
-      ctx,
-      Math.max(0, gridConfig.xStart - 12),
-      Math.max(0, gridConfig.yStart - 12),
-      gridConfig.xEnd - gridConfig.xStart + 24,
-      gridConfig.yEnd - gridConfig.yStart + 24,
-      backdropRect.radius
-    );
-    ctx.fill();
-    ctx.restore();
+  if (backdropRect && backdropRect.opacity > 0 && !options?.skipBackground) {
+    if (backdropRect.opacity >= 0.99) {
+      ctx.save();
+      ctx.fillStyle = "#0a0204";
+      roundRect(
+        ctx,
+        Math.max(0, gridConfig.xStart - 12),
+        Math.max(0, gridConfig.yStart - 12),
+        gridConfig.xEnd - gridConfig.xStart + 24,
+        gridConfig.yEnd - gridConfig.yStart + 24,
+        backdropRect.radius
+      );
+      ctx.fill();
+      ctx.restore();
+    }
 
     ctx.save();
     ctx.globalAlpha = backdropRect.opacity;
