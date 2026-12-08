@@ -402,13 +402,19 @@ export async function renderEncarteSemanalPageToCanvas(
 
     // B. DESENHAR BARRA INFERIOR AMARELA/DOURADA
     const barFillColor = product.barColor || gridConfig.barColor || "#F6E0A6";
-    const barInkColor = product.barTextColor || gridConfig.barTextColor || "#7A0D12";
+    const isBarTransparent = barFillColor === "transparent";
+    const barInkColor =
+      product.barTextColor ||
+      gridConfig.barTextColor ||
+      (isBarTransparent ? "#FFFFFF" : "#7A0D12");
 
-    // Cobre perfeitamente as guias "COD / DESCRIÇÃO" do modelo
+    // Cobre perfeitamente as guias "COD / DESCRIÇÃO" do modelo (ou fica transparente se escolhido)
     ctx.save();
-    ctx.fillStyle = barFillColor;
-    roundRect(ctx, barX, barY, barW, barH, 7);
-    ctx.fill();
+    if (!isBarTransparent) {
+      ctx.fillStyle = barFillColor;
+      roundRect(ctx, barX, barY, barW, barH, 7);
+      ctx.fill();
+    }
 
     // Faixa laranja de Limite com tamanho de fonte e largura configuráveis (ex: "LIMITE: 1000CX")
     if (product.limit) {

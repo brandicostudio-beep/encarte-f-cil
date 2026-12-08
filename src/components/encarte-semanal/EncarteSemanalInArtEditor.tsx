@@ -25,7 +25,7 @@ import {
   removePhotoBackgroundWithLocalAi,
 } from "@/lib/encarte-semanal-photos";
 import { removeWhiteBackground } from "@/lib/colecoes-image-processor";
-import { PHOTOCRAFT_AUTO_HIGHLIGHT } from "@/lib/photocraft-styles";
+import { PHOTOCRAFT_AUTO_HIGHLIGHT, pickColorWithEyeDropper } from "@/lib/photocraft-styles";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -55,6 +55,7 @@ import {
   ArrowDownToLine,
   ChevronUp,
   ChevronDown,
+  Pipette,
 } from "lucide-react";
 import {
   buildPrincipalDescriptionWithVolumes,
@@ -2196,39 +2197,65 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
                 )}
               </div>
               <div className="flex items-center justify-between gap-1.5">
-                <div className="flex items-center gap-1">
-                  {[
-                    { bg: "#F6E0A6", txt: "#7A0D12", label: "Creme Padrão" },
-                    { bg: "#FFFFFF", txt: "#7A0D12", label: "Branco" },
-                    { bg: "#FFE600", txt: "#111827", label: "Amarelo" },
-                    { bg: "#E30613", txt: "#FFFFFF", label: "Vermelho" },
-                    { bg: "#111827", txt: "#FFFFFF", label: "Preto" },
-                  ].map((preset) => (
-                    <button
-                      key={preset.bg}
-                      type="button"
-                      title={preset.label}
-                      onClick={() =>
-                        onSaveProduct({
-                          ...product,
-                          barColor: preset.bg,
-                          barTextColor: preset.txt,
-                        })
-                      }
-                      className={`w-4 h-4 rounded-xs border cursor-pointer ${
-                        (product.barColor || "#F6E0A6").toUpperCase() === preset.bg
-                          ? "ring-1 ring-white border-white"
-                          : "border-neutral-600"
-                      }`}
-                      style={{ backgroundColor: preset.bg }}
-                    />
-                  ))}
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    title="Barra Transparente"
+                    onClick={() =>
+                      onSaveProduct({
+                        ...product,
+                        barColor: "transparent",
+                        barTextColor: product.barTextColor || "#FFFFFF",
+                      })
+                    }
+                    className={`w-4 h-4 rounded-xs border cursor-pointer ${
+                      product.barColor === "transparent"
+                        ? "ring-1 ring-white border-white"
+                        : "border-neutral-600"
+                    }`}
+                    style={{
+                      backgroundImage:
+                        "linear-gradient(45deg, #52525b 25%, transparent 25%), linear-gradient(-45deg, #52525b 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #52525b 75%), linear-gradient(-45deg, transparent 75%, #52525b 75%)",
+                      backgroundSize: "6px 6px",
+                      backgroundPosition: "0 0, 0 3px, 3px -3px, -3px 0px",
+                      backgroundColor: "#27272a",
+                    }}
+                  />
+                  <button
+                    type="button"
+                    title="Padrão Atual (#F6E0A6)"
+                    onClick={() =>
+                      onSaveProduct({
+                        ...product,
+                        barColor: undefined,
+                        barTextColor: undefined,
+                      })
+                    }
+                    className={`w-4 h-4 rounded-xs border cursor-pointer ${
+                      !product.barColor || product.barColor.toUpperCase() === "#F6E0A6"
+                        ? "ring-1 ring-white border-white"
+                        : "border-neutral-600"
+                    }`}
+                    style={{ backgroundColor: "#F6E0A6" }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void pickColorWithEyeDropper((hex) =>
+                        onSaveProduct({ ...product, barColor: hex })
+                      )
+                    }
+                    title="Conta-Gotas (puxar cor de qualquer lugar)"
+                    className="h-4 px-1 rounded border border-neutral-700 bg-neutral-900 hover:bg-neutral-800 text-neutral-200 flex items-center justify-center cursor-pointer"
+                  >
+                    <Pipette className="h-2.5 w-2.5" />
+                  </button>
                 </div>
                 <div className="flex items-center gap-1 text-[9px] text-neutral-400">
                   <span>Fundo</span>
                   <input
                     type="color"
-                    value={product.barColor || "#F6E0A6"}
+                    value={product.barColor && product.barColor !== "transparent" ? product.barColor : "#F6E0A6"}
                     onChange={(e) => onSaveProduct({ ...product, barColor: e.target.value })}
                     title="Cor de fundo da barra"
                     className="h-4 w-5 rounded border border-neutral-700 bg-transparent cursor-pointer p-0"

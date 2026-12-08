@@ -64,3 +64,28 @@ export const PHOTOCRAFT_AUTO_HIGHLIGHT = {
   photoContrast: 108,
   photoSaturate: 108,
 } as const;
+
+/**
+ * Abre o Conta-Gotas nativo do navegador (EyeDropper API, estilo PhotoCraft)
+ * para capturar qualquer cor diretamente da tela/arte.
+ */
+export async function pickColorWithEyeDropper(
+  onPicked: (hex: string) => void,
+  fallbackInput?: HTMLInputElement | null
+): Promise<void> {
+  const win = typeof window !== "undefined" ? (window as unknown as { EyeDropper?: new () => { open: () => Promise<{ sRGBHex: string }> } }) : null;
+  if (win?.EyeDropper) {
+    try {
+      const dropper = new win.EyeDropper();
+      const res = await dropper.open();
+      if (res?.sRGBHex) {
+        onPicked(res.sRGBHex);
+        return;
+      }
+    } catch {
+      // Usuário cancelou com Esc — não precisa abrir fallback
+      return;
+    }
+  }
+  fallbackInput?.click();
+}

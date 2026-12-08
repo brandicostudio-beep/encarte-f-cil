@@ -600,9 +600,13 @@ export async function buildGroupedPsdDocument(
     let codeFontSize = 15;
 
     const barColorHex = product.barColor || gridConfig.barColor || "#F6E0A6";
-    const barTextColor = product.barTextColor || gridConfig.barTextColor || "#7A0D12";
+    const isBarTransparent = barColorHex === "transparent";
+    const barTextColor =
+      product.barTextColor ||
+      gridConfig.barTextColor ||
+      (isBarTransparent ? "#FFFFFF" : "#7A0D12");
 
-    if (barCtx) {
+    if (barCtx && !isBarTransparent) {
       barCtx.fillStyle = barColorHex;
       roundRectPath(barCtx, 0, 0, barW, barH, 7);
       barCtx.fill();
@@ -638,7 +642,12 @@ export async function buildGroupedPsdDocument(
       name: "Barra de Descrição (Fundo)",
       left: Math.round(barX),
       top: Math.round(barY),
-      vectorFill: { type: "color", color: hexToRgb(barColorHex) },
+      hidden: isBarTransparent,
+      opacity: isBarTransparent ? 0 : 1,
+      vectorFill: {
+        type: "color",
+        color: hexToRgb(isBarTransparent ? "#F6E0A6" : barColorHex),
+      },
       vectorMask: makeRoundedRectVectorMask(barX, barY, barW, barH, 7),
       canvas: barCanvas,
     });

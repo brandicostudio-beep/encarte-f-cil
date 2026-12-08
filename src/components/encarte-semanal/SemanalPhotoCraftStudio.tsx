@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import type { EncarteSemanalGridConfig, EncarteSemanalProduct } from "@/types/encarte-semanal";
+import { pickColorWithEyeDropper } from "@/lib/photocraft-styles";
 import {
   Move,
   BoxSelect,
@@ -35,6 +36,7 @@ import {
   ArrowDownToLine,
   ChevronUp,
   ChevronDown,
+  Pipette,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -773,7 +775,7 @@ export const SemanalPhotoCraftLayersPanel: React.FC<LayersPanelProps> = ({
             </div>
 
             <div className="flex items-center justify-between gap-1 text-[9.5px]">
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() =>
@@ -782,8 +784,8 @@ export const SemanalPhotoCraftLayersPanel: React.FC<LayersPanelProps> = ({
                       backdropOpacity: (gridConfig?.backdropOpacity ?? 1) === 0 ? 1 : 0,
                     })
                   }
-                  title="Deixar retângulo transparente (0%)"
-                  className={`w-3.5 h-3.5 rounded-xs border cursor-pointer ${
+                  title="Transparente (0%)"
+                  className={`w-4 h-4 rounded-xs border cursor-pointer ${
                     gridConfig?.backdropEnabled && (gridConfig?.backdropOpacity ?? 1) === 0
                       ? "ring-1 ring-white border-white"
                       : "border-neutral-600"
@@ -796,30 +798,40 @@ export const SemanalPhotoCraftLayersPanel: React.FC<LayersPanelProps> = ({
                     backgroundColor: "#27272a",
                   }}
                 />
-                {["#3D060E", "#200408", "#111827", "#FFFFFF", "#1E3A8A"].map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() =>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateBackdrop({
+                      backdropEnabled: true,
+                      backdropColor: "#3D060E",
+                      backdropOpacity: 1,
+                    })
+                  }
+                  title="Padrão Atual (Vinho #3D060E)"
+                  className={`w-4 h-4 rounded-xs border cursor-pointer ${
+                    (gridConfig?.backdropOpacity ?? 1) > 0 &&
+                    (gridConfig?.backdropColor || "#3D060E").toUpperCase() === "#3D060E"
+                      ? "ring-1 ring-white border-white"
+                      : "border-neutral-600"
+                  }`}
+                  style={{ backgroundColor: "#3D060E" }}
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    void pickColorWithEyeDropper((hex) =>
                       onUpdateBackdrop({
                         backdropEnabled: true,
-                        backdropColor: c,
-                        backdropOpacity:
-                          (gridConfig?.backdropOpacity ?? 1) === 0
-                            ? 1
-                            : gridConfig?.backdropOpacity,
+                        backdropColor: hex,
+                        backdropOpacity: 1,
                       })
-                    }
-                    title={`Cor ${c}`}
-                    className={`w-3.5 h-3.5 rounded-xs border cursor-pointer ${
-                      (gridConfig?.backdropOpacity ?? 1) > 0 &&
-                      (gridConfig?.backdropColor || "#3D060E").toUpperCase() === c
-                        ? "ring-1 ring-white border-white"
-                        : "border-neutral-600"
-                    }`}
-                    style={{ backgroundColor: c }}
-                  />
-                ))}
+                    )
+                  }
+                  title="Conta-Gotas (puxar cor de qualquer lugar)"
+                  className="h-4 px-1 rounded border border-neutral-700 bg-neutral-900 hover:bg-neutral-800 text-neutral-200 flex items-center justify-center cursor-pointer"
+                >
+                  <Pipette className="h-2.5 w-2.5" />
+                </button>
               </div>
 
               <div className="flex items-center gap-1">
@@ -876,29 +888,58 @@ export const SemanalPhotoCraftLayersPanel: React.FC<LayersPanelProps> = ({
             <span className="font-bold truncate text-[10.5px]">
               Barra Descrição (Geral)
             </span>
-            <div className="flex items-center gap-1 shrink-0">
-              {["#F6E0A6", "#FFFFFF", "#FFE600", "#E30613"].map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  title={`Cor geral da barra ${c}`}
-                  onClick={() =>
-                    onUpdateBackdrop({
-                      barColor: c,
-                      barTextColor: c === "#E30613" ? "#FFFFFF" : c === "#FFE600" ? "#111827" : "#7A0D12",
-                    })
-                  }
-                  className={`w-3.5 h-3.5 rounded-xs border cursor-pointer ${
-                    (gridConfig?.barColor || "#F6E0A6").toUpperCase() === c
-                      ? "ring-1 ring-white border-white"
-                      : "border-neutral-600"
-                  }`}
-                  style={{ backgroundColor: c }}
-                />
-              ))}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                title="Barra Transparente"
+                onClick={() =>
+                  onUpdateBackdrop({
+                    barColor: "transparent",
+                    barTextColor: "#FFFFFF",
+                  })
+                }
+                className={`w-4 h-4 rounded-xs border cursor-pointer ${
+                  gridConfig?.barColor === "transparent"
+                    ? "ring-1 ring-white border-white"
+                    : "border-neutral-600"
+                }`}
+                style={{
+                  backgroundImage:
+                    "linear-gradient(45deg, #52525b 25%, transparent 25%), linear-gradient(-45deg, #52525b 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #52525b 75%), linear-gradient(-45deg, transparent 75%, #52525b 75%)",
+                  backgroundSize: "6px 6px",
+                  backgroundPosition: "0 0, 0 3px, 3px -3px, -3px 0px",
+                  backgroundColor: "#27272a",
+                }}
+              />
+              <button
+                type="button"
+                title="Padrão Atual (#F6E0A6)"
+                onClick={() =>
+                  onUpdateBackdrop({
+                    barColor: "#F6E0A6",
+                    barTextColor: "#7A0D12",
+                  })
+                }
+                className={`w-4 h-4 rounded-xs border cursor-pointer ${
+                  (gridConfig?.barColor || "#F6E0A6").toUpperCase() === "#F6E0A6"
+                    ? "ring-1 ring-white border-white"
+                    : "border-neutral-600"
+                }`}
+                style={{ backgroundColor: "#F6E0A6" }}
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  void pickColorWithEyeDropper((hex) => onUpdateBackdrop({ barColor: hex }))
+                }
+                title="Conta-Gotas (puxar cor de qualquer lugar)"
+                className="h-4 px-1 rounded border border-neutral-700 bg-neutral-900 hover:bg-neutral-800 text-neutral-200 flex items-center justify-center cursor-pointer"
+              >
+                <Pipette className="h-2.5 w-2.5" />
+              </button>
               <input
                 type="color"
-                value={gridConfig?.barColor || "#F6E0A6"}
+                value={gridConfig?.barColor && gridConfig.barColor !== "transparent" ? gridConfig.barColor : "#F6E0A6"}
                 onChange={(e) => onUpdateBackdrop({ barColor: e.target.value })}
                 title="Escolher cor geral da barra de descrição"
                 className="h-4 w-5 rounded border border-neutral-700 bg-transparent cursor-pointer p-0"

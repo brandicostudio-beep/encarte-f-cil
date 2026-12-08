@@ -43,7 +43,11 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
   const { width, height, photoAreaHeight, barHeight } = cell;
   const effectiveBoxBg = gridConfig?.boxBgColor;
   const effectiveBarColor = product?.barColor || gridConfig?.barColor || "#F6E0A6";
-  const effectiveBarTextColor = product?.barTextColor || gridConfig?.barTextColor || "#7A0D12";
+  const isBarTransparent = effectiveBarColor === "transparent";
+  const effectiveBarTextColor =
+    product?.barTextColor ||
+    gridConfig?.barTextColor ||
+    (isBarTransparent ? "#FFFFFF" : "#7A0D12");
   const effectiveFontFamily = gridConfig?.barFontFamily;
   const photoFilter = product
     ? buildPhotoCraftFilter({
