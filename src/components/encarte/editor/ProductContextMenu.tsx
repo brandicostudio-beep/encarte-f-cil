@@ -212,9 +212,114 @@ export const ProductContextMenu: React.FC<ProductContextMenuProps> = ({
   );
 };
 
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function base64ToUint8Array(base64: string): Uint8Array {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+async function loadDrawableImage(src: string): Promise<HTMLImageElement> {
+  const loadOnce = (url: string, withCors: boolean) =>
+    new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      if (withCors && /^https?:\/\//i.test(url)) {
+        img.crossOrigin = "anonymous";
+      }
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("Falha ao carregar imagem."));
+      img.src = url;
+    });
+
+  try {
+    return await loadOnce(src, true);
+  } catch {
+    if (/^https?:\/\//i.test(src)) {
+      const res = await fetch(`/api/photocraft/fetch-image?url=${encodeURIComponent(src)}`);
+      const data = await res.json().catch(() => null);
+      if (data?.ok && data.dataUrl) {
+        return await loadOnce(data.dataUrl, false);
+      }
+    }
+    throw new Error("Não foi possível carregar a imagem.");
+  }
+}
+
+async function buildPsdBase64FromImage(imageSrc: string): Promise<string | undefined> {
+  if (typeof document === "undefined") return undefined;
+  try {
+    const img = await loadDrawableImage(imageSrc);
+    const width = Math.max(1, img.naturalWidth || img.width || 1);
+    const height = Math.max(1, img.naturalHeight || img.height || 1);
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return undefined;
+    ctx.drawImage(img, 0, 0, width, height);
+
+    const { writePsd } = await import("ag-psd");
+    const buffer = writePsd({
+      width,
+      height,
+      channels: 4,
+      bitsPerChannel: 8,
+      colorMode: 3,
+      canvas,
+      children: [{ name: "Produto", canvas }],
+    });
+    return arrayBufferToBase64(buffer);
+  } catch {
+    return undefined;
+  }
+}
+
+async function psdBase64ToPngDataUrl(psdBase64: string): Promise<string | null> {
+  if (typeof document === "undefined") return null;
+  try {
+    const { readPsd } = await import("ag-psd");
+    const bytes = base64ToUint8Array(psdBase64);
+    const psd = readPsd(bytes);
+    if (psd.canvas) {
+      return psd.canvas.toDataURL("image/png");
+    }
+    if (psd.width && psd.height && psd.children?.length) {
+      const out = document.createElement("canvas");
+      out.width = psd.width;
+      out.height = psd.height;
+      const ctx = out.getContext("2d");
+      if (ctx) {
+        for (const layer of psd.children) {
+          if (layer.hidden || !layer.canvas) continue;
+          ctx.save();
+          ctx.globalAlpha = layer.opacity ?? 1;
+          ctx.drawImage(layer.canvas, layer.left ?? 0, layer.top ?? 0);
+          ctx.restore();
+        }
+        return out.toDataURL("image/png");
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Abre uma imagem no PhotoCraft Desktop e monitora alterações salvas (Ctrl+S)
- * atualizando o produto automaticamente como Objeto Inteligente.
+ * Abre uma imagem como PSD no PhotoCraft Desktop (Objeto Inteligente) e monitora
+ * alterações salvas (Ctrl+S) sem abrir "Salvar como", atualizando o encarte automaticamente.
  */
 export async function launchPhotoCraftSmartObject(params: {
   image: string;
@@ -224,10 +329,11 @@ export async function launchPhotoCraftSmartObject(params: {
   onNotInstalled?: () => void;
 }): Promise<() => void> {
   try {
+    const psdBase64 = await buildPsdBase64FromImage(params.image);
     const res = await fetch("/api/photocraft/open", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ image: params.image, name: params.name }),
+      body: JSON.stringify({ image: params.image, psdBase64, name: params.name }),
     });
     const data = await res.json().catch(() => null);
     if (!data?.ok) {
@@ -241,7 +347,7 @@ export async function launchPhotoCraftSmartObject(params: {
     }
 
     const sessionId = String(data.sessionId);
-    params.onStatus?.("PhotoCraft aberto! Edite e salve (Ctrl+S) no PhotoCraft para atualizar aqui automaticamente.");
+    params.onStatus?.("PhotoCraft aberto! Edite (camadas/máscara) e dê Ctrl+S para atualizar aqui automaticamente.");
 
     let stopped = false;
     let timer: ReturnType<typeof setInterval> | null = null;
@@ -260,9 +366,17 @@ export async function launchPhotoCraftSmartObject(params: {
       try {
         const pollRes = await fetch(`/api/photocraft/poll?sessionId=${encodeURIComponent(sessionId)}`);
         const pollData = await pollRes.json().catch(() => null);
-        if (pollData?.ok && pollData.updated && pollData.dataUrl) {
-          params.onUpdated(pollData.dataUrl);
-          params.onStatus?.("✅ Imagem atualizada do PhotoCraft (Objeto Inteligente)!");
+        if (pollData?.ok && pollData.updated) {
+          if (pollData.dataUrl) {
+            params.onUpdated(pollData.dataUrl);
+            params.onStatus?.("✅ Imagem atualizada do PhotoCraft (Objeto Inteligente)!");
+          } else if (pollData.psdBase64) {
+            const newDataUrl = await psdBase64ToPngDataUrl(pollData.psdBase64);
+            if (newDataUrl) {
+              params.onUpdated(newDataUrl);
+              params.onStatus?.("✅ Imagem atualizada do PhotoCraft (Objeto Inteligente)!");
+            }
+          }
         }
       } catch {
         /* ignora falha momentânea de rede */

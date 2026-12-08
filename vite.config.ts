@@ -327,6 +327,36 @@ export default defineConfig({
                 res.setHeader("Content-Type", "application/json");
                 res.end(JSON.stringify({ ok: false, error: err?.message || "Erro rembg-local" }));
               }
+            } else if (req.url?.startsWith("/api/photocraft/fetch-image")) {
+              try {
+                const reqUrl = new URL(req.url, "http://localhost");
+                const targetUrl = reqUrl.searchParams.get("url") || "";
+                if (!/^https?:\/\//i.test(targetUrl)) {
+                  res.statusCode = 400;
+                  res.setHeader("Content-Type", "application/json");
+                  res.end(JSON.stringify({ ok: false, error: "URL inválida." }));
+                  return;
+                }
+                const fetched = await fetch(targetUrl, {
+                  headers: { "User-Agent": "Mozilla/5.0" },
+                  signal: AbortSignal.timeout(15000),
+                });
+                if (!fetched.ok) {
+                  res.statusCode = 502;
+                  res.setHeader("Content-Type", "application/json");
+                  res.end(JSON.stringify({ ok: false, error: "Falha ao baixar imagem." }));
+                  return;
+                }
+                const contentType = fetched.headers.get("content-type") || "image/png";
+                const buf = Buffer.from(await fetched.arrayBuffer());
+                res.statusCode = 200;
+                res.setHeader("Content-Type", "application/json");
+                res.end(JSON.stringify({ ok: true, dataUrl: `data:${contentType};base64,${buf.toString("base64")}` }));
+              } catch (err: any) {
+                res.statusCode = 500;
+                res.setHeader("Content-Type", "application/json");
+                res.end(JSON.stringify({ ok: false, error: err?.message || "Erro ao baixar imagem" }));
+              }
             } else if (req.url?.startsWith("/api/photocraft/open") && req.method === "POST") {
               try {
                 const fs = await import("node:fs");
@@ -340,6 +370,7 @@ export default defineConfig({
                 }
                 const body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
                 const imageSrc = String(body.image || "").trim();
+                const psdBase64 = typeof body.psdBase64 === "string" ? body.psdBase64.trim() : "";
                 const label = String(body.name || "produto")
                   .replace(/[^a-zA-Z0-9_-]/g, "_")
                   .slice(0, 32);
@@ -357,46 +388,67 @@ export default defineConfig({
                   return;
                 }
 
-                let imgBuf: Buffer | null = null;
-                if (imageSrc.startsWith("data:image")) {
-                  const base64Part = imageSrc.split(",")[1] || "";
-                  imgBuf = Buffer.from(base64Part, "base64");
-                } else if (/^https?:\/\//i.test(imageSrc)) {
-                  const fetched = await fetch(imageSrc, {
-                    headers: { "User-Agent": "Mozilla/5.0" },
-                    signal: AbortSignal.timeout(15000),
-                  });
-                  if (fetched.ok) {
-                    imgBuf = Buffer.from(await fetched.arrayBuffer());
-                  }
-                } else if (imageSrc.startsWith("/")) {
-                  const localFile = path.join(process.cwd(), "public", imageSrc.replace(/^\/+/, ""));
-                  if (fs.existsSync(localFile)) {
-                    imgBuf = fs.readFileSync(localFile);
-                  }
-                }
-
-                if (!imgBuf || imgBuf.length === 0) {
-                  res.statusCode = 400;
-                  res.setHeader("Content-Type", "application/json");
-                  res.end(JSON.stringify({ ok: false, error: "Imagem inválida para abrir no PhotoCraft." }));
-                  return;
-                }
-
                 const dir = path.join(os.tmpdir(), "encarte-photocraft-smart-objects");
                 fs.mkdirSync(dir, { recursive: true });
                 const sessionId = `pc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-                const filePath = path.join(dir, `${sessionId}_${label}.png`);
-                fs.writeFileSync(filePath, imgBuf);
+                const altPsdPath = path.join(dir, `${sessionId}_${label}.psd`);
+                const altPngPath = path.join(dir, `${sessionId}_${label}.png`);
+
+                let filePath = altPngPath;
+                if (psdBase64) {
+                  const psdBuf = Buffer.from(psdBase64, "base64");
+                  if (psdBuf.length >= 4 && psdBuf.subarray(0, 4).toString("ascii") === "8BPS") {
+                    filePath = altPsdPath;
+                    fs.writeFileSync(filePath, psdBuf);
+                  }
+                }
+
+                if (filePath === altPngPath) {
+                  let imgBuf: Buffer | null = null;
+                  if (imageSrc.startsWith("data:image")) {
+                    const base64Part = imageSrc.split(",")[1] || "";
+                    imgBuf = Buffer.from(base64Part, "base64");
+                  } else if (/^https?:\/\//i.test(imageSrc)) {
+                    const fetched = await fetch(imageSrc, {
+                      headers: { "User-Agent": "Mozilla/5.0" },
+                      signal: AbortSignal.timeout(15000),
+                    });
+                    if (fetched.ok) {
+                      imgBuf = Buffer.from(await fetched.arrayBuffer());
+                    }
+                  } else if (imageSrc.startsWith("/")) {
+                    const localFile = path.join(process.cwd(), "public", imageSrc.replace(/^\/+/, ""));
+                    if (fs.existsSync(localFile)) {
+                      imgBuf = fs.readFileSync(localFile);
+                    }
+                  }
+
+                  if (!imgBuf || imgBuf.length === 0) {
+                    res.statusCode = 400;
+                    res.setHeader("Content-Type", "application/json");
+                    res.end(JSON.stringify({ ok: false, error: "Imagem inválida para abrir no PhotoCraft." }));
+                    return;
+                  }
+                  fs.writeFileSync(filePath, imgBuf);
+                }
+
                 const mtimeMs = fs.statSync(filePath).mtimeMs;
 
                 const globalStore = globalThis as unknown as {
-                  __photocraftSmartSessions?: Map<string, { filePath: string; lastMtimeMs: number }>;
+                  __photocraftSmartSessions?: Map<
+                    string,
+                    { filePath: string; altPsdPath: string; altPngPath: string; lastMtimeMs: number }
+                  >;
                 };
                 if (!globalStore.__photocraftSmartSessions) {
                   globalStore.__photocraftSmartSessions = new Map();
                 }
-                globalStore.__photocraftSmartSessions.set(sessionId, { filePath, lastMtimeMs: mtimeMs });
+                globalStore.__photocraftSmartSessions.set(sessionId, {
+                  filePath,
+                  altPsdPath,
+                  altPngPath,
+                  lastMtimeMs: mtimeMs,
+                });
 
                 const child = spawn(exePath, [filePath], {
                   detached: true,
@@ -419,26 +471,45 @@ export default defineConfig({
                 const reqUrl = new URL(req.url, "http://localhost");
                 const sessionId = reqUrl.searchParams.get("sessionId") || "";
                 const globalStore = globalThis as unknown as {
-                  __photocraftSmartSessions?: Map<string, { filePath: string; lastMtimeMs: number }>;
+                  __photocraftSmartSessions?: Map<
+                    string,
+                    { filePath: string; altPsdPath: string; altPngPath: string; lastMtimeMs: number }
+                  >;
                 };
                 const session = globalStore.__photocraftSmartSessions?.get(sessionId);
-                if (!session || !fs.existsSync(session.filePath)) {
+                if (!session) {
                   res.statusCode = 200;
                   res.setHeader("Content-Type", "application/json");
                   res.end(JSON.stringify({ ok: true, updated: false }));
                   return;
                 }
-                const stat = fs.statSync(session.filePath);
-                if (stat.mtimeMs > session.lastMtimeMs + 50) {
-                  const buf = fs.readFileSync(session.filePath);
-                  if (buf.length > 0) {
+                const candidates = Array.from(
+                  new Set([session.filePath, session.altPsdPath, session.altPngPath].filter(Boolean))
+                );
+                for (const candidate of candidates) {
+                  if (!fs.existsSync(candidate)) continue;
+                  const stat = fs.statSync(candidate);
+                  if (stat.size === 0 || stat.mtimeMs <= session.lastMtimeMs + 50) continue;
+                  const buf = fs.readFileSync(candidate);
+                  if (buf.length === 0) continue;
+
+                  if (candidate.toLowerCase().endsWith(".psd")) {
+                    if (buf.length < 4 || buf.subarray(0, 4).toString("ascii") !== "8BPS") continue;
                     session.lastMtimeMs = stat.mtimeMs;
-                    const dataUrl = `data:image/png;base64,${buf.toString("base64")}`;
+                    session.filePath = candidate;
                     res.statusCode = 200;
                     res.setHeader("Content-Type", "application/json");
-                    res.end(JSON.stringify({ ok: true, updated: true, dataUrl }));
+                    res.end(JSON.stringify({ ok: true, updated: true, psdBase64: buf.toString("base64") }));
                     return;
                   }
+
+                  session.lastMtimeMs = stat.mtimeMs;
+                  session.filePath = candidate;
+                  const dataUrl = `data:image/png;base64,${buf.toString("base64")}`;
+                  res.statusCode = 200;
+                  res.setHeader("Content-Type", "application/json");
+                  res.end(JSON.stringify({ ok: true, updated: true, dataUrl }));
+                  return;
                 }
                 res.statusCode = 200;
                 res.setHeader("Content-Type", "application/json");
