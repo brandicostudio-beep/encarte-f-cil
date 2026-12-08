@@ -186,24 +186,27 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
   // ITEM 1: Redução de 10% a 15% no tamanho do preço, deixando mais leve, sem ocupar a pílula inteira
   // Peso padrão: bold (700) ao invés de extra-bold/black (900)
   // R$ e UND proporcionais e equilibrados, nunca cortando valores como R$ 1.249,90
-  let defaultPriceFontSize = isCompact ? 48 : 55;
-  let rsFontSize = isCompact ? 24 : 28;
-  let unitFontSize = isCompact ? 18 : 20;
+  let defaultPriceFontSize = isCompact ? 42 : 48;
+  let rsFontSize = isCompact ? 22 : 25;
+  let unitFontSize = isCompact ? 16 : 18;
 
   if (formattedPrice.length >= 8) {
     defaultPriceFontSize = isCompact ? 38 : 43;
     rsFontSize = isCompact ? 20 : 23;
     unitFontSize = isCompact ? 15 : 17;
   } else if (formattedPrice.length >= 6) {
-    defaultPriceFontSize = isCompact ? 43 : 50;
-    rsFontSize = isCompact ? 22 : 25;
-    unitFontSize = isCompact ? 17 : 19;
+    defaultPriceFontSize = isCompact ? 39 : 45;
+    rsFontSize = isCompact ? 21 : 24;
+    unitFontSize = isCompact ? 16 : 18;
+  }
+
+  // 4. Unidade de venda derivada da primeira palavra da embalagem (ex: CX, PCT, UND, FD, DISP)
+  const unitLabel = deriveSaleUnit(product?.packaging, product?.unit, product?.name, product?.unitConfirmed).unit;
+  if (unitLabel.length >= 4) {
+    defaultPriceFontSize = Math.max(28, defaultPriceFontSize - 3);
   }
 
   const effectivePriceFontSize = cs.priceFontSize || ps.priceFontSize || gs.priceFontSize || defaultPriceFontSize;
-
-  // 4. Unidade de venda derivada da primeira palavra da embalagem (ex: CX, PCT, UND, FD)
-  const unitLabel = deriveSaleUnit(product?.packaging, product?.unit, product?.name, product?.unitConfirmed).unit;
 
   // 4. Validade e Estoque: se vazio, a faixa some e o espaço é redistribuído
   const validityText =
@@ -586,7 +589,7 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
                 paddingLeft: cs.pillPadding !== undefined ? `${cs.pillPadding}px` : undefined,
                 paddingRight: cs.pillPadding !== undefined ? `${cs.pillPadding}px` : undefined,
               }}
-              className={`w-full ${pricePillHeight} bg-[#E30613] rounded-full px-3.5 flex items-center justify-between shadow-xs ${getSubElementActiveClasses("price")}`}
+              className={`w-full ${pricePillHeight} bg-[#E30613] rounded-full px-3 flex items-center justify-between gap-1 shadow-xs ${getSubElementActiveClasses("price")}`}
             >
               <div className="flex items-baseline min-w-0">
                 <span
@@ -605,7 +608,7 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
                     fontWeight: getWeightNumber(priceWeight),
                     color: effectivePillText,
                   }}
-                  className="font-display leading-none tracking-tight truncate font-bold"
+                  className="font-display leading-none tracking-tight whitespace-nowrap font-bold"
                 >
                   {formattedPrice}
                 </span>
@@ -639,7 +642,9 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
                 borderRadius: cs.validityBorderRadius !== undefined ? `${cs.validityBorderRadius}px` : undefined,
                 fontWeight: cs.validityFontWeight ? getWeightNumber(cs.validityFontWeight) : 700,
               }}
-              className={`w-full h-[26px] min-h-[26px] px-2 rounded-xs flex items-center justify-center text-center font-bold text-[20px] leading-tight tracking-wide uppercase ${
+              className={`w-full h-[26px] min-h-[26px] px-2 rounded-xs flex items-center justify-center text-center font-bold ${
+                isCompact ? "text-[16px]" : "text-[18px]"
+              } leading-tight tracking-wide uppercase whitespace-nowrap ${
                 isExpired ? "animate-pulse" : ""
               } ${getSubElementActiveClasses("validity")}`}
               title={`Validade: ${validityText}`}
@@ -660,7 +665,9 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
                 borderRadius: cs.stockBorderRadius !== undefined ? `${cs.stockBorderRadius}px` : undefined,
                 fontWeight: cs.stockFontWeight ? getWeightNumber(cs.stockFontWeight) : 700,
               }}
-              className={`w-full h-[26px] min-h-[26px] px-2 rounded-xs flex items-center justify-center text-center font-bold text-[20px] leading-tight tracking-wide uppercase ${getSubElementActiveClasses("stock")}`}
+              className={`w-full h-[26px] min-h-[26px] px-2 rounded-xs flex items-center justify-center text-center font-bold ${
+                isCompact ? "text-[16px]" : "text-[18px]"
+              } leading-tight tracking-wide uppercase whitespace-nowrap ${getSubElementActiveClasses("stock")}`}
               title={stockText}
             >
               {stockText}
