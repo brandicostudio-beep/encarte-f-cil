@@ -133,22 +133,23 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
     headerLine = packagingText;
   }
 
-  // Tamanho calibrado do cabeçalho (mínimo rigoroso de 28 px)
-  let defaultHeaderFontSize = 28;
-  if (headerLine.length > 28) {
-    defaultHeaderFontSize = 28;
-  } else if (headerLine.length < 18) {
+  // Calibragem tipográfica e dimensional com base no número de produtos por página
+  const isCompact = perPage === 10 || perPage === 12;
+
+  // Tamanho calibrado do cabeçalho (compacto em 10/12 por página para não cortar o card)
+  let defaultHeaderFontSize = isCompact ? 21 : 28;
+  if (!isCompact && headerLine.length < 18) {
     defaultHeaderFontSize = 30;
   }
   const effectiveHeaderFontSize = cs.headerFontSize || ps.headerFontSize || gs.headerFontSize || defaultHeaderFontSize;
 
-  // 2. Nome do Produto (30 a 34 px, até 2 linhas sem reticências)
+  // 2. Nome do Produto (24 a 34 px, até 2 linhas sem reticências)
   const nameText = (product?.name || "").trim().toUpperCase();
-  let defaultNameFontSize = 34;
+  let defaultNameFontSize = isCompact ? 26 : 34;
   if (nameText.length > 50) {
-    defaultNameFontSize = 30;
+    defaultNameFontSize = isCompact ? 24 : 30;
   } else if (nameText.length > 35) {
-    defaultNameFontSize = 32;
+    defaultNameFontSize = isCompact ? 24 : 32;
   }
   const effectiveNameFontSize = cs.nameFontSize || ps.nameFontSize || gs.nameFontSize || defaultNameFontSize;
 
@@ -174,9 +175,6 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
       formattedPrice = `${rawPrice},00`;
     }
   }
-
-  // Calibragem tipográfica e dimensional com base no número de produtos por página
-  const isCompact = perPage === 10 || perPage === 12;
 
   // ITEM 1: Redução de 10% a 15% no tamanho do preço, deixando mais leve, sem ocupar a pílula inteira
   // Peso padrão: bold (700) ao invés de extra-bold/black (900)
@@ -235,10 +233,10 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
 
   const isCustomized = Boolean(cs.isCustomized || Object.keys(cs).length > 0);
 
-  // Dimensões dinâmicas do bloco da foto e altura mínima do nome (sem altura fixa para nunca sobrepor a foto em 2 linhas)
+  // Dimensões dinâmicas do bloco da foto e altura mínima do nome (compacto em 10/12 para caber 100% na linha sem cortar)
   const photoSizePx = isCompact ? 115 : 160;
-  const nameBoxHeight = isCompact ? "min-h-[46px]" : "min-h-[58px]";
-  const pricePillHeight = isCompact ? "h-[48px]" : "h-[58px]";
+  const nameBoxHeight = isCompact ? "min-h-[40px]" : "min-h-[58px]";
+  const pricePillHeight = isCompact ? "h-[42px]" : "h-[58px]";
 
   // =========================================================================
   // MODO HERO: 1 Produto sozinho na última página (centralizado e ampliado)
@@ -420,7 +418,9 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
       data-testid={`product-box-${product.id || index}`}
       data-element-type="box"
       onClick={handleBoxClick}
-      className={`relative w-full h-full rounded-[8px] border border-[#D9D9D9] p-[12px] flex flex-col justify-between select-none shadow-none transition-all ${
+      className={`relative w-full h-full overflow-hidden rounded-[8px] border border-[#D9D9D9] ${
+        isCompact ? "p-[8px]" : "p-[12px]"
+      } flex flex-col justify-between select-none shadow-none transition-all ${
         isSelected ? "ring-4 ring-blue-500 shadow-lg ring-offset-2 z-20" : ""
       } ${isInteractive ? "cursor-pointer hover:ring-2 hover:ring-blue-300" : ""}`}
       style={{
@@ -506,7 +506,7 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
       </div>
 
       {/* 3. CORPO DO CARD: Duas Colunas com Alturas Alinhadas */}
-      <div className="w-full flex-1 flex items-center justify-between gap-2.5 min-h-[105px] pt-1">
+      <div className="w-full flex-1 flex items-center justify-between gap-2.5 min-h-0 pt-0.5">
         {/* Coluna Esquerda: Área quadrada fixa para foto do produto */}
         <div
           data-element-type="image"

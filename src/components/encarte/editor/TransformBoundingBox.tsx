@@ -69,7 +69,14 @@ export const TransformBoundingBox: React.FC<TransformBoundingBoxProps> = ({
       const isShift = moveEvent.shiftKey;
       const isAlt = moveEvent.altKey;
 
-      if (handle === "rot") {
+      if (handle === ("move" as TransformHandle)) {
+        onMove?.(deltaX, deltaY);
+        onTransform?.({
+          ...effectiveBounds,
+          x: Math.round(initialX + deltaX),
+          y: Math.round(initialY + deltaY),
+        });
+      } else if (handle === "rot") {
         const centerX = initialX + initialWidth / 2;
         const centerY = initialY + initialHeight / 2;
         const mouseCanvasX = moveEvent.clientX / zoom;
@@ -173,6 +180,16 @@ export const TransformBoundingBox: React.FC<TransformBoundingBoxProps> = ({
         }}
         className="absolute border-2 border-blue-600 pointer-events-none"
       >
+        {/* Área interna arrastável para mover (estilo PhotoCraft) */}
+        {!isLocked && (
+          <div
+            data-handle="move"
+            className="absolute inset-0 pointer-events-auto cursor-move"
+            onPointerDown={(e) => handlePointerDown("move" as TransformHandle, e)}
+            title="Arraste para mover"
+          />
+        )}
+
         {/* Rótulo superior */}
         {label && (
           <div className="absolute -top-6 left-0 bg-blue-600 text-white font-bold text-[10px] px-1.5 py-0.5 rounded shadow-xs whitespace-nowrap">

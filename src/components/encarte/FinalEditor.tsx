@@ -1595,7 +1595,7 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
                 {currentBoundingBox && selectedProduct && !currentCustom.isLocked && (
                   <TransformBoundingBox
                     box={currentBoundingBox}
-                    zoom={1} // Natively in 1080x1920 canvas coordinates
+                    zoom={zoom}
                     allowRotation={selectedElement === "image"}
                     snapGuides={smartGuides}
                     onTransform={handleTransformBox}
