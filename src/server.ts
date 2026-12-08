@@ -417,7 +417,11 @@ export default {
               }
             }
 
-            const productHref = matchedCard?.querySelector?.("a[href]")?.getAttribute?.("href") || "";
+            const productHref =
+              matchedCard?.getAttribute?.("href") ||
+              matchedCard?.querySelector?.("a[href]")?.getAttribute?.("href") ||
+              matchedCard?.closest?.(".product-card")?.querySelector?.("a[href]")?.getAttribute?.("href") ||
+              "";
             let packaging = "";
             if (productHref && /^https?:\/\//i.test(productHref)) {
               try {
