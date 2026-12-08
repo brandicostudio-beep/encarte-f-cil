@@ -56,6 +56,10 @@ import {
   ChevronUp,
   ChevronDown,
   Pipette,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  CornerDownLeft,
 } from "lucide-react";
 import {
   buildPrincipalDescriptionWithVolumes,
@@ -1561,31 +1565,37 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
       {/* 2. CAMPO DESCRIÇÃO (COM PREENCHIMENTO AUTOMÁTICO POR BUSCA) */}
       <div className="space-y-1 relative">
         <Label htmlFor="inArtDesc" className="text-[11px] font-bold text-neutral-300 flex items-center justify-between">
-          <span>Descrição no Box:</span>
+          <span>Descrição no Box (Enter quebra linha):</span>
           <span className="text-[10px] text-amber-400/80 font-mono">Busca automática</span>
         </Label>
         <div className="relative">
-          <Input
+          <textarea
             id="inArtDesc"
             name="semanal-desc-search"
             autoComplete="off"
+            rows={2}
             value={description}
             onChange={(e) => {
-              setDescription(e.target.value);
-              if (e.target.value.trim().length >= 3) {
+              const nextVal = e.target.value;
+              setDescription(nextVal);
+              if (nextVal.replace(/\s+/g, " ").trim().length >= 3 && !nextVal.includes("\n")) {
                 setIsDescFocused(true);
+              } else {
+                setShowDescSuggestions(false);
               }
               if (product) {
                 onSaveProduct({
                   ...product,
                   pageSlotIndex: cellIndex,
-                  description: e.target.value.toUpperCase(),
+                  description: nextVal.toUpperCase(),
                 });
               }
             }}
             onFocus={() => {
-              setIsDescFocused(true);
-              if (descSuggestions.length > 0) setShowDescSuggestions(true);
+              if (!description.includes("\n")) {
+                setIsDescFocused(true);
+                if (descSuggestions.length > 0) setShowDescSuggestions(true);
+              }
             }}
             onBlur={() => {
               setTimeout(() => {
@@ -1598,12 +1608,114 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
                 setShowDescSuggestions(false);
               }
             }}
-            placeholder="Digite o nome do produto para buscar..."
-            className="h-8 bg-neutral-900 border-neutral-700 text-neutral-100 text-xs uppercase font-medium pr-8 focus:border-amber-400"
+            placeholder="Digite o nome ou use Enter para quebrar linha..."
+            className="w-full min-h-[52px] rounded-md border bg-neutral-900 border-neutral-700 text-neutral-100 text-xs uppercase font-medium px-2.5 py-1.5 pr-8 focus:outline-none focus:border-amber-400 resize-y leading-snug"
             data-testid="in-art-input-desc"
           />
           <Search className="h-3.5 w-3.5 text-neutral-500 absolute right-2.5 top-2.5 pointer-events-none" />
         </div>
+
+        {/* Barra de diagramação rápida do texto (Alinhamento, Quebra de linha, Fonte) */}
+        {product && (
+          <div className="flex items-center justify-between gap-1.5 pt-1 text-[10px]">
+            <div className="flex items-center gap-0.5 bg-neutral-900 border border-neutral-800 rounded p-0.5">
+              {(
+                [
+                  { id: "left", title: "Alinhar à esquerda", Icon: AlignLeft },
+                  { id: "center", title: "Centralizar", Icon: AlignCenter },
+                  { id: "right", title: "Alinhar à direita", Icon: AlignRight },
+                ] as const
+              ).map(({ id, title, Icon }) => {
+                const active = (product.barTextAlign || "center") === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    title={title}
+                    onClick={() =>
+                      onSaveProduct({
+                        ...product,
+                        pageSlotIndex: cellIndex,
+                        barTextAlign: id,
+                      })
+                    }
+                    className={`p-1 rounded cursor-pointer transition-colors ${
+                      active
+                        ? "bg-amber-500 text-neutral-950"
+                        : "text-neutral-400 hover:text-white hover:bg-neutral-800"
+                    }`}
+                  >
+                    <Icon className="h-3 w-3" />
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              title="Inserir quebra de linha"
+              onClick={() => {
+                const el = document.getElementById("inArtDesc") as HTMLTextAreaElement | null;
+                let nextVal = description;
+                if (el && typeof el.selectionStart === "number") {
+                  const s = el.selectionStart;
+                  const end = el.selectionEnd ?? s;
+                  nextVal = `${description.slice(0, s)}\n${description.slice(end)}`;
+                } else {
+                  nextVal = description.includes("\n") ? description : `${description.trim()}\n`;
+                }
+                setDescription(nextVal);
+                setShowDescSuggestions(false);
+                onSaveProduct({
+                  ...product,
+                  pageSlotIndex: cellIndex,
+                  description: nextVal.toUpperCase(),
+                });
+              }}
+              className="px-1.5 py-1 rounded bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-300 flex items-center gap-1 cursor-pointer"
+            >
+              <CornerDownLeft className="h-3 w-3 text-amber-400" />
+              <span>Quebrar</span>
+            </button>
+
+            <div className="flex items-center gap-0.5 bg-neutral-900 border border-neutral-800 rounded px-1 py-0.5">
+              <button
+                type="button"
+                title="Diminuir fonte da descrição"
+                onClick={() => {
+                  const cur = product.barFontSize ?? 13.5;
+                  const next = Math.max(9.5, Number((cur - 0.5).toFixed(1)));
+                  onSaveProduct({ ...product, pageSlotIndex: cellIndex, barFontSize: next });
+                }}
+                className="px-1 text-neutral-300 hover:text-white font-bold cursor-pointer"
+              >
+                A-
+              </button>
+              <button
+                type="button"
+                title="Restaurar tamanho automático da fonte"
+                onClick={() =>
+                  onSaveProduct({ ...product, pageSlotIndex: cellIndex, barFontSize: undefined })
+                }
+                className="px-1 font-mono text-amber-300 hover:underline cursor-pointer"
+              >
+                {product.barFontSize ?? 13.5}
+              </button>
+              <button
+                type="button"
+                title="Aumentar fonte da descrição"
+                onClick={() => {
+                  const cur = product.barFontSize ?? 13.5;
+                  const next = Math.min(17, Number((cur + 0.5).toFixed(1)));
+                  onSaveProduct({ ...product, pageSlotIndex: cellIndex, barFontSize: next });
+                }}
+                className="px-1 text-neutral-300 hover:text-white font-bold cursor-pointer"
+              >
+                A+
+              </button>
+            </div>
+          </div>
+        )}
 
         {showDescSuggestions && descSuggestions.length > 0 && (
           <div

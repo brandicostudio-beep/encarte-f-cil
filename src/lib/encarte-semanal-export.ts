@@ -510,29 +510,58 @@ export async function renderEncarteSemanalPageToCanvas(
       ctx.font = `800 11px ${descFontFamily}`;
       ctx.fillText(familySizes, cx, barY + barH / 2 + 9, availableDescWidth);
     } else if (desc) {
+      const descAlign = product.barTextAlign || "center";
       ctx.fillStyle = barInkColor;
-      ctx.textAlign = "center";
+      ctx.textAlign = descAlign;
       ctx.textBaseline = "middle";
 
-      let chosenFontSize = 13.5;
-      let wrapped = { lines: [desc], overflowed: false };
-      for (const candidateSize of [13.5, 12.5, 11.5, 10.5, 9.5]) {
-        ctx.font = `800 ${candidateSize}px ${descFontFamily}`;
-        wrapped = wrapText(ctx, desc, availableDescWidth, 2);
-        chosenFontSize = candidateSize;
-        if (!wrapped.overflowed) break;
+      const hasManualBreaks = desc.includes("\n");
+      const maxLines = hasManualBreaks ? 3 : 2;
+      const buildWrappedLines = (fontSizePx: number) => {
+        ctx.font = `800 ${fontSizePx}px ${descFontFamily}`;
+        if (!hasManualBreaks) {
+          return wrapText(ctx, desc, availableDescWidth, 2);
+        }
+        const paragraphs = desc.split(/\r?\n/);
+        const allLines: string[] = [];
+        let overflowed = false;
+        for (const para of paragraphs) {
+          const cleanPara = para.trim();
+          if (!cleanPara) continue;
+          const res = wrapText(ctx, cleanPara, availableDescWidth, maxLines);
+          allLines.push(...res.lines);
+          if (res.overflowed) overflowed = true;
+        }
+        if (allLines.length > maxLines) {
+          overflowed = true;
+          allLines.length = maxLines;
+        }
+        return { lines: allLines, overflowed };
+      };
+
+      let chosenFontSize = product.barFontSize || 13.5;
+      let wrapped = buildWrappedLines(chosenFontSize);
+      if (!product.barFontSize) {
+        for (const candidateSize of [13.5, 12.5, 11.5, 10.5, 9.5]) {
+          wrapped = buildWrappedLines(candidateSize);
+          chosenFontSize = candidateSize;
+          if (!wrapped.overflowed) break;
+        }
       }
 
       ctx.font = `800 ${chosenFontSize}px ${descFontFamily}`;
-      const descCenterX = textStartX + availableDescWidth / 2;
-      const lineOffset = chosenFontSize >= 13 ? 8.5 : 7.5;
-
-      if (wrapped.lines.length === 1) {
-        ctx.fillText(wrapped.lines[0], descCenterX, barY + barH / 2, availableDescWidth);
-      } else if (wrapped.lines.length >= 2) {
-        ctx.fillText(wrapped.lines[0], descCenterX, barY + barH / 2 - lineOffset, availableDescWidth);
-        ctx.fillText(wrapped.lines[1], descCenterX, barY + barH / 2 + lineOffset, availableDescWidth);
-      }
+      const descAnchorX =
+        descAlign === "left"
+          ? textStartX + 4
+          : descAlign === "right"
+          ? textStartX + availableDescWidth - 4
+          : textStartX + availableDescWidth / 2;
+      const lineStep = Math.max(12, chosenFontSize + 2.5);
+      const lineCount = wrapped.lines.length;
+      wrapped.lines.forEach((line, idxLine) => {
+        const yPos = barY + barH / 2 + (idxLine - (lineCount - 1) / 2) * lineStep;
+        ctx.fillText(line, descAnchorX, yPos, availableDescWidth);
+      });
     }
     ctx.restore();
 

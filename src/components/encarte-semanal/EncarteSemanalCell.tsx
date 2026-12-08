@@ -818,8 +818,15 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
             </span>
           )}
           <span
-            className="line-clamp-2 flex-1 text-[13.5px] font-black leading-tight"
-            style={{ fontFamily: effectiveFontFamily || undefined }}
+            className={`${
+              product.description.includes("\n") ? "line-clamp-3" : "line-clamp-2"
+            } flex-1 font-black leading-tight`}
+            style={{
+              fontFamily: effectiveFontFamily || undefined,
+              textAlign: product.barTextAlign || "center",
+              fontSize: product.barFontSize ? `${product.barFontSize}px` : "13.5px",
+              whiteSpace: "pre-line",
+            }}
             data-testid="semanal-cell-desc"
             title={product.description}
           >
