@@ -761,8 +761,12 @@ export const EncarteSemanalWorkspace: React.FC = () => {
   const bgFileInputRef = useRef<HTMLInputElement>(null);
   const openProjectFileInputRef = useRef<HTMLInputElement>(null);
 
+  const handleSaveToComputerRef = useRef<(forceSaveAs?: boolean) => Promise<void>>(async () => {});
+  const skipNextFileAutoSaveRef = useRef(false);
+
   // Aplica os dados de um projeto carregado do computador
   const applyLoadedProject = (project: EncarteSemanalProjectFile, handle?: any) => {
+    skipNextFileAutoSaveRef.current = true;
     if (project.products && Array.isArray(project.products)) {
       setProducts(project.products);
       saveEncarteSemanalProducts(project.products);
@@ -833,12 +837,17 @@ export const EncarteSemanalWorkspace: React.FC = () => {
       });
 
       if (result.ok) {
+        skipNextFileAutoSaveRef.current = true;
         if (result.fileHandle) {
           setFileHandle(result.fileHandle);
         }
         if (result.filename) {
           setCurrentFileName(result.filename);
         }
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, "0");
+        const mm = String(now.getMinutes()).padStart(2, "0");
+        setAutoSaveLabel(`Salvo (${result.filename || currentFileName || "arquivo"}) às ${hh}:${mm}`);
         void saveRecentSemanalFlyer({
           name: result.filename || currentFileName || "Encarte Semanal - Ofertas da Semana",
           products,
@@ -857,6 +866,38 @@ export const EncarteSemanalWorkspace: React.FC = () => {
       setIsSavingFile(false);
     }
   };
+  handleSaveToComputerRef.current = handleSaveToComputer;
+
+  // Auto-save contínuo no arquivo já salvo (após a primeira gravação com fileHandle)
+  useEffect(() => {
+    if (!fileHandle || products.length === 0) return;
+    if (skipNextFileAutoSaveRef.current) {
+      skipNextFileAutoSaveRef.current = false;
+      return;
+    }
+    const timer = setTimeout(async () => {
+      try {
+        const result = await saveEncarteSemanalToComputer(products, {
+          name: currentFileName || fileHandle?.name || "Encarte Semanal - Ofertas da Semana",
+          templateImage,
+          footerText,
+          gridConfig,
+          existingFileHandle: fileHandle,
+          suggestedFilename: currentFileName || undefined,
+        });
+        if (result.ok) {
+          const now = new Date();
+          const hh = String(now.getHours()).padStart(2, "0");
+          const mm = String(now.getMinutes()).padStart(2, "0");
+          const ss = String(now.getSeconds()).padStart(2, "0");
+          setAutoSaveLabel(`Salvo automático às ${hh}:${mm}:${ss}`);
+        }
+      } catch {
+        /* mantém o último rascunho local caso o handle perca permissão */
+      }
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [fileHandle, products, templateImage, footerText, gridConfig, currentFileName]);
 
   // Abrir encarte salvo previamente na pasta do computador
   const handleOpenFromComputer = async () => {
@@ -1258,12 +1299,19 @@ export const EncarteSemanalWorkspace: React.FC = () => {
   // Atalhos internos estilo PhotoCraft (Ctrl+Z/Y/A/D/+/−/0, V/W/B/E/Z, Shift/Ctrl/Alt, Delete, Setas)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      const mod = e.ctrlKey || e.metaKey;
+
+      // Ctrl+S / Cmd+S salva o encarte (sem abrir "Salvar página como .html" do navegador)
+      if (mod && key === "s") {
+        e.preventDefault();
+        void handleSaveToComputerRef.current(e.shiftKey);
+        return;
+      }
+
       const activeTag = (document.activeElement?.tagName || "").toLowerCase();
       const isInput = activeTag === "input" || activeTag === "textarea" || activeTag === "select" || (document.activeElement as HTMLElement | null)?.isContentEditable;
       if (isInput) return;
-
-      const key = e.key.toLowerCase();
-      const mod = e.ctrlKey || e.metaKey;
 
       if (mod && key === "z" && !e.shiftKey) {
         e.preventDefault();
