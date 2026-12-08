@@ -46,6 +46,7 @@ export interface EncarteSemanalProduct {
   offsetX?: number;              // Ajuste horizontal em px
   offsetY?: number;              // Ajuste vertical em px
   overlapY?: number;              // Sobreposição sobre a barra inferior em px
+  zIndex?: number;               // Ordem de camada (Trazer para frente / Enviar para trás)
   photoDropShadow?: boolean;     // Sombra projetada estilo PhotoCraft
   photoStrokeWidth?: number;     // Contorno na foto recortada (0-8 px)
   photoStrokeColor?: string;     // Cor do contorno (padrão #FFFFFF)

@@ -162,7 +162,13 @@ export async function renderEncarteSemanalPageToCanvas(
     gridConfig.barFontFamily ||
     "'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
 
-  for (let i = 0; i < cells.length; i++) {
+  const orderedIndices = Array.from({ length: cells.length }, (_, idx) => idx).sort((a, b) => {
+    const za = products[a]?.zIndex ?? 10;
+    const zb = products[b]?.zIndex ?? 10;
+    return za !== zb ? za - zb : a - b;
+  });
+
+  for (const i of orderedIndices) {
     if (options?.onlySlotIndex !== undefined && options.onlySlotIndex !== i) continue;
     const cell = cells[i];
     if (gridConfig.boxBgColor) {

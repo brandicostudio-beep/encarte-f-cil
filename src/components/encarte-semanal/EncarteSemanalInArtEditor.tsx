@@ -50,6 +50,10 @@ import {
   Tag,
   ChevronLeft,
   ChevronRight,
+  ArrowUpToLine,
+  ArrowDownToLine,
+  ChevronUp,
+  ChevronDown,
 } from "lucide-react";
 import {
   buildPrincipalDescriptionWithVolumes,
@@ -73,6 +77,7 @@ export interface EncarteSemanalInArtEditorProps {
   onClose: () => void;
   onOpenAdvancedModal?: (product: EncarteSemanalProduct) => void;
   onSwapSlots?: (targetSlotIndex: number) => void;
+  onArrangeLayer?: (action: "bringToFront" | "bringForward" | "sendBackward" | "sendToBack") => void;
   onSelectPrevSlot?: () => void;
   onSelectNextSlot?: () => void;
   focusTrigger?: number;
@@ -91,6 +96,7 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
   onClose,
   onOpenAdvancedModal,
   onSwapSlots,
+  onArrangeLayer,
   onSelectPrevSlot,
   onSelectNextSlot,
   focusTrigger,
@@ -2002,22 +2008,60 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
               <span className="text-[10px] font-bold text-neutral-300">
                 Estilos & Ajustes PhotoCraft
               </span>
-              <button
-                type="button"
-                onClick={() =>
-                  onSaveProduct({
-                    ...product,
-                    photoDropShadow: false,
-                    photoStrokeWidth: 0,
-                    photoBrightness: 100,
-                    photoContrast: 100,
-                    photoSaturate: 100,
-                  })
-                }
-                className="text-[9px] text-neutral-400 hover:text-white underline cursor-pointer"
-              >
-                Resetar
-              </button>
+              <div className="flex items-center gap-1">
+                {onArrangeLayer && (
+                  <div className="flex items-center gap-0.5 mr-1 border-r border-neutral-800 pr-1">
+                    <button
+                      type="button"
+                      onClick={() => onArrangeLayer("bringToFront")}
+                      title="Trazer para a frente"
+                      className="p-0.5 rounded hover:bg-neutral-800 text-neutral-300 cursor-pointer"
+                    >
+                      <ArrowUpToLine className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onArrangeLayer("bringForward")}
+                      title="Avançar uma camada"
+                      className="p-0.5 rounded hover:bg-neutral-800 text-neutral-300 cursor-pointer"
+                    >
+                      <ChevronUp className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onArrangeLayer("sendBackward")}
+                      title="Recuar uma camada"
+                      className="p-0.5 rounded hover:bg-neutral-800 text-neutral-300 cursor-pointer"
+                    >
+                      <ChevronDown className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onArrangeLayer("sendToBack")}
+                      title="Enviar para trás"
+                      className="p-0.5 rounded hover:bg-neutral-800 text-neutral-300 cursor-pointer"
+                    >
+                      <ArrowDownToLine className="h-3 w-3" />
+                    </button>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSaveProduct({
+                      ...product,
+                      photoDropShadow: false,
+                      photoStrokeWidth: 0,
+                      photoBrightness: 100,
+                      photoContrast: 100,
+                      photoSaturate: 100,
+                    })
+                  }
+                  className="text-[9px] text-neutral-400 hover:text-white underline cursor-pointer"
+                >
+                  Resetar
+                </button>
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-1.5">
               <button

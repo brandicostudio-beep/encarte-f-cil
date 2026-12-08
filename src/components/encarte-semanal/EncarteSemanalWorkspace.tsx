@@ -1127,6 +1127,45 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     setTimeout(() => setExportMessage(null), 3000);
   };
 
+  // Ordem de camadas estilo PhotoCraft (Trazer para frente / Avançar / Recuar / Enviar para trás)
+  const handleArrangeSemanalLayer = (
+    action: "bringToFront" | "bringForward" | "sendBackward" | "sendToBack"
+  ) => {
+    const targetSlots =
+      selectedSlotIndices.length > 0
+        ? selectedSlotIndices
+        : selectedSlotIndex !== null
+        ? [selectedSlotIndex]
+        : [];
+    if (targetSlots.length === 0) return;
+
+    const targetIds = new Set(
+      targetSlots
+        .map((slotIdx) => getProductAtSlot(slotIdx)?.id)
+        .filter((id): id is string => Boolean(id))
+    );
+    if (targetIds.size === 0) return;
+
+    const pageZValues = gridCells.map((_, i) => getProductAtSlot(i)?.zIndex ?? 10);
+    const maxZ = Math.max(10, ...pageZValues);
+    const minZ = Math.min(10, ...pageZValues);
+
+    const updated = products.map((p) => {
+      if (!targetIds.has(p.id)) return p;
+      const curZ = p.zIndex ?? 10;
+      let nextZ = curZ;
+      if (action === "bringToFront") nextZ = maxZ + 1;
+      else if (action === "bringForward") nextZ = curZ + 1;
+      else if (action === "sendBackward") nextZ = Math.max(1, curZ - 1);
+      else if (action === "sendToBack") nextZ = Math.max(1, minZ - 1);
+      return { ...p, zIndex: nextZ };
+    });
+
+    setProducts(updated);
+    saveEncarteSemanalProducts(updated);
+    pushHistoryState(updated);
+  };
+
   // Atalhos internos estilo PhotoCraft (Ctrl+Z/Y/A/D/+/−/0, V/W/B/E/Z, Shift/Ctrl/Alt, Delete, Setas)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -2107,7 +2146,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                       <div
                         key={product?.id || `slot-${currentPage}-${idx}`}
                         data-semanal-slot-idx={idx}
-                        style={{ zIndex: isSelected || isDragTarget ? 40 : 10 }}
+                        style={{ zIndex: isDragTarget ? 100 : (product?.zIndex ?? 10) }}
                         className="group/slot relative"
                         onClickCapture={(e) => {
                           if (e.ctrlKey || e.metaKey) {
@@ -2315,6 +2354,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                         allProducts={products}
                         focusTrigger={inspectorFocusTick}
                         onSwapSlots={(targetSlotIdx) => handleSwapSlots(selectedSlotIndex, targetSlotIdx)}
+                        onArrangeLayer={handleArrangeSemanalLayer}
                         onSaveProduct={(updated, absorbIds) =>
                           handleSaveSlotProduct(
                             updated.pageSlotIndex ?? selectedSlotIndex,
@@ -2367,6 +2407,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                       setSelectedSlotIndex(idx);
                       setRetouchModalOpen(true);
                     }}
+                    onArrangeLayer={handleArrangeSemanalLayer}
                     onClose={() => setShowLayersPanel(false)}
                   />
                 )}

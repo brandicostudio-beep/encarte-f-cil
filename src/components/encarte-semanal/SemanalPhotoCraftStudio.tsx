@@ -28,6 +28,10 @@ import {
   AlertTriangle,
   HardDrive,
   FileCode2,
+  ArrowUpToLine,
+  ArrowDownToLine,
+  ChevronUp,
+  ChevronDown,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -627,6 +631,7 @@ interface LayersPanelProps {
   selectedSlotIndex: number | null;
   onSelectSlot: (idx: number) => void;
   onOpenRetouchSlot: (idx: number) => void;
+  onArrangeLayer?: (action: "bringToFront" | "bringForward" | "sendBackward" | "sendToBack") => void;
   onClose: () => void;
 }
 
@@ -636,6 +641,7 @@ export const SemanalPhotoCraftLayersPanel: React.FC<LayersPanelProps> = ({
   selectedSlotIndex,
   onSelectSlot,
   onOpenRetouchSlot,
+  onArrangeLayer,
   onClose,
 }) => {
   return (
@@ -650,9 +656,51 @@ export const SemanalPhotoCraftLayersPanel: React.FC<LayersPanelProps> = ({
           </span>
           <span className="text-neutral-500 pb-1">Canais</span>
         </div>
-        <button type="button" onClick={onClose} className="text-neutral-400 hover:text-white p-0.5 cursor-pointer">
-          <X className="h-3.5 w-3.5" />
-        </button>
+        <div className="flex items-center gap-1">
+          {onArrangeLayer && (
+            <div className="flex items-center gap-0.5 mr-1">
+              <button
+                type="button"
+                disabled={selectedSlotIndex === null}
+                onClick={() => onArrangeLayer("bringToFront")}
+                title="Trazer para a frente"
+                className="p-1 rounded hover:bg-neutral-800 text-neutral-300 disabled:opacity-35 cursor-pointer"
+              >
+                <ArrowUpToLine className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                disabled={selectedSlotIndex === null}
+                onClick={() => onArrangeLayer("bringForward")}
+                title="Avançar uma camada"
+                className="p-1 rounded hover:bg-neutral-800 text-neutral-300 disabled:opacity-35 cursor-pointer"
+              >
+                <ChevronUp className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                disabled={selectedSlotIndex === null}
+                onClick={() => onArrangeLayer("sendBackward")}
+                title="Recuar uma camada"
+                className="p-1 rounded hover:bg-neutral-800 text-neutral-300 disabled:opacity-35 cursor-pointer"
+              >
+                <ChevronDown className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                disabled={selectedSlotIndex === null}
+                onClick={() => onArrangeLayer("sendToBack")}
+                title="Enviar para trás"
+                className="p-1 rounded hover:bg-neutral-800 text-neutral-300 disabled:opacity-35 cursor-pointer"
+              >
+                <ArrowDownToLine className="h-3 w-3" />
+              </button>
+            </div>
+          )}
+          <button type="button" onClick={onClose} className="text-neutral-400 hover:text-white p-0.5 cursor-pointer">
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
       <div className="space-y-1 text-[11px]">
@@ -685,6 +733,9 @@ export const SemanalPhotoCraftLayersPanel: React.FC<LayersPanelProps> = ({
               <div className="min-w-0 flex-1">
                 <p className="font-bold truncate">
                   Box {idx + 1} {p?.code ? `· ${p.code}` : ""}
+                  {p?.zIndex !== undefined && p.zIndex !== 10 ? (
+                    <span className="ml-1 text-[9px] font-mono text-blue-300">(Z:{p.zIndex})</span>
+                  ) : null}
                 </p>
                 <p className="text-[9.5px] text-neutral-400 truncate">
                   {p ? p.description : "Vazio"}
