@@ -9,6 +9,7 @@ export function SemanalPhoto({ product, src, index, count, width, height, intera
   interactive: boolean; selected: boolean; onChange?: (product: EncarteSemanalProduct) => void;
 }) {
   const [aspect, setAspect] = useState(1);
+  const [imgFailed, setImgFailed] = useState(false);
   const [draft, setDraft] = useState<EncarteSemanalProduct | null>(null);
   const gesture = useRef<{ x: number; y: number; zoom: number; width: number; resize: boolean; original: EncarteSemanalProduct; current: EncarteSemanalProduct } | null>(null);
   const bounds = semanalPhotoBounds(draft || product, index, count, width, height, aspect);
@@ -64,9 +65,12 @@ export function SemanalPhoto({ product, src, index, count, width, height, intera
     style={{ left: bounds.x, top: bounds.y, width: bounds.width, height: bounds.height, zIndex: 11 + index }}
     onPointerDown={e => start(e, false)} onPointerMove={move} onPointerUp={() => finish()} onPointerCancel={() => finish(true)}
     onClick={e => { if (selected) e.stopPropagation(); }} data-testid={`semanal-photo-${index}`}>
-    <img src={src} alt={`${product.description} — foto ${index + 1}`} draggable={false} className="w-full h-full object-contain pointer-events-none"
-      style={photoFilter ? { filter: photoFilter } : undefined}
-      onLoad={e => { const img = e.currentTarget; if (img.naturalHeight) setAspect(img.naturalWidth / img.naturalHeight); }} />
+    {!imgFailed && (
+      <img src={src} alt={`${product.description} — foto ${index + 1}`} draggable={false} className="w-full h-full object-contain pointer-events-none"
+        style={photoFilter ? { filter: photoFilter } : undefined}
+        onLoad={e => { const img = e.currentTarget; if (img.naturalHeight) setAspect(img.naturalWidth / img.naturalHeight); }}
+        onError={() => setImgFailed(true)} />
+    )}
   </div>
     {selected && canEdit && <Button variant="outline" size="icon" aria-label={`Redimensionar foto ${index + 1}`} title={`Redimensionar foto ${index + 1}`} className="absolute h-5 w-5 rounded-sm border-ring bg-background pointer-events-auto touch-none cursor-nwse-resize"
       style={{ left: bounds.x - 8, top: bounds.y - 8, zIndex: 100 + index }}

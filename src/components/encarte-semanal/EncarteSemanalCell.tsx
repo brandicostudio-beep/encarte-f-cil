@@ -66,6 +66,8 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
 
   const [cleanPhoto1, setCleanPhoto1] = useState<string>("");
   const [cleanPhoto2, setCleanPhoto2] = useState<string>("");
+  const [failed1, setFailed1] = useState(false);
+  const [failed2, setFailed2] = useState(false);
 
   // Foto atualmente selecionada para ajuste (Foto 1 ou Foto 2)
   const [activeTarget, setActiveTarget] = useState<"photo1" | "photo2">("photo1");
@@ -107,6 +109,8 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
     }
 
     const { photo1, photo2 } = resolveSemanalCellPhotos(product);
+    setFailed1(false);
+    setFailed2(false);
     setCleanPhoto1(photo1 || "");
     setCleanPhoto2(photo2 || "");
 
@@ -257,7 +261,22 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
   const curOffsetY2 = liveOffsetY2 ?? (product.offsetY2 ?? 0);
 
   const overlapY = product.overlapY ?? 2;
-  const hasTwoPhotos = Boolean(cleanPhoto1 && cleanPhoto2);
+  const effectivePhoto1 = failed1 ? "" : cleanPhoto1;
+  const effectivePhoto2 = failed2 ? "" : cleanPhoto2;
+  const hasTwoPhotos = Boolean(effectivePhoto1 && effectivePhoto2);
+
+  const handleImgError = (target: "photo1" | "photo2") => {
+    const currentSrc = target === "photo1" ? cleanPhoto1 : cleanPhoto2;
+    const fallbackCode = product?.code?.trim();
+    if (fallbackCode && currentSrc && !currentSrc.includes("/api/local-palm-photo")) {
+      const localUrl = `/api/local-palm-photo?code=${encodeURIComponent(fallbackCode)}`;
+      if (target === "photo1") setCleanPhoto1(localUrl);
+      else setCleanPhoto2(localUrl);
+      return;
+    }
+    if (target === "photo1") setFailed1(true);
+    else setFailed2(true);
+  };
   const isGroupBox = Boolean(product?.boxKind && product.groupItems?.length);
   const groupCodeLines = semanalGroupCodeLines(product ? semanalGroupCodes(product) : []);
   const displayCode = product.secondaryCode
@@ -557,7 +576,7 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
         style={{ height: `${photoAreaHeight}px`, zIndex: 10 }}
       >
         {/* Base sombreada suave no chão do produto quando Sombra / Auto-Destaque está ativo */}
-        {product.photoDropShadow && (cleanPhoto1 || isGroupBox) && (
+        {product.photoDropShadow && (effectivePhoto1 || isGroupBox) && (
           <div
             data-testid="semanal-ground-shadow"
             className="absolute left-1/2 -translate-x-1/2 pointer-events-none select-none"
@@ -625,13 +644,14 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
                     </span>
                   )}
                   <img
-                    src={cleanPhoto1}
+                    src={effectivePhoto1}
                     alt={product.description}
                     draggable={false}
                     onLoad={(e) => {
                       const img = e.currentTarget;
                       if (img.naturalHeight > 0) setAspect1(img.naturalWidth / img.naturalHeight);
                     }}
+                    onError={() => handleImgError("photo1")}
                     style={{
                       transform: product.flipHorizontal ? "scaleX(-1)" : undefined,
                       filter: photoFilter,
@@ -668,13 +688,14 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
                     </span>
                   )}
                   <img
-                    src={cleanPhoto2}
+                    src={effectivePhoto2}
                     alt={product.description}
                     draggable={false}
                     onLoad={(e) => {
                       const img = e.currentTarget;
                       if (img.naturalHeight > 0) setAspect2(img.naturalWidth / img.naturalHeight);
                     }}
+                    onError={() => handleImgError("photo2")}
                     style={{
                       transform: product.flipHorizontal2 ? "scaleX(-1)" : undefined,
                       filter: photoFilter,
@@ -687,7 +708,7 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
               </div>
             );
           })()
-        ) : cleanPhoto1 ? (
+        ) : effectivePhoto1 ? (
           /* Foto Única e Centralizada: ampla, espaçosa e arrastável estilo Canva/Figma */
           <div
             className={`relative w-full h-full flex items-center justify-center ${
@@ -699,9 +720,10 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
             title={isSelected ? "Clique e arraste com o mouse para reposicionar a foto" : undefined}
           >
             <img
-              src={cleanPhoto1}
+              src={effectivePhoto1}
               alt={product.description}
               draggable={false}
+              onError={() => handleImgError("photo1")}
               className={`object-contain pointer-events-none ${
                 photoFilter ? "" : "drop-shadow-[0_5px_12px_rgba(0,0,0,0.50)]"
               }`}

@@ -334,12 +334,22 @@ export default {
           }
 
           let foundName = "";
+          let matchedCode = code || "";
+          let matchedCard: any = null;
           const matches = root.querySelectorAll(`[data-codigo-produto='${code}'], [data-id-produto='${code}']`);
           for (const m of matches) {
             const dn = m.getAttribute("data-nome");
-            if (dn && dn.trim()) { foundName = dn.trim(); break; }
+            if (dn && dn.trim()) {
+              foundName = dn.trim();
+              matchedCard = m;
+              break;
+            }
             const cn = m.querySelector(".product-card__name")?.text?.trim();
-            if (cn) { foundName = cn; break; }
+            if (cn) {
+              foundName = cn;
+              matchedCard = m;
+              break;
+            }
           }
           if (!foundName) {
             const allCards = root.querySelectorAll(".product-card");
@@ -348,7 +358,11 @@ export default {
                 const name = card.querySelector(".product-card__name a")?.text?.trim()
                   || card.querySelector("[data-nome]")?.getAttribute("data-nome")
                   || card.querySelector(".product-card__name")?.text?.trim();
-                if (name) { foundName = name; break; }
+                if (name) {
+                  foundName = name;
+                  matchedCard = card;
+                  break;
+                }
               }
             }
           }
@@ -358,18 +372,58 @@ export default {
               const name = first.querySelector(".product-card__name a")?.text?.trim()
                 || first.querySelector("[data-nome]")?.getAttribute("data-nome")
                 || first.querySelector(".product-card__name")?.text?.trim();
-              if (name) { foundName = name; }
+              if (name) {
+                foundName = name;
+                matchedCard = first;
+              }
             }
           }
 
           if (foundName) {
+            const infoEl = matchedCard?.querySelector?.("[data-codigo-produto], [data-id-produto]") || matchedCard;
+            const cardCode = infoEl?.getAttribute?.("data-codigo-produto")?.trim();
+            const cardId = infoEl?.getAttribute?.("data-id-produto")?.trim();
+            if (cardCode) matchedCode = cardCode;
+            else if (cardId) matchedCode = cardId;
+
+            const imgEl = matchedCard?.querySelector?.("img");
+            const rawImgSrc =
+              imgEl?.getAttribute?.("src") ||
+              imgEl?.getAttribute?.("data-src") ||
+              imgEl?.getAttribute?.("data-lazy") ||
+              "";
+            const candidates = Array.from(
+              new Set(
+                [
+                  /^https?:\/\//i.test(rawImgSrc) ? rawImgSrc : "",
+                  matchedCode ? `https://cescom.agilecdn.com.br/${matchedCode}_thumb_1.jpg` : "",
+                  cardId && cardId !== matchedCode ? `https://cescom.agilecdn.com.br/${cardId}_thumb_1.jpg` : "",
+                ].filter(Boolean)
+              )
+            );
+            let resolvedImage = "";
+            for (const cand of candidates) {
+              try {
+                const headRes = await fetch(cand, {
+                  method: "HEAD",
+                  signal: AbortSignal.timeout(2500),
+                });
+                if (headRes.ok) {
+                  resolvedImage = cand;
+                  break;
+                }
+              } catch {
+                /* ignora timeout/erro de rede na verificação */
+              }
+            }
+
             return new Response(
               JSON.stringify({
                 ok: true,
                 product: {
-                  code,
+                  code: matchedCode || code,
                   description: foundName.toUpperCase(),
-                  image: `https://cescom.agilecdn.com.br/${code}_thumb_1.jpg`,
+                  image: resolvedImage,
                   source: "cescom.com.br",
                 },
               }),

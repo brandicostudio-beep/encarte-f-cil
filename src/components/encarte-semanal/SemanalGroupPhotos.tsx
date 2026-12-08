@@ -26,6 +26,7 @@ export const SemanalGroupPhotos: React.FC<Props> = ({ product, width, photoAreaH
     strokeColor: product.photoStrokeColor,
   });
   const [aspects, setAspects] = useState<number[]>(() => items.map(() => 0.6));
+  const [failedMap, setFailedMap] = useState<Record<number, boolean>>({});
   const [live, setLive] = useState<{ index: number; x: number; y: number } | null>(null);
   const drag = useRef<{ index: number; cx: number; cy: number; x: number; y: number } | null>(null);
 
@@ -85,7 +86,7 @@ export const SemanalGroupPhotos: React.FC<Props> = ({ product, width, photoAreaH
               setLive(null);
             }}
           >
-            {item.image ? (
+            {item.image && !failedMap[i] ? (
               <img
                 src={item.image}
                 alt={item.description}
@@ -97,6 +98,7 @@ export const SemanalGroupPhotos: React.FC<Props> = ({ product, width, photoAreaH
                   const a = img.naturalWidth / img.naturalHeight;
                   if (a > 0 && isFinite(a)) setAspects((prev) => prev.map((v, k) => (k === i ? a : v)));
                 }}
+                onError={() => setFailedMap((prev) => ({ ...prev, [i]: true }))}
               />
             ) : (
               <div className="w-full h-full flex items-center justify-center text-[9px] font-bold text-amber-300 bg-black/40 rounded">
