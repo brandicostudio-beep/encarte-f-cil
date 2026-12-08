@@ -116,6 +116,8 @@ export interface ProductCustomStyle {
   photoRotation?: number;
   photoOpacity?: number;
   photoDropShadow?: boolean;
+  photoOuterGlow?: boolean;
+  photoOuterGlowColor?: string;
   photoStrokeColor?: string;
   photoStrokeWidth?: number;
   photoBrightness?: number;

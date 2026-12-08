@@ -1948,6 +1948,61 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
                     onTransformEnd={() => {
                       transformStartRef.current = null;
                       setSmartGuides([]);
+
+                      // Auto-Frente + Sombra ao sobrepor outros cards na página
+                      if (typeof document !== "undefined") {
+                        const activeIds =
+                          selectedTargets.length > 0
+                            ? Array.from(new Set(selectedTargets.map((t) => t.productId)))
+                            : selectedProductId
+                            ? [selectedProductId]
+                            : [];
+                        const storyPageEl = document.getElementById(`story-page-editor-${activePage}`);
+                        if (storyPageEl && activeIds.length > 0) {
+                          const allCards = Array.from(
+                            storyPageEl.querySelectorAll<HTMLElement>("[data-product-id]")
+                          );
+                          const activeSet = new Set(activeIds);
+                          const activeRects = allCards
+                            .filter((el) => activeSet.has(el.getAttribute("data-product-id") || ""))
+                            .map((el) => el.getBoundingClientRect());
+                          const otherCards = allCards.filter(
+                            (el) => !activeSet.has(el.getAttribute("data-product-id") || "")
+                          );
+                          const hasOverlap = activeRects.some((ar) =>
+                            otherCards.some((oc) => {
+                              const or = oc.getBoundingClientRect();
+                              return !(
+                                ar.right <= or.left + 2 ||
+                                ar.left >= or.right - 2 ||
+                                ar.bottom <= or.top + 2 ||
+                                ar.top >= or.bottom - 2
+                              );
+                            })
+                          );
+                          if (hasOverlap) {
+                            const maxZ = Math.max(
+                              0,
+                              ...pageProducts.map((p) => p.customStyle?.zIndex ?? 0)
+                            );
+                            const updated = products.map((p) => {
+                              if (!activeSet.has(p.id)) return p;
+                              const curZ = p.customStyle?.zIndex ?? 0;
+                              if (curZ > maxZ && p.customStyle?.photoDropShadow) return p;
+                              return {
+                                ...p,
+                                customStyle: {
+                                  ...(p.customStyle || {}),
+                                  zIndex: Math.max(curZ, maxZ + 1),
+                                  photoDropShadow: p.customStyle?.photoDropShadow ?? true,
+                                  isCustomized: true,
+                                },
+                              };
+                            });
+                            recordChange(updated, campaign);
+                          }
+                        }
+                      }
                     }}
                   />
                 )}

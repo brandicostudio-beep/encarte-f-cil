@@ -1,12 +1,14 @@
 /**
  * Helper compartilhado de estilos e ajustes rápidos inspirados no motor PhotoCraft
- * (Drop Shadow, Contorno/Stroke e Ajustes de Brilho, Contraste e Saturação).
+ * (Drop Shadow, Outer Glow, Contorno/Stroke e Ajustes de Brilho, Contraste e Saturação).
  */
 export interface PhotoCraftFilterOptions {
   brightness?: number; // 100 = padrão
   contrast?: number;   // 100 = padrão
   saturate?: number;   // 100 = padrão
   dropShadow?: boolean;
+  outerGlow?: boolean;
+  outerGlowColor?: string;
   strokeWidth?: number;
   strokeColor?: string;
 }
@@ -37,9 +39,24 @@ export function buildPhotoCraftFilter(opts?: PhotoCraftFilterOptions): string | 
     );
   }
 
+  if (opts.outerGlow) {
+    const gc = opts.outerGlowColor || "rgba(255, 255, 255, 0.78)";
+    parts.push(`drop-shadow(0 0 10px ${gc})`);
+  }
+
   if (opts.dropShadow) {
-    parts.push("drop-shadow(0 6px 12px rgba(0, 0, 0, 0.42))");
+    parts.push("drop-shadow(0 6px 12px rgba(0, 0, 0, 0.45))");
   }
 
   return parts.length > 0 ? parts.join(" ") : undefined;
 }
+
+/**
+ * Preset automático PhotoCraft para destacar embalagens sobrepostas ou sobre fundos escuros.
+ */
+export const PHOTOCRAFT_AUTO_HIGHLIGHT = {
+  photoDropShadow: true,
+  photoOuterGlow: true,
+  photoContrast: 108,
+  photoSaturate: 108,
+} as const;

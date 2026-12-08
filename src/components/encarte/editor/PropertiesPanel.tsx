@@ -42,6 +42,7 @@ import {
   Contrast,
 } from "lucide-react";
 import { EncarteProduct, ProductCustomStyle, CampaignGlobalStyle } from "@/types/encarte";
+import { PHOTOCRAFT_AUTO_HIGHLIGHT } from "@/lib/photocraft-styles";
 import {
   removePhotoBackgroundViaApi,
 } from "@/lib/encarte-semanal-photos";
@@ -873,6 +874,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                     onClick={() =>
                       onUpdateStyle({
                         photoDropShadow: false,
+                        photoOuterGlow: false,
                         photoStrokeWidth: 0,
                         photoBrightness: 100,
                         photoContrast: 100,
@@ -885,23 +887,48 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-2 gap-1.5">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="w-full h-7 text-[10px] font-bold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40"
+                  onClick={() => onUpdateStyle({ ...PHOTOCRAFT_AUTO_HIGHLIGHT })}
+                >
+                  <Sparkles className="w-3 h-3 mr-1" />
+                  Auto-Destaque PhotoCraft (Sombra + Brilho + Realce)
+                </Button>
+
+                <div className="grid grid-cols-3 gap-1">
                   <Button
                     type="button"
                     variant={customStyle.photoDropShadow ? "default" : "outline"}
                     size="sm"
-                    className="h-7 text-[10px] font-semibold"
+                    className="h-7 text-[10px] font-semibold px-1.5"
                     onClick={() =>
                       onUpdateStyle({ photoDropShadow: !customStyle.photoDropShadow })
                     }
                   >
-                    Sombra Projetada
+                    Sombra
+                  </Button>
+                  <Button
+                    type="button"
+                    variant={customStyle.photoOuterGlow ? "default" : "outline"}
+                    size="sm"
+                    className="h-7 text-[10px] font-semibold px-1.5"
+                    onClick={() =>
+                      onUpdateStyle({
+                        photoOuterGlow: !customStyle.photoOuterGlow,
+                        photoOuterGlowColor: customStyle.photoOuterGlowColor || "rgba(255, 255, 255, 0.78)",
+                      })
+                    }
+                  >
+                    Brilho Ext.
                   </Button>
                   <Button
                     type="button"
                     variant={(customStyle.photoStrokeWidth ?? 0) > 0 ? "default" : "outline"}
                     size="sm"
-                    className="h-7 text-[10px] font-semibold"
+                    className="h-7 text-[10px] font-semibold px-1.5"
                     onClick={() =>
                       onUpdateStyle({
                         photoStrokeWidth: (customStyle.photoStrokeWidth ?? 0) > 0 ? 0 : 3,

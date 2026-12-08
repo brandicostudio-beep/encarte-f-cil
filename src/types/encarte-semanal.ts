@@ -47,7 +47,11 @@ export interface EncarteSemanalProduct {
   offsetY?: number;              // Ajuste vertical em px
   overlapY?: number;              // Sobreposição sobre a barra inferior em px
   zIndex?: number;               // Ordem de camada (Trazer para frente / Enviar para trás)
+  isLocked?: boolean;            // Bloqueia o box contra alterações acidentais
+  isHidden?: boolean;            // Oculta o box na pré-visualização e exportação
   photoDropShadow?: boolean;     // Sombra projetada estilo PhotoCraft
+  photoOuterGlow?: boolean;      // Brilho externo para destacar sobre fundo escuro
+  photoOuterGlowColor?: string;  // Cor do brilho externo
   photoStrokeWidth?: number;     // Contorno na foto recortada (0-8 px)
   photoStrokeColor?: string;     // Cor do contorno (padrão #FFFFFF)
   photoBrightness?: number;      // Brilho % (padrão 100)

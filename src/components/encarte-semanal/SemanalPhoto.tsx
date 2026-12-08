@@ -12,16 +12,19 @@ export function SemanalPhoto({ product, src, index, count, width, height, intera
   const [draft, setDraft] = useState<EncarteSemanalProduct | null>(null);
   const gesture = useRef<{ x: number; y: number; zoom: number; width: number; resize: boolean; original: EncarteSemanalProduct; current: EncarteSemanalProduct } | null>(null);
   const bounds = semanalPhotoBounds(draft || product, index, count, width, height, aspect);
+  const canEdit = interactive && !product.isLocked;
   const photoFilter = buildPhotoCraftFilter({
     brightness: product.photoBrightness,
     contrast: product.photoContrast,
     saturate: product.photoSaturate,
     dropShadow: product.photoDropShadow,
+    outerGlow: product.photoOuterGlow,
+    outerGlowColor: product.photoOuterGlowColor,
     strokeWidth: product.photoStrokeWidth,
     strokeColor: product.photoStrokeColor,
   });
   const start = (event: React.PointerEvent<HTMLElement>, resize: boolean) => {
-    if (!interactive || !onChange) return;
+    if (!canEdit || !onChange) return;
     event.preventDefault(); event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
     const rect = event.currentTarget.closest('[data-testid="semanal-cell"]')?.getBoundingClientRect();
@@ -44,9 +47,20 @@ export function SemanalPhoto({ product, src, index, count, width, height, intera
   const finish = (cancel = false) => {
     const g = gesture.current;
     gesture.current = null; setDraft(null);
-    if (g && !cancel && g.current !== g.original) onChange?.(g.current);
+    if (g && !cancel && g.current !== g.original) {
+      const t = g.current.photoTransforms?.[index];
+      const overlapsNeighbor = t && (t.scale > 1.1 || Math.abs(t.x) > 12 || Math.abs(t.y) > 12);
+      const nextProduct: EncarteSemanalProduct = overlapsNeighbor
+        ? {
+            ...g.current,
+            zIndex: Math.max(g.current.zIndex ?? 10, 25),
+            photoDropShadow: g.current.photoDropShadow ?? true,
+          }
+        : g.current;
+      onChange?.(nextProduct);
+    }
   };
-  return <><div className={`absolute ${interactive ? "pointer-events-auto touch-none cursor-move" : "pointer-events-none"} ${selected ? "outline outline-ring" : ""}`}
+  return <><div className={`absolute ${canEdit ? "pointer-events-auto touch-none cursor-move" : "pointer-events-none"} ${selected ? "outline outline-ring" : ""}`}
     style={{ left: bounds.x, top: bounds.y, width: bounds.width, height: bounds.height, zIndex: 11 + index }}
     onPointerDown={e => start(e, false)} onPointerMove={move} onPointerUp={() => finish()} onPointerCancel={() => finish(true)}
     onClick={e => { if (selected) e.stopPropagation(); }} data-testid={`semanal-photo-${index}`}>
@@ -54,7 +68,7 @@ export function SemanalPhoto({ product, src, index, count, width, height, intera
       style={photoFilter ? { filter: photoFilter } : undefined}
       onLoad={e => { const img = e.currentTarget; if (img.naturalHeight) setAspect(img.naturalWidth / img.naturalHeight); }} />
   </div>
-    {selected && interactive && <Button variant="outline" size="icon" aria-label={`Redimensionar foto ${index + 1}`} title={`Redimensionar foto ${index + 1}`} className="absolute h-5 w-5 rounded-sm border-ring bg-background pointer-events-auto touch-none cursor-nwse-resize"
+    {selected && canEdit && <Button variant="outline" size="icon" aria-label={`Redimensionar foto ${index + 1}`} title={`Redimensionar foto ${index + 1}`} className="absolute h-5 w-5 rounded-sm border-ring bg-background pointer-events-auto touch-none cursor-nwse-resize"
       style={{ left: bounds.x - 8, top: bounds.y - 8, zIndex: 100 + index }}
       onPointerDown={e => start(e, true)} onPointerMove={move} onPointerUp={() => finish()} onPointerCancel={() => finish(true)} onClick={e => e.stopPropagation()} />}
   </>;

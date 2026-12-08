@@ -180,7 +180,7 @@ export async function renderEncarteSemanalPageToCanvas(
     }
 
     const product = products[i];
-    if (!product) continue;
+    if (!product || product.isHidden) continue;
 
     const insetX = 8;
     const barW = cell.width - insetX * 2;

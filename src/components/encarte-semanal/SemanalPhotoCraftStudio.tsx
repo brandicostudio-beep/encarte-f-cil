@@ -13,6 +13,9 @@ import {
   RotateCcw,
   Sparkles,
   Eye,
+  EyeOff,
+  Lock,
+  Unlock,
   X,
   Check,
   Image as ImageIcon,
@@ -632,6 +635,8 @@ interface LayersPanelProps {
   onSelectSlot: (idx: number) => void;
   onOpenRetouchSlot: (idx: number) => void;
   onArrangeLayer?: (action: "bringToFront" | "bringForward" | "sendBackward" | "sendToBack") => void;
+  onToggleHiddenSlot?: (idx: number) => void;
+  onToggleLockSlot?: (idx: number) => void;
   onClose: () => void;
 }
 
@@ -642,6 +647,8 @@ export const SemanalPhotoCraftLayersPanel: React.FC<LayersPanelProps> = ({
   onSelectSlot,
   onOpenRetouchSlot,
   onArrangeLayer,
+  onToggleHiddenSlot,
+  onToggleLockSlot,
   onClose,
 }) => {
   return (
@@ -722,7 +729,22 @@ export const SemanalPhotoCraftLayersPanel: React.FC<LayersPanelProps> = ({
                   : "bg-neutral-900/60 border-neutral-800/80 text-neutral-300 hover:border-neutral-700"
               }`}
             >
-              <Eye className="h-3 w-3 shrink-0 text-neutral-400" />
+              <button
+                type="button"
+                disabled={!p}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleHiddenSlot?.(idx);
+                }}
+                title={p?.isHidden ? "Mostrar camada" : "Ocultar camada"}
+                className="p-0.5 rounded hover:bg-neutral-800 text-neutral-400 hover:text-white disabled:opacity-30 shrink-0 cursor-pointer"
+              >
+                {p?.isHidden ? (
+                  <EyeOff className="h-3 w-3 text-rose-400" />
+                ) : (
+                  <Eye className="h-3 w-3 text-neutral-400" />
+                )}
+              </button>
               <div className="h-6 w-6 rounded bg-neutral-950 border border-neutral-800 flex items-center justify-center shrink-0 overflow-hidden">
                 {p?.image ? (
                   <img src={p.image} alt="" className="max-h-full max-w-full object-contain" />
@@ -741,6 +763,21 @@ export const SemanalPhotoCraftLayersPanel: React.FC<LayersPanelProps> = ({
                   {p ? p.description : "Vazio"}
                 </p>
               </div>
+              {p && onToggleLockSlot && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleLockSlot(idx);
+                  }}
+                  title={p.isLocked ? "Desbloquear box" : "Bloquear box contra edição acidental"}
+                  className={`p-1 rounded hover:bg-neutral-700 shrink-0 cursor-pointer ${
+                    p.isLocked ? "text-amber-400" : "text-neutral-500 hover:text-neutral-200"
+                  }`}
+                >
+                  {p.isLocked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
+                </button>
+              )}
               {p?.image && (
                 <button
                   type="button"

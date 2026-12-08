@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import React from "react";
 import { renderToString } from "react-dom/server";
-import { buildPhotoCraftFilter } from "@/lib/photocraft-styles";
+import { buildPhotoCraftFilter, PHOTOCRAFT_AUTO_HIGHLIGHT } from "@/lib/photocraft-styles";
 import { TransformBoundingBox } from "./editor/TransformBoundingBox";
 import { PreflightModalContent } from "./editor/PreflightModal";
 import { PropertiesPanel } from "./editor/PropertiesPanel";
@@ -920,7 +920,7 @@ describe("Correções de Edição Visual e Recursos Novos (Figma/Canva/Illustrat
     expect(filter).toContain("contrast(120%)");
     expect(filter).toContain("saturate(110%)");
     expect(filter).toContain("drop-shadow(3px 0 0 #FFFFFF)");
-    expect(filter).toContain("drop-shadow(0 6px 12px rgba(0, 0, 0, 0.42))");
+    expect(filter).toContain("drop-shadow(0 6px 12px rgba(0, 0, 0, 0.45))");
 
     const prod: EncarteProduct = {
       id: "photocraft-style-1",
@@ -950,5 +950,15 @@ describe("Correções de Edição Visual e Recursos Novos (Figma/Canva/Illustrat
     );
     expect(html).toContain("z-index:5");
     expect(html).toContain("brightness(115%)");
+
+    const autoFilter = buildPhotoCraftFilter({
+      brightness: 100,
+      contrast: PHOTOCRAFT_AUTO_HIGHLIGHT.photoContrast,
+      saturate: PHOTOCRAFT_AUTO_HIGHLIGHT.photoSaturate,
+      dropShadow: PHOTOCRAFT_AUTO_HIGHLIGHT.photoDropShadow,
+      outerGlow: PHOTOCRAFT_AUTO_HIGHLIGHT.photoOuterGlow,
+    });
+    expect(autoFilter).toContain("drop-shadow(0 0 10px rgba(255, 255, 255, 0.78))");
+    expect(autoFilter).toContain("contrast(108%)");
   });
 });

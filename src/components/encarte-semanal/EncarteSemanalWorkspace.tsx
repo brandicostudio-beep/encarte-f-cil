@@ -1166,6 +1166,29 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     pushHistoryState(updated);
   };
 
+  // Alternar visibilidade (Olho) e bloqueio (Cadeado) na camada do Encarte Semanal
+  const handleToggleSemanalHidden = (slotIdx: number) => {
+    const prod = getProductAtSlot(slotIdx);
+    if (!prod) return;
+    const updated = products.map((p) =>
+      p.id === prod.id ? { ...p, isHidden: !p.isHidden } : p
+    );
+    setProducts(updated);
+    saveEncarteSemanalProducts(updated);
+    pushHistoryState(updated);
+  };
+
+  const handleToggleSemanalLock = (slotIdx: number) => {
+    const prod = getProductAtSlot(slotIdx);
+    if (!prod) return;
+    const updated = products.map((p) =>
+      p.id === prod.id ? { ...p, isLocked: !p.isLocked } : p
+    );
+    setProducts(updated);
+    saveEncarteSemanalProducts(updated);
+    pushHistoryState(updated);
+  };
+
   // Atalhos internos estilo PhotoCraft (Ctrl+Z/Y/A/D/+/−/0, V/W/B/E/Z, Shift/Ctrl/Alt, Delete, Setas)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -2147,7 +2170,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                         key={product?.id || `slot-${currentPage}-${idx}`}
                         data-semanal-slot-idx={idx}
                         style={{ zIndex: isDragTarget ? 100 : (product?.zIndex ?? 10) }}
-                        className="group/slot relative"
+                        className={`group/slot relative ${product?.isHidden ? "opacity-20" : ""}`}
                         onClickCapture={(e) => {
                           if (e.ctrlKey || e.metaKey) {
                             e.stopPropagation();
@@ -2193,7 +2216,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                           setDragOverSlotIndex(null);
                         }}
                       >
-                        {product && (
+                        {product && !product.isLocked && (
                           <div
                             draggable
                             onDragStart={(e) => {
@@ -2408,6 +2431,8 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                       setRetouchModalOpen(true);
                     }}
                     onArrangeLayer={handleArrangeSemanalLayer}
+                    onToggleHiddenSlot={handleToggleSemanalHidden}
+                    onToggleLockSlot={handleToggleSemanalLock}
                     onClose={() => setShowLayersPanel(false)}
                   />
                 )}

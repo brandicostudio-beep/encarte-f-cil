@@ -248,6 +248,8 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
     contrast: cs.photoContrast,
     saturate: cs.photoSaturate,
     dropShadow: cs.photoDropShadow,
+    outerGlow: cs.photoOuterGlow,
+    outerGlowColor: cs.photoOuterGlowColor,
     strokeWidth: cs.photoStrokeWidth,
     strokeColor: cs.photoStrokeColor,
   });
