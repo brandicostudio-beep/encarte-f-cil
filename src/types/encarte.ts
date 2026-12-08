@@ -97,6 +97,7 @@ export interface ProductCustomStyle {
   stockOffsetY?: number;
   boxOffsetX?: number;        // Deslocamento fino dentro do box (-40 a 40 px)
   boxOffsetY?: number;
+  boxScale?: number;          // Escala proporcional do card inteiro (0.4 a 2.5)
 
   // Bloqueio de elemento contra edição/movimento acidental
   isLocked?: boolean;

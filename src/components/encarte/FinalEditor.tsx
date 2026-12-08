@@ -537,7 +537,17 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
     nameFontSize: number;
     boxOffsetX: number;
     boxOffsetY: number;
-    multiBoxes?: Record<string, { boxOffsetX: number; boxOffsetY: number }>;
+    boxScale: number;
+    multiBoxes?: Record<
+      string,
+      {
+        boxOffsetX: number;
+        boxOffsetY: number;
+        boxScale: number;
+        cardCenterX: number;
+        cardCenterY: number;
+      }
+    >;
   } | null>(null);
 
   const measureCurrentBoundingBox = useCallback(() => {
@@ -663,13 +673,40 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
     if (!selectedProductId && !isMulti) return;
 
     if (!transformStartRef.current && currentBoundingBox) {
-      const multiBoxes: Record<string, { boxOffsetX: number; boxOffsetY: number }> = {};
-      if (isMulti) {
+      const multiBoxes: Record<
+        string,
+        {
+          boxOffsetX: number;
+          boxOffsetY: number;
+          boxScale: number;
+          cardCenterX: number;
+          cardCenterY: number;
+        }
+      > = {};
+      if (isMulti && typeof document !== "undefined") {
+        const storyPageEl = document.getElementById(`story-page-editor-${activePage}`);
+        const pageRect = storyPageEl?.getBoundingClientRect();
+        const scaleX = pageRect && pageRect.width > 0 ? 1080 / pageRect.width : 1;
+        const scaleY = pageRect && pageRect.height > 0 ? 1920 / pageRect.height : 1;
+
         for (const pid of uniqueMultiIds) {
           const prod = products.find((p) => p.id === pid);
+          const cardEl = document.getElementById(`product-card-${pid}`);
+          const cr = cardEl?.getBoundingClientRect();
+          const cardCenterX =
+            cr && pageRect
+              ? (cr.left + cr.width / 2 - pageRect.left) * scaleX
+              : currentBoundingBox.x + currentBoundingBox.width / 2;
+          const cardCenterY =
+            cr && pageRect
+              ? (cr.top + cr.height / 2 - pageRect.top) * scaleY
+              : currentBoundingBox.y + currentBoundingBox.height / 2;
           multiBoxes[pid] = {
             boxOffsetX: prod?.customStyle?.boxOffsetX || 0,
             boxOffsetY: prod?.customStyle?.boxOffsetY || 0,
+            boxScale: prod?.customStyle?.boxScale ?? 1,
+            cardCenterX,
+            cardCenterY,
           };
         }
       }
@@ -681,6 +718,7 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
         nameFontSize: currentCustom.nameFontSize || 30,
         boxOffsetX: currentCustom.boxOffsetX || 0,
         boxOffsetY: currentCustom.boxOffsetY || 0,
+        boxScale: currentCustom.boxScale ?? 1,
         multiBoxes,
       };
     }
@@ -688,20 +726,26 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
     const start = transformStartRef.current;
     const baseBox = start?.box || currentBoundingBox;
 
-    // Multi-selection group move (with PhotoCraft Smart Guides snap to canvas center)
+    // Multi-selection group move & resize (with PhotoCraft Smart Guides snap to canvas center)
     if (isMulti && baseBox && start?.multiBoxes) {
-      let dx = newBox.x - baseBox.x;
-      let dy = newBox.y - baseBox.y;
+      const dwRatio = baseBox.width > 0 ? newBox.width / baseBox.width : 1;
+      const dhRatio = baseBox.height > 0 ? newBox.height / baseBox.height : 1;
+      const ratio = Math.abs(dwRatio - 1) >= Math.abs(dhRatio - 1) ? dwRatio : dhRatio;
+      const isResizing = Math.abs(ratio - 1) > 0.005;
+
+      const baseCenterX = baseBox.x + baseBox.width / 2;
+      const baseCenterY = baseBox.y + baseBox.height / 2;
+      let newCenterX = newBox.x + newBox.width / 2;
+      let newCenterY = newBox.y + newBox.height / 2;
+
       const guides: SnapGuide[] = [];
-      if (snapToGuides) {
-        const nextCenterX = baseBox.x + dx + baseBox.width / 2;
-        const nextCenterY = baseBox.y + dy + baseBox.height / 2;
-        if (Math.abs(nextCenterX - 540) <= 10) {
-          dx += Math.round(540 - nextCenterX);
+      if (!isResizing && snapToGuides) {
+        if (Math.abs(newCenterX - 540) <= 10) {
+          newCenterX = 540;
           guides.push({ type: "vertical", position: 540, label: "Centro H" });
         }
-        if (Math.abs(nextCenterY - 960) <= 10) {
-          dy += Math.round(960 - nextCenterY);
+        if (Math.abs(newCenterY - 960) <= 10) {
+          newCenterY = 960;
           guides.push({ type: "horizontal", position: 960, label: "Centro V" });
         }
       }
@@ -710,13 +754,25 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
       const multiSet = new Set(uniqueMultiIds);
       const updated = products.map((p) => {
         if (!multiSet.has(p.id)) return p;
-        const initial = start.multiBoxes![p.id] || { boxOffsetX: 0, boxOffsetY: 0 };
+        const initial = start.multiBoxes![p.id];
+        if (!initial) return p;
+        const relX = initial.cardCenterX - baseCenterX;
+        const relY = initial.cardCenterY - baseCenterY;
+        const targetCenterX = newCenterX + relX * ratio;
+        const targetCenterY = newCenterY + relY * ratio;
+        const cardDx = targetCenterX - initial.cardCenterX;
+        const cardDy = targetCenterY - initial.cardCenterY;
+        const nextScale = isResizing
+          ? Math.max(0.4, Math.min(2.5, Number((initial.boxScale * ratio).toFixed(2))))
+          : initial.boxScale;
+
         return {
           ...p,
           customStyle: {
             ...(p.customStyle || {}),
-            boxOffsetX: Math.round(initial.boxOffsetX + dx),
-            boxOffsetY: Math.round(initial.boxOffsetY + dy),
+            boxOffsetX: Math.round(initial.boxOffsetX + cardDx),
+            boxOffsetY: Math.round(initial.boxOffsetY + cardDy),
+            boxScale: nextScale,
             isCustomized: true,
           },
         };
@@ -756,10 +812,15 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
         nameFontSize: Math.max(12, Math.min(60, Math.round(baseSize * scale))),
       });
     } else if (baseBox) {
-      let dx = newBox.x - baseBox.x;
-      let dy = newBox.y - baseBox.y;
+      const dwRatio = baseBox.width > 0 ? newBox.width / baseBox.width : 1;
+      const dhRatio = baseBox.height > 0 ? newBox.height / baseBox.height : 1;
+      const ratio = Math.abs(dwRatio - 1) >= Math.abs(dhRatio - 1) ? dwRatio : dhRatio;
+      const isResizing = Math.abs(ratio - 1) > 0.005;
+
+      let dx = (newBox.x + newBox.width / 2) - (baseBox.x + baseBox.width / 2);
+      let dy = (newBox.y + newBox.height / 2) - (baseBox.y + baseBox.height / 2);
       const guides: SnapGuide[] = [];
-      if (snapToGuides) {
+      if (!isResizing && snapToGuides) {
         const nextCenterX = baseBox.x + dx + baseBox.width / 2;
         const nextCenterY = baseBox.y + dy + baseBox.height / 2;
         if (Math.abs(nextCenterX - 540) <= 10) {
@@ -774,9 +835,14 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
       setSmartGuides(guides);
       const baseX = start?.boxOffsetX ?? currentCustom.boxOffsetX ?? 0;
       const baseY = start?.boxOffsetY ?? currentCustom.boxOffsetY ?? 0;
+      const baseBoxScale = start?.boxScale ?? currentCustom.boxScale ?? 1;
+      const nextBoxScale = isResizing
+        ? Math.max(0.4, Math.min(2.5, Number((baseBoxScale * ratio).toFixed(2))))
+        : baseBoxScale;
       updateCustomStyle({
         boxOffsetX: Math.round(baseX + dx),
         boxOffsetY: Math.round(baseY + dy),
+        boxScale: nextBoxScale,
       });
     }
   };

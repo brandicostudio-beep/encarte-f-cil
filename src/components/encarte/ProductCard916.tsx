@@ -235,6 +235,13 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
   const photoOffsetY = cs.photoOffsetY ?? cs.imageOffsetY ?? 0;
   const boxOffsetX = cs.boxOffsetX || 0;
   const boxOffsetY = cs.boxOffsetY || 0;
+  const boxScale = cs.boxScale ?? 1;
+  const boxTransform =
+    boxOffsetX || boxOffsetY || boxScale !== 1
+      ? `${boxOffsetX || boxOffsetY ? `translate(${boxOffsetX}px, ${boxOffsetY}px)` : ""}${
+          boxScale !== 1 ? ` scale(${boxScale})` : ""
+        }`.trim()
+      : undefined;
 
   const isCustomized = Boolean(cs.isCustomized || Object.keys(cs).length > 0);
 
@@ -265,7 +272,8 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
           borderStyle: cs.borderWidth === 0 ? "none" : "solid",
           borderRadius: cs.boxRadius !== undefined ? `${cs.boxRadius}px` : "8px",
           fontFamily: effectiveFontFamily,
-          transform: boxOffsetX || boxOffsetY ? `translate(${boxOffsetX}px, ${boxOffsetY}px)` : undefined,
+          transform: boxTransform,
+          transformOrigin: boxScale !== 1 ? "center center" : undefined,
         }}
       >
         {/* Indicador de Personalizado */}
@@ -438,7 +446,8 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
         borderStyle: cs.borderWidth === 0 ? "none" : "solid",
         borderRadius: cs.boxRadius !== undefined ? `${cs.boxRadius}px` : "8px",
         fontFamily: effectiveFontFamily,
-        transform: boxOffsetX || boxOffsetY ? `translate(${boxOffsetX}px, ${boxOffsetY}px)` : undefined,
+        transform: boxTransform,
+        transformOrigin: boxScale !== 1 ? "center center" : undefined,
       }}
     >
       {/* Indicador de Personalizado */}

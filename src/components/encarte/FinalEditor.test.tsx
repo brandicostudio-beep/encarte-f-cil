@@ -874,4 +874,35 @@ describe("Correções de Edição Visual e Recursos Novos (Figma/Canva/Illustrat
     const ringMatches = html.match(/ring-4 ring-blue-500/g) || [];
     expect(ringMatches.length).toBe(2);
   });
+
+  it("Redimensionar Box: ProductCard916 aplica boxScale no transform do card", () => {
+    const prod: EncarteProduct = {
+      id: "scale-box-1",
+      code: "777",
+      name: "PRODUTO REDIMENSIONADO",
+      packaging: "1KG",
+      validity: "01/02/2027",
+      price: "15,00",
+      unit: "UND",
+      badge: "oferta",
+      image: "",
+      included: true,
+      customStyle: {
+        boxOffsetX: 12,
+        boxOffsetY: -8,
+        boxScale: 1.35,
+      },
+    };
+
+    const html = renderToString(
+      React.createElement(ProductCard916, {
+        product: prod,
+        index: 0,
+        store: DEFAULT_STORE,
+        perPage: 10,
+      })
+    );
+
+    expect(html).toContain("translate(12px, -8px) scale(1.35)");
+  });
 });
