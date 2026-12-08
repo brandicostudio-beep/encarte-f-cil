@@ -58,20 +58,6 @@ export const CESCOM_STANDARD_CATALOG: Array<{ code: string; description: string 
   },
   { code: "17585", description: "FERMENTO EM PÓ QUÍMICO DONA BENTA" },
   { code: "8501", description: "SUCO TP NECTAR 200ML E REFRESCO MARATÁ" },
-  { code: "23396", description: "PRODUTO CESCOM AGILE" },
-  { code: "19559", description: "PRODUTO CESCOM" },
-  { code: "12345", description: "MOLHO DE TOMATE ESPECIAL" },
-  { code: "7890", description: "ARROZ POLIDO TIPO 1" },
-  { code: "9001", description: "FEIJÃO CARIOCA ESPECIAL" },
-  { code: "11022", description: "CAFÉ TRADICIONAL A VÁCUO 500G" },
-  { code: "15540", description: "ÓLEO DE SOJA REFINADO PET 900ML" },
-  { code: "16200", description: "LEITE INTEGRAL UHT 1L" },
-  { code: "18300", description: "FARINHA DE TRIGO ESPECIAL 1KG" },
-  { code: "20100", description: "BISCOITO RECHEADO CHOCOLATE" },
-  { code: "22400", description: "SABONETE EM BARRA SUAVE" },
-  { code: "23500", description: "DETERGENTE LÍQUIDO CONCENTRADO" },
-  { code: "24800", description: "ÁGUA SANITÁRIA 1L" },
-  { code: "25900", description: "AMACIANTE DE ROUPAS 2L" },
 ];
 
 let knownProductsCache: { items: ProductSuggestion[]; timestamp: number } | null = null;
