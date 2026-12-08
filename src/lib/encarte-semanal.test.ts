@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import * as XLSX from "xlsx";
-import { lookupMasterProduct, lookupMasterPackaging } from "./cescom-master-catalog";
+import { lookupMasterProduct, lookupMasterPackaging, preloadMasterCatalog } from "./cescom-master-catalog";
 import {
   parseEncarteSemanalSpreadsheet,
 } from "./encarte-semanal-parser";
@@ -1212,6 +1212,7 @@ describe("Encarte Semanal - Regras de Negócio e Testes Obrigatórios", () => {
   });
 
   it("38. Busca no catálogo mestre Winthor por código, embalagem e abreviações (AMACIANTE <-> AMAC)", async () => {
+    await preloadMasterCatalog();
     const { searchProductSuggestions } = await import("./encarte-semanal-catalog");
     const product26380 = lookupMasterProduct("26380");
     expect(product26380).toBeDefined();

@@ -18,54 +18,116 @@ export default defineConfig({
         name: "proxy-image-dev-plugin",
         configureServer(server) {
           let localPalmIndex: Map<string, { filePath: string; isPng: boolean; suffixOrder: number }> | null = null;
+          let localPalmIndexPromise: Promise<Map<string, { filePath: string; isPng: boolean; suffixOrder: number }>> | null = null;
 
-          const getLocalPalmIndex = async () => {
-            if (localPalmIndex) return localPalmIndex;
-            const fs = await import("node:fs");
+          const getPalmCandidateDirs = async () => {
             const path = await import("node:path");
             const os = await import("node:os");
-            const index = new Map<string, { filePath: string; isPng: boolean; suffixOrder: number }>();
-            const candidates = [
+            return [
               process.env["LOCAL_PALM_DIR"],
+              "\\\\10.248.22.8\\Fotos_Palm",
               path.join(os.homedir(), "Desktop", "fotos"),
               path.join(os.homedir(), "Desktop", "Fotos_Palm"),
               path.join(os.homedir(), "Desktop", "Fotos_Palm", "fotos"),
             ].filter(Boolean) as string[];
+          };
 
-            const scanDir = (dir: string) => {
-              if (!fs.existsSync(dir)) return;
-              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-                const full = path.join(dir, entry.name);
-                if (entry.isDirectory()) {
-                  scanDir(full);
-                  continue;
+          const getLocalPalmIndex = async () => {
+            if (localPalmIndex) return localPalmIndex;
+            if (localPalmIndexPromise) return localPalmIndexPromise;
+
+            localPalmIndexPromise = (async () => {
+              const fs = await import("node:fs");
+              const path = await import("node:path");
+              const index = new Map<string, { filePath: string; isPng: boolean; suffixOrder: number }>();
+              const candidates = await getPalmCandidateDirs();
+
+              const scanDir = async (dir: string, depth = 0) => {
+                if (depth > 3) return;
+                let entries: any[];
+                try {
+                  entries = await fs.promises.readdir(dir, { withFileTypes: true });
+                } catch {
+                  return;
                 }
-                if (!/\.(png|jpe?g|webp)$/i.test(entry.name)) continue;
-                const match = entry.name.match(/^(\d+)(?:[-_](\d+))?/i);
-                if (!match) continue;
-                const rawCode = match[1].toLowerCase();
-                const stripped = String(parseInt(rawCode, 10));
-                const suffixOrder = match[2] ? parseInt(match[2], 10) : 0;
-                const isPng = /\.png$/i.test(entry.name);
+                for (const entry of entries) {
+                  const full = path.join(dir, entry.name);
+                  if (entry.isDirectory()) {
+                    await scanDir(full, depth + 1);
+                    continue;
+                  }
+                  if (!/\.(png|jpe?g|webp)$/i.test(entry.name)) continue;
+                  const match = entry.name.match(/^(\d+)(?:[-_](\d+))?/i);
+                  if (!match) continue;
+                  const rawCode = match[1].toLowerCase();
+                  const stripped = String(parseInt(rawCode, 10));
+                  const suffixOrder = match[2] ? parseInt(match[2], 10) : 0;
+                  const isPng = /\.png$/i.test(entry.name);
 
-                for (const key of [rawCode, stripped]) {
-                  const prev = index.get(key);
-                  if (
-                    !prev ||
-                    (isPng && !prev.isPng) ||
-                    (isPng === prev.isPng && suffixOrder < prev.suffixOrder)
-                  ) {
-                    index.set(key, { filePath: full, isPng, suffixOrder });
+                  for (const key of [rawCode, stripped]) {
+                    const prev = index.get(key);
+                    if (
+                      !prev ||
+                      (isPng && !prev.isPng) ||
+                      (isPng === prev.isPng && suffixOrder < prev.suffixOrder)
+                    ) {
+                      index.set(key, { filePath: full, isPng, suffixOrder });
+                    }
+                  }
+                }
+              };
+
+              for (const dir of candidates) {
+                await scanDir(dir);
+              }
+              localPalmIndex = index;
+              return index;
+            })();
+
+            return localPalmIndexPromise;
+          };
+
+          const resolvePalmPhotoFileFast = async (rawCodeInput: string) => {
+            const fs = await import("node:fs");
+            const path = await import("node:path");
+            const code = rawCodeInput.trim().toLowerCase();
+            if (!code) return null;
+            const stripped = /^\d+$/.test(code) ? String(parseInt(code, 10)) : code;
+
+            if (localPalmIndex) {
+              const cached = localPalmIndex.get(code) || localPalmIndex.get(stripped);
+              if (cached) return cached;
+            }
+
+            const candidates = await getPalmCandidateDirs();
+            const codeVariants = code === stripped ? [code] : [code, stripped];
+            const exts = [".png", ".jpg", ".jpeg", ".webp"];
+
+            for (const dir of candidates) {
+              for (const c of codeVariants) {
+                for (const ext of exts) {
+                  const candidatePath = path.join(dir, `${c}${ext}`);
+                  try {
+                    await fs.promises.access(candidatePath, fs.constants.R_OK);
+                    return { filePath: candidatePath, isPng: ext === ".png" };
+                  } catch {
+                    /* tenta próximo */
+                  }
+                }
+                for (const suffix of ["-1.png", "_1.png", "-1.jpg", "_1.jpg"]) {
+                  const candidatePath = path.join(dir, `${c}${suffix}`);
+                  try {
+                    await fs.promises.access(candidatePath, fs.constants.R_OK);
+                    return { filePath: candidatePath, isPng: suffix.endsWith(".png") };
+                  } catch {
+                    /* tenta próximo */
                   }
                 }
               }
-            };
-
-            for (const dir of candidates) {
-              scanDir(dir);
             }
-            localPalmIndex = index;
-            return index;
+
+            const idx = await getLocalPalmIndex();
+            return idx.get(code) || idx.get(stripped) || null;
           };
 
           server.middlewares.use(async (req, res, next) => {
@@ -286,11 +348,9 @@ export default defineConfig({
               try {
                 const fs = await import("node:fs");
                 const parsedUrl = new URL(req.url, "http://localhost");
-                const code = (parsedUrl.searchParams.get("code") || "").trim().toLowerCase();
-                const stripped = /^\d+$/.test(code) ? String(parseInt(code, 10)) : code;
-                const idx = await getLocalPalmIndex();
-                const hit = idx.get(code) || idx.get(stripped);
-                if (!hit || !fs.existsSync(hit.filePath)) {
+                const code = (parsedUrl.searchParams.get("code") || "").trim();
+                const hit = await resolvePalmPhotoFileFast(code);
+                if (!hit) {
                   res.statusCode = 404;
                   res.end("Not found");
                   return;
@@ -299,7 +359,7 @@ export default defineConfig({
                 res.setHeader("Content-Type", hit.isPng ? "image/png" : "image/jpeg");
                 res.setHeader("Access-Control-Allow-Origin", "*");
                 res.setHeader("Cache-Control", "public, max-age=86400");
-                res.end(fs.readFileSync(hit.filePath));
+                res.end(await fs.promises.readFile(hit.filePath));
               } catch (err: any) {
                 res.statusCode = 500;
                 res.end(err?.message || "Local Palm error");
@@ -315,23 +375,22 @@ export default defineConfig({
                   codes?: string[];
                 };
                 const codes = Array.isArray(body.codes) ? body.codes : [];
-                const idx = await getLocalPalmIndex();
                 const found: Record<string, string> = {};
-                for (const raw of codes) {
-                  const c = String(raw || "").trim();
-                  if (!c) continue;
-                  const lower = c.toLowerCase();
-                  const stripped = /^\d+$/.test(lower) ? String(parseInt(lower, 10)) : lower;
-                  const hit = idx.get(lower) || idx.get(stripped);
-                  if (hit && fs.existsSync(hit.filePath)) {
-                    const mime = hit.isPng ? "image/png" : "image/jpeg";
-                    const b64 = fs.readFileSync(hit.filePath).toString("base64");
-                    found[c] = `data:${mime};base64,${b64}`;
-                  }
-                }
+                await Promise.all(
+                  codes.map(async (raw) => {
+                    const c = String(raw || "").trim();
+                    if (!c) return;
+                    const hit = await resolvePalmPhotoFileFast(c);
+                    if (hit) {
+                      const mime = hit.isPng ? "image/png" : "image/jpeg";
+                      const b64 = (await fs.promises.readFile(hit.filePath)).toString("base64");
+                      found[c] = `data:${mime};base64,${b64}`;
+                    }
+                  })
+                );
                 res.statusCode = 200;
                 res.setHeader("Content-Type", "application/json");
-                res.end(JSON.stringify({ ok: true, totalIndexed: idx.size, found }));
+                res.end(JSON.stringify({ ok: true, totalIndexed: localPalmIndex?.size || Object.keys(found).length, found }));
               } catch (err: any) {
                 res.statusCode = 200;
                 res.end(JSON.stringify({ ok: false, found: {}, error: err?.message || "Batch error" }));

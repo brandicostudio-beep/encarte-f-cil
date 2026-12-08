@@ -24,7 +24,8 @@ import {
   sortProductsByValidityAsc,
 } from "@/lib/encarte-helpers";
 import { formatPrice, deriveSaleUnit, evaluateStockExpression, syncStockUnitWithSaleUnit, parsePackaging } from "@/lib/parse-product";
-import { lookupMasterPackaging } from "@/lib/cescom-master-catalog";
+import { lookupMasterPackaging, preloadMasterCatalog } from "@/lib/cescom-master-catalog";
+import { syncSemanalPhotosFromLocalPalmEndpoint } from "@/lib/encarte-semanal-photos";
 import { DESIGN_TOKENS } from "@/lib/design-tokens";
 import { autoTrimImageWhitespace } from "@/lib/image-normalizer";
 import {
@@ -964,6 +965,7 @@ function EncarteApp() {
 
     let cancelled = false;
     void (async () => {
+      await preloadMasterCatalog();
       const results = new Map<string, ReturnType<typeof parsePackaging>>();
       let cursor = 0;
       const workers = Array.from({ length: Math.min(4, uniqueCodes.length) }, async () => {
@@ -1019,6 +1021,55 @@ function EncarteApp() {
             unit: nextUnit,
             stock: nextStock,
           };
+        });
+        if (!changed) return prev;
+        try {
+          localStorage.setItem("encarte-products-v2", JSON.stringify(next));
+        } catch {
+          /* ignore */
+        }
+        return next;
+      });
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [products]);
+
+  const photoEnrichedCodesRef = useRef<Set<string>>(new Set());
+
+  // Completa fotos faltantes diretamente da pasta \\10.248.22.8\Fotos_Palm via /api/local-palm-batch
+  useEffect(() => {
+    if (typeof window === "undefined" || products.length === 0) return;
+    const missing = products.filter((p) => {
+      const cleanCode = String(p.code || "").split("-")[0].trim();
+      return (
+        cleanCode.length >= 2 &&
+        (!p.image || !p.image.trim()) &&
+        !photoEnrichedCodesRef.current.has(cleanCode)
+      );
+    });
+    if (missing.length === 0) return;
+
+    const uniqueCodes = Array.from(
+      new Set(missing.map((p) => String(p.code || "").split("-")[0].trim()))
+    );
+    uniqueCodes.forEach((c) => photoEnrichedCodesRef.current.add(c));
+
+    let cancelled = false;
+    void (async () => {
+      const palmMap = await syncSemanalPhotosFromLocalPalmEndpoint(uniqueCodes);
+      if (cancelled || palmMap.size === 0) return;
+      setProducts((prev) => {
+        let changed = false;
+        const next = prev.map((p) => {
+          if (p.image && p.image.trim()) return p;
+          const cleanCode = String(p.code || "").split("-")[0].trim().toLowerCase();
+          const img = palmMap.get(cleanCode);
+          if (!img) return p;
+          changed = true;
+          return { ...p, image: img };
         });
         if (!changed) return prev;
         try {

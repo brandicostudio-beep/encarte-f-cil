@@ -11,6 +11,8 @@ import {
   importCescomCatalogFromText,
   saveItemsToPersistedCescomCatalog,
   getLastCescomSearchStatus,
+  preloadMasterCatalog,
+  getMasterCatalogCount,
   extractProductGramatura,
   extractSingleUnitVolumeLabel,
   type ProductSuggestion,
@@ -173,6 +175,12 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
   const fileInputRef = useRef<HTMLInputElement>(null);
   const secFileInputRef = useRef<HTMLInputElement>(null);
   const catalogFileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    void preloadMasterCatalog().then(() => {
+      setCatalogVersion((v) => v + 1);
+    });
+  }, []);
   const containerRef = useRef<HTMLDivElement>(null);
   const [isSyncingCatalog, setIsSyncingCatalog] = useState(false);
   const [catalogSyncMsg, setCatalogSyncMsg] = useState<string | null>(null);
@@ -645,12 +653,20 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
     setDescription(suggestion.description);
     setShowSuggestions(false);
 
-    // Puxa a foto priorizando cache local instantâneo > Pasta Local > Google Drive > site Cescom
+    // Puxa a foto priorizando cache local instantâneo > Pasta Local (\\10.248.22.8\Fotos_Palm) > Google Drive > site Cescom
     setIsLoadingPhoto(true);
     let photo =
       findLocalOrCachedPhotoForCode(suggestion.code) ||
-      (await fetchLocalFolderHandlePhotoForCode(suggestion.code)) ||
-      (await fetchSingleDrivePhotoForCode(suggestion.code));
+      (await fetchLocalFolderHandlePhotoForCode(suggestion.code));
+
+    if (!photo) {
+      const localPalmMap = await syncSemanalPhotosFromLocalPalmEndpoint([suggestion.code]);
+      photo = localPalmMap.get(suggestion.code.trim().toLowerCase());
+    }
+
+    if (!photo) {
+      photo = await fetchSingleDrivePhotoForCode(suggestion.code);
+    }
 
     if (!photo) {
       photo = resolveBestPhotoForCode(suggestion.code, suggestion.image);
@@ -700,11 +716,19 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
     setShowSecSuggestions(false);
     setIsLoadingPhoto(true);
 
-    // Puxa a foto priorizando cache local instantâneo > Pasta Local > Google Drive > site Cescom
+    // Puxa a foto priorizando cache local instantâneo > Pasta Local (\\10.248.22.8\Fotos_Palm) > Google Drive > site Cescom
     let photo =
       findLocalOrCachedPhotoForCode(suggestion.code) ||
-      (await fetchLocalFolderHandlePhotoForCode(suggestion.code)) ||
-      (await fetchSingleDrivePhotoForCode(suggestion.code));
+      (await fetchLocalFolderHandlePhotoForCode(suggestion.code));
+
+    if (!photo) {
+      const localPalmMap = await syncSemanalPhotosFromLocalPalmEndpoint([suggestion.code]);
+      photo = localPalmMap.get(suggestion.code.trim().toLowerCase());
+    }
+
+    if (!photo) {
+      photo = await fetchSingleDrivePhotoForCode(suggestion.code);
+    }
 
     if (!photo) {
       photo = resolveBestPhotoForCode(suggestion.code, suggestion.image);
@@ -1470,7 +1494,7 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
           >
             <div className="px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wider text-amber-400/80 bg-black/60 flex items-center justify-between gap-1 sticky top-0 z-10">
               <span className="truncate">
-                Sugestões ({suggestions.length}) • Catálogo: {getAllKnownProducts().length + catalogVersion * 0} itens
+                Sugestões ({suggestions.length}) • Catálogo: {getMasterCatalogCount() + getAllKnownProducts().length + catalogVersion * 0} itens
               </span>
               <div className="flex items-center gap-1 shrink-0">
                 <button

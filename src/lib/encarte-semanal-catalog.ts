@@ -11,9 +11,17 @@
 
 import { getActiveSnapshot, loadSnapshotsList } from "./painel-validade-storage";
 import { correctPortugueseSpelling } from "./pt-br-spellcheck";
-import { findKnownPhotoForCode } from "./encarte-semanal-photos";
+import { findKnownPhotoForCode, getLocalPalmPhotoApiUrl } from "./encarte-semanal-photos";
 import { extractGenericBaseName } from "./colecoes-similarity";
-import { expandWinthorSearchAliases, getMasterCatalogEntries } from "./cescom-master-catalog";
+import {
+  expandWinthorSearchAliases,
+  getMasterCatalogCount,
+  lookupMasterProduct,
+  preloadMasterCatalog,
+  searchMasterCatalog,
+} from "./cescom-master-catalog";
+
+export { preloadMasterCatalog, getMasterCatalogCount };
 import type { EncarteSemanalProduct } from "@/types/encarte-semanal";
 
 export interface ProductSuggestion {
@@ -259,21 +267,6 @@ export function getAllKnownProducts(): ProductSuggestion[] {
     }
   }
 
-  // Inclui catálogo mestre da planilha Winthor (CODPROD, PRODUTOS, EMBALAGEM)
-  for (const entry of getMasterCatalogEntries()) {
-    const existing = map.get(entry.code);
-    if (!existing) {
-      map.set(entry.code, {
-        code: entry.code,
-        description: entry.description.toUpperCase(),
-        packaging: entry.packaging || undefined,
-        source: "planilha",
-      });
-    } else if (!existing.packaging && entry.packaging) {
-      existing.packaging = entry.packaging;
-    }
-  }
-
   const result = Array.from(map.values());
   knownProductsCache = { items: result, timestamp: now };
   return result;
@@ -343,10 +336,25 @@ export function searchProductSuggestions(query: string, limit = 8): ProductSugge
     ...tokenDescMatches,
   ];
 
-  // Garante que cada item tenha sua foto resolvida
+  // Complementa com busca direta no índice pré-normalizado do catálogo mestre (24.8k itens, O(1) sem travar)
+  const seenCodes = new Set(combined.map((item) => item.code.trim()));
+  const masterHits = searchMasterCatalog(rawQuery, limit);
+  for (const hit of masterHits) {
+    if (seenCodes.has(hit.code)) continue;
+    seenCodes.add(hit.code);
+    combined.push({
+      code: hit.code,
+      description: hit.description,
+      packaging: hit.packaging || undefined,
+      source: "planilha",
+    });
+  }
+
+  // Garante que cada item tenha sua foto resolvida (prioridade: cache/Drive -> servidor local \\10.248.22.8\Fotos_Palm)
   return combined.slice(0, limit).map((item) => ({
     ...item,
-    image: item.image || findKnownPhotoForCode(item.code),
+    packaging: item.packaging || lookupMasterProduct(item.code)?.packaging || undefined,
+    image: item.image || findKnownPhotoForCode(item.code) || getLocalPalmPhotoApiUrl(item.code),
   }));
 }
 
@@ -719,7 +727,19 @@ export function lookupProductByCode(code: string): ProductSuggestion {
   if (found) {
     return {
       ...found,
+      packaging: found.packaging || lookupMasterProduct(cleanCode)?.packaging || undefined,
       image: found.image || resolvedPhoto,
+    };
+  }
+
+  const master = lookupMasterProduct(cleanCode);
+  if (master) {
+    return {
+      code: master.code,
+      description: master.description,
+      packaging: master.packaging || undefined,
+      image: resolvedPhoto,
+      source: "planilha",
     };
   }
 

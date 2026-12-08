@@ -379,6 +379,13 @@ export function matchPhotosWithSemanalProducts(
   };
 }
 
+export function getLocalPalmPhotoApiUrl(code: string): string | undefined {
+  if (typeof window === "undefined") return undefined;
+  const cleanCode = String(code || "").trim();
+  if (!cleanCode) return undefined;
+  return `/api/local-palm-photo?code=${encodeURIComponent(cleanCode)}`;
+}
+
 /**
  * Tenta encontrar automaticamente uma foto para o código seguindo a ordem estrita de prioridade:
  * 1. (Máxima) Pasta Local conectada (Fotos_Palm)
