@@ -167,6 +167,7 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
   const containerRef = useRef<HTMLDivElement>(null);
   const activeSlotRef = useRef(cellIndex);
   activeSlotRef.current = cellIndex;
+  const lastManualApplyRef = useRef<{ slot: number; ts: number } | null>(null);
 
   // Foco automático no input de código ao abrir ou trocar de box
   useEffect(() => {
@@ -683,6 +684,7 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
   const handleApplyManualCode = async (advanceToNextSlot = false) => {
     const shouldAdvance = advanceToNextSlot === true;
     if (!codeQuery.trim()) return;
+    lastManualApplyRef.current = { slot: cellIndex, ts: Date.now() };
 
     const trimmed = codeQuery.trim();
     const parts = trimmed.split(/[/,]+/).map((p) => p.trim()).filter(Boolean);
@@ -1329,8 +1331,15 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
               const blurIsPrincipal = Boolean(product?.isPrincipal);
               setTimeout(() => {
                 setShowSuggestions(false);
-                // Só aplica se continuar no MESMO box (evita gravar dados/foto em outro box ao trocar de seleção)
+                // Só aplica se continuar no MESMO box e não tiver acabado de aplicar via Enter
                 if (activeSlotRef.current !== blurSlot) return;
+                if (
+                  lastManualApplyRef.current &&
+                  lastManualApplyRef.current.slot === blurSlot &&
+                  Date.now() - lastManualApplyRef.current.ts < 500
+                ) {
+                  return;
+                }
                 if (blurIsPrincipal) return;
                 const normBlur = normCodes(blurCode);
                 const primaryOnly = normBlur.split("/")[0];

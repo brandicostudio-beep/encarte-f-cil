@@ -1006,45 +1006,56 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     absorbProductIds?: string[]
   ) => {
     const targetGlobalIndex = getSemanalPageStartOffset(gridConfig, currentPage) + slotIdx;
-    const existingAtSlot = getProductAtSlot(slotIdx);
-    const productWithSlot: EncarteSemanalProduct = {
-      ...updated,
-      pageIndex: currentPage,
-      pageSlotIndex: slotIdx,
-      slotIndex: targetGlobalIndex,
-    };
+    const pGrid = getSemanalPageGridConfig(gridConfig, currentPage);
+    const totalSlots = pGrid.itemsPerPage || 20;
+    const absorbSet = new Set((absorbProductIds || []).filter((id) => id && id !== updated.id));
 
-    const copy = [...products];
-    const existingIdx = copy.findIndex(
-      (p) =>
-        (p.pageIndex === currentPage && p.pageSlotIndex === slotIdx) ||
-        (existingAtSlot && p.id === existingAtSlot.id) ||
-        p.id === updated.id
-    );
+    let committedProducts: EncarteSemanalProduct[] = [];
+    setProducts((prev) => {
+      const prevPages = paginateEncarteSemanalProducts(prev, gridConfig.itemsPerPage || 20).pages;
+      const existingAtSlot =
+        resolveSemanalPageSlotProducts(prev, gridConfig, currentPage, prevPages[currentPage - 1] || [], totalSlots)[slotIdx] ??
+        null;
 
-    if (existingIdx >= 0) {
-      copy[existingIdx] = productWithSlot;
-    } else {
-      copy.push(productWithSlot);
+      const productWithSlot: EncarteSemanalProduct = {
+        ...updated,
+        pageIndex: currentPage,
+        pageSlotIndex: slotIdx,
+        slotIndex: targetGlobalIndex,
+      };
+
+      const copy = [...prev];
+      const existingIdx = copy.findIndex(
+        (p) =>
+          (p.pageIndex === currentPage && p.pageSlotIndex === slotIdx) ||
+          (existingAtSlot && p.id === existingAtSlot.id) ||
+          p.id === updated.id
+      );
+
+      if (existingIdx >= 0) {
+        copy[existingIdx] = productWithSlot;
+      } else {
+        copy.push(productWithSlot);
+      }
+
+      const deduped = copy.filter(
+        (p, idx) =>
+          !absorbSet.has(p.id) &&
+          (idx === existingIdx ||
+            (existingIdx < 0 && idx === copy.length - 1) ||
+            !(
+              (p.pageIndex === currentPage && p.pageSlotIndex === slotIdx) ||
+              p.id === productWithSlot.id
+            ))
+      );
+
+      committedProducts = absorbSet.size > 0 ? compactPageSlots(deduped, gridConfig) : deduped;
+      saveEncarteSemanalProducts(committedProducts);
+      return committedProducts;
+    });
+    if (committedProducts.length > 0) {
+      pushHistoryState(committedProducts);
     }
-
-    const absorbSet = new Set((absorbProductIds || []).filter((id) => id && id !== productWithSlot.id));
-    const deduped = copy.filter(
-      (p, idx) =>
-        !absorbSet.has(p.id) &&
-        (idx === existingIdx ||
-          (existingIdx < 0 && idx === copy.length - 1) ||
-          !(
-            (p.pageIndex === currentPage && p.pageSlotIndex === slotIdx) ||
-            p.id === productWithSlot.id
-          ))
-    );
-
-    const finalProducts = absorbSet.size > 0 ? compactPageSlots(deduped, gridConfig) : deduped;
-
-    setProducts(finalProducts);
-    saveEncarteSemanalProducts(finalProducts);
-    pushHistoryState(finalProducts);
   };
 
   const handlePatchProductById = (productId: string, patch: Partial<EncarteSemanalProduct>) => {
@@ -1109,32 +1120,47 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     const pageOffset = getSemanalPageStartOffset(gridConfig, currentPage);
     const globalFrom = pageOffset + fromSlotIdx;
     const globalTo = pageOffset + toSlotIdx;
+    const pGrid = getSemanalPageGridConfig(gridConfig, currentPage);
+    const totalSlots = pGrid.itemsPerPage || 20;
 
-    const prodFrom = getProductAtSlot(fromSlotIdx);
-    const prodTo = getProductAtSlot(toSlotIdx);
+    let swappedProducts: EncarteSemanalProduct[] | null = null;
+    setProducts((prev) => {
+      const prevPages = paginateEncarteSemanalProducts(prev, gridConfig.itemsPerPage || 20).pages;
+      const resolved = resolveSemanalPageSlotProducts(
+        prev,
+        gridConfig,
+        currentPage,
+        prevPages[currentPage - 1] || [],
+        totalSlots
+      );
+      const prodFrom = resolved[fromSlotIdx] ?? null;
+      const prodTo = resolved[toSlotIdx] ?? null;
+      if (!prodFrom && !prodTo) return prev;
 
-    if (!prodFrom && !prodTo) return;
+      const copy = [...prev];
+      const idxA = prodFrom ? copy.findIndex((p) => p.id === prodFrom.id) : -1;
+      const idxB = prodTo ? copy.findIndex((p) => p.id === prodTo.id) : -1;
 
-    const copy = [...products];
-    const idxA = prodFrom ? copy.findIndex((p) => p.id === prodFrom.id) : -1;
-    const idxB = prodTo ? copy.findIndex((p) => p.id === prodTo.id) : -1;
+      if (idxA >= 0 && idxB >= 0) {
+        const temp = copy[idxA];
+        copy[idxA] = { ...copy[idxB], pageIndex: currentPage, pageSlotIndex: fromSlotIdx, slotIndex: globalFrom };
+        copy[idxB] = { ...temp, pageIndex: currentPage, pageSlotIndex: toSlotIdx, slotIndex: globalTo };
+      } else if (idxA >= 0 && idxB < 0) {
+        copy[idxA] = { ...copy[idxA], pageIndex: currentPage, pageSlotIndex: toSlotIdx, slotIndex: globalTo };
+      } else if (idxA < 0 && idxB >= 0) {
+        copy[idxB] = { ...copy[idxB], pageIndex: currentPage, pageSlotIndex: fromSlotIdx, slotIndex: globalFrom };
+      }
 
-    if (idxA >= 0 && idxB >= 0) {
-      const temp = copy[idxA];
-      copy[idxA] = { ...copy[idxB], pageIndex: currentPage, pageSlotIndex: fromSlotIdx, slotIndex: globalFrom };
-      copy[idxB] = { ...temp, pageIndex: currentPage, pageSlotIndex: toSlotIdx, slotIndex: globalTo };
-    } else if (idxA >= 0 && idxB < 0) {
-      copy[idxA] = { ...copy[idxA], pageIndex: currentPage, pageSlotIndex: toSlotIdx, slotIndex: globalTo };
-    } else if (idxA < 0 && idxB >= 0) {
-      copy[idxB] = { ...copy[idxB], pageIndex: currentPage, pageSlotIndex: fromSlotIdx, slotIndex: globalFrom };
+      swappedProducts = copy;
+      saveEncarteSemanalProducts(copy);
+      return copy;
+    });
+
+    if (swappedProducts) {
+      pushHistoryState(swappedProducts);
+      setExportMessage(`↔️ Box ${fromSlotIdx + 1} e Box ${toSlotIdx + 1} invertidos com sucesso!`);
+      setTimeout(() => setExportMessage(null), 3000);
     }
-
-    setProducts(copy);
-    saveEncarteSemanalProducts(copy);
-    pushHistoryState(copy);
-
-    setExportMessage(`↔️ Box ${fromSlotIdx + 1} e Box ${toSlotIdx + 1} invertidos com sucesso!`);
-    setTimeout(() => setExportMessage(null), 3000);
   };
 
   // Ordem de camadas estilo PhotoCraft (Trazer para frente / Avançar / Recuar / Enviar para trás)
@@ -2521,6 +2547,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                   {inspectorOpen && selectedSlotIndex !== null && gridCells[selectedSlotIndex] ? (
                     <div className="max-h-[520px] overflow-y-auto">
                       <EncarteSemanalInArtEditor
+                        key={`slot-editor-${currentPage}-${selectedSlotIndex}`}
                         cell={gridCells[selectedSlotIndex]}
                         product={getProductAtSlot(selectedSlotIndex)}
                         cellIndex={selectedSlotIndex}
