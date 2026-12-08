@@ -110,9 +110,11 @@ export function calculateEncarteSemanalBackdropRect(
   const targetCount =
     typeof gridConfig.backdropBoxCount === "number" && gridConfig.backdropBoxCount > 0
       ? Math.min(cells.length, gridConfig.backdropBoxCount)
+      : cells.length > 0
+      ? cells.length
       : typeof activeBoxesCount === "number" && activeBoxesCount > 0
-      ? Math.min(cells.length, activeBoxesCount)
-      : cells.length;
+      ? activeBoxesCount
+      : 0;
 
   if (!autoFit || cells.length === 0 || targetCount <= 0) {
     return {

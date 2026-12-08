@@ -2183,20 +2183,35 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                     );
                     if (!backdrop) return null;
                     return (
-                      <div
-                        data-testid="semanal-backdrop-rect"
-                        className="absolute pointer-events-none select-none"
-                        style={{
-                          left: `${backdrop.x}px`,
-                          top: `${backdrop.y}px`,
-                          width: `${backdrop.width}px`,
-                          height: `${backdrop.height}px`,
-                          backgroundColor: backdrop.color,
-                          opacity: backdrop.opacity,
-                          borderRadius: `${backdrop.radius}px`,
-                          zIndex: 2,
-                        }}
-                      />
+                      <>
+                        {/* Limpa o retângulo bordô fixo do template PNG para respeitar o tamanho/cor definidos */}
+                        <div
+                          className="absolute pointer-events-none select-none"
+                          style={{
+                            left: `${Math.max(0, currentPageGridConfig.xStart - 12)}px`,
+                            top: `${Math.max(0, currentPageGridConfig.yStart - 12)}px`,
+                            width: `${currentPageGridConfig.xEnd - currentPageGridConfig.xStart + 24}px`,
+                            height: `${currentPageGridConfig.yEnd - currentPageGridConfig.yStart + 24}px`,
+                            backgroundColor: "#0a0204",
+                            borderRadius: `${backdrop.radius}px`,
+                            zIndex: 1,
+                          }}
+                        />
+                        <div
+                          data-testid="semanal-backdrop-rect"
+                          className="absolute pointer-events-none select-none"
+                          style={{
+                            left: `${backdrop.x}px`,
+                            top: `${backdrop.y}px`,
+                            width: `${backdrop.width}px`,
+                            height: `${backdrop.height}px`,
+                            backgroundColor: backdrop.color,
+                            opacity: backdrop.opacity,
+                            borderRadius: `${backdrop.radius}px`,
+                            zIndex: 2,
+                          }}
+                        />
+                      </>
                     );
                   })()}
 

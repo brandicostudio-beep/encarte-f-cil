@@ -657,7 +657,7 @@ export const SemanalPhotoCraftLayersPanel: React.FC<LayersPanelProps> = ({
 }) => {
   return (
     <div
-      className="w-full bg-[#1b1b1e] border border-neutral-800 rounded-lg p-2.5 flex flex-col gap-2 max-h-[320px] overflow-y-auto"
+      className="w-full bg-[#1b1b1e] border border-neutral-800 rounded-lg p-2.5 flex flex-col gap-2"
       data-testid="semanal-photocraft-layers"
     >
       <div className="flex items-center justify-between border-b border-neutral-800 pb-1.5">
@@ -714,7 +714,149 @@ export const SemanalPhotoCraftLayersPanel: React.FC<LayersPanelProps> = ({
         </div>
       </div>
 
-      <div className="space-y-1 text-[11px]">
+      {/* Camadas Fixas de Fundo e Barra (sempre visíveis no topo sem precisar rolar) */}
+      {onUpdateBackdrop && (
+        <div className="space-y-1.5 text-[11px] shrink-0">
+          <div
+            data-testid="semanal-layer-backdrop"
+            className={`px-2 py-1.5 rounded border space-y-1.5 ${
+              gridConfig?.backdropEnabled
+                ? "bg-purple-950/30 border-purple-500/50 text-neutral-100"
+                : "bg-neutral-900/70 border-neutral-800 text-neutral-300"
+            }`}
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateBackdrop({
+                      backdropEnabled: !gridConfig?.backdropEnabled,
+                      backdropColor: gridConfig?.backdropColor || "#3D060E",
+                      backdropAutoFit: gridConfig?.backdropAutoFit ?? true,
+                    })
+                  }
+                  title={
+                    gridConfig?.backdropEnabled
+                      ? "Ocultar retângulo de fundo"
+                      : "Ativar retângulo de fundo personalizado"
+                  }
+                  className="p-0.5 rounded hover:bg-neutral-800 cursor-pointer shrink-0"
+                >
+                  {gridConfig?.backdropEnabled ? (
+                    <Eye className="h-3 w-3 text-purple-300" />
+                  ) : (
+                    <EyeOff className="h-3 w-3 text-neutral-500" />
+                  )}
+                </button>
+                <span className="font-bold truncate text-[10.5px]">
+                  Retângulo Fundo ({gridConfig?.backdropBoxCount ?? totalSlots} boxes)
+                </span>
+              </div>
+
+              <input
+                type="color"
+                value={gridConfig?.backdropColor || "#3D060E"}
+                onChange={(e) =>
+                  onUpdateBackdrop({
+                    backdropEnabled: true,
+                    backdropColor: e.target.value,
+                  })
+                }
+                title="Escolher cor do retângulo de fundo"
+                className="h-4 w-5 rounded border border-neutral-700 bg-transparent cursor-pointer p-0 shrink-0"
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-1 text-[9.5px]">
+              <div className="flex items-center gap-1">
+                {["#3D060E", "#200408", "#111827", "#FFFFFF", "#1E3A8A"].map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() =>
+                      onUpdateBackdrop({
+                        backdropEnabled: true,
+                        backdropColor: c,
+                      })
+                    }
+                    title={`Cor ${c}`}
+                    className={`w-3.5 h-3.5 rounded-xs border cursor-pointer ${
+                      (gridConfig?.backdropColor || "#3D060E").toUpperCase() === c
+                        ? "ring-1 ring-white border-white"
+                        : "border-neutral-600"
+                    }`}
+                    style={{ backgroundColor: c }}
+                  />
+                ))}
+              </div>
+
+              <div className="flex items-center gap-1">
+                <span className="text-neutral-400">Boxes:</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={totalSlots}
+                  placeholder={`Auto (${totalSlots})`}
+                  value={gridConfig?.backdropBoxCount ?? ""}
+                  onChange={(e) => {
+                    const raw = e.target.value.trim();
+                    onUpdateBackdrop({
+                      backdropEnabled: true,
+                      backdropAutoFit: true,
+                      backdropBoxCount:
+                        raw === ""
+                          ? undefined
+                          : Math.max(1, Math.min(totalSlots, Number(raw) || totalSlots)),
+                    });
+                  }}
+                  title="Quantidade de boxes para calcular a área do retângulo (vazio = segue Boxes da página)"
+                  className="w-14 h-5 rounded bg-neutral-950 border border-neutral-700 px-1 text-center text-[10px] text-white"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div
+            data-testid="semanal-layer-bar"
+            className="px-2 py-1.5 rounded border bg-neutral-900/70 border-neutral-800 text-neutral-300 flex items-center justify-between gap-1.5"
+          >
+            <span className="font-bold truncate text-[10.5px]">
+              Barra Descrição (Geral)
+            </span>
+            <div className="flex items-center gap-1 shrink-0">
+              {["#F6E0A6", "#FFFFFF", "#FFE600", "#E30613"].map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  title={`Cor geral da barra ${c}`}
+                  onClick={() =>
+                    onUpdateBackdrop({
+                      barColor: c,
+                      barTextColor: c === "#E30613" ? "#FFFFFF" : c === "#FFE600" ? "#111827" : "#7A0D12",
+                    })
+                  }
+                  className={`w-3.5 h-3.5 rounded-xs border cursor-pointer ${
+                    (gridConfig?.barColor || "#F6E0A6").toUpperCase() === c
+                      ? "ring-1 ring-white border-white"
+                      : "border-neutral-600"
+                  }`}
+                  style={{ backgroundColor: c }}
+                />
+              ))}
+              <input
+                type="color"
+                value={gridConfig?.barColor || "#F6E0A6"}
+                onChange={(e) => onUpdateBackdrop({ barColor: e.target.value })}
+                title="Escolher cor geral da barra de descrição"
+                className="h-4 w-5 rounded border border-neutral-700 bg-transparent cursor-pointer p-0"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="space-y-1 text-[11px] max-h-[240px] overflow-y-auto pr-0.5">
         <div className="flex items-center gap-2 px-2 py-1.5 rounded bg-neutral-900/70 border border-neutral-800 text-neutral-400">
           <Eye className="h-3 w-3 text-neutral-500" />
           <span className="truncate font-semibold">Rodapé da Oferta</span>
@@ -798,151 +940,6 @@ export const SemanalPhotoCraftLayersPanel: React.FC<LayersPanelProps> = ({
             </div>
           );
         })}
-
-        {/* Camada editável da Barra de Descrição Global (padrão #F6E0A6) */}
-        {onUpdateBackdrop && (
-          <div
-            data-testid="semanal-layer-bar"
-            className="px-2 py-1.5 rounded border bg-neutral-900/70 border-neutral-800 text-neutral-300 flex items-center justify-between gap-1.5"
-          >
-            <span className="font-bold truncate text-[10.5px]">
-              Barra Descrição (Geral)
-            </span>
-            <div className="flex items-center gap-1 shrink-0">
-              {["#F6E0A6", "#FFFFFF", "#FFE600", "#E30613"].map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  title={`Cor geral da barra ${c}`}
-                  onClick={() =>
-                    onUpdateBackdrop({
-                      barColor: c,
-                      barTextColor: c === "#E30613" ? "#FFFFFF" : c === "#FFE600" ? "#111827" : "#7A0D12",
-                    })
-                  }
-                  className={`w-3.5 h-3.5 rounded-xs border cursor-pointer ${
-                    (gridConfig?.barColor || "#F6E0A6").toUpperCase() === c
-                      ? "ring-1 ring-white border-white"
-                      : "border-neutral-600"
-                  }`}
-                  style={{ backgroundColor: c }}
-                />
-              ))}
-              <input
-                type="color"
-                value={gridConfig?.barColor || "#F6E0A6"}
-                onChange={(e) => onUpdateBackdrop({ barColor: e.target.value })}
-                title="Escolher cor geral da barra de descrição"
-                className="h-4 w-5 rounded border border-neutral-700 bg-transparent cursor-pointer p-0"
-              />
-            </div>
-          </div>
-        )}
-
-        {/* Camada editável do Retângulo de Fundo (atrás dos boxes) */}
-        {onUpdateBackdrop && (
-          <div
-            data-testid="semanal-layer-backdrop"
-            className={`px-2 py-1.5 rounded border space-y-1.5 ${
-              gridConfig?.backdropEnabled
-                ? "bg-purple-950/30 border-purple-500/50 text-neutral-100"
-                : "bg-neutral-900/70 border-neutral-800 text-neutral-300"
-            }`}
-          >
-            <div className="flex items-center justify-between gap-1.5">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdateBackdrop({
-                      backdropEnabled: !gridConfig?.backdropEnabled,
-                      backdropColor: gridConfig?.backdropColor || "#3D060E",
-                      backdropAutoFit: gridConfig?.backdropAutoFit ?? true,
-                    })
-                  }
-                  title={
-                    gridConfig?.backdropEnabled
-                      ? "Ocultar retângulo de fundo"
-                      : "Ativar retângulo de fundo personalizado"
-                  }
-                  className="p-0.5 rounded hover:bg-neutral-800 cursor-pointer shrink-0"
-                >
-                  {gridConfig?.backdropEnabled ? (
-                    <Eye className="h-3 w-3 text-purple-300" />
-                  ) : (
-                    <EyeOff className="h-3 w-3 text-neutral-500" />
-                  )}
-                </button>
-                <span className="font-bold truncate text-[10.5px]">
-                  Retângulo Fundo Boxes
-                </span>
-              </div>
-
-              <div className="flex items-center gap-1 shrink-0">
-                <input
-                  type="color"
-                  value={gridConfig?.backdropColor || "#3D060E"}
-                  onChange={(e) =>
-                    onUpdateBackdrop({
-                      backdropEnabled: true,
-                      backdropColor: e.target.value,
-                    })
-                  }
-                  title="Escolher cor do retângulo de fundo"
-                  className="h-4 w-5 rounded border border-neutral-700 bg-transparent cursor-pointer p-0"
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between gap-1 text-[9.5px]">
-              <div className="flex items-center gap-1">
-                {["#3D060E", "#200408", "#111827", "#FFFFFF", "#1E3A8A"].map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() =>
-                      onUpdateBackdrop({
-                        backdropEnabled: true,
-                        backdropColor: c,
-                      })
-                    }
-                    title={`Cor ${c}`}
-                    className={`w-3.5 h-3.5 rounded-xs border cursor-pointer ${
-                      (gridConfig?.backdropColor || "#3D060E").toUpperCase() === c
-                        ? "ring-1 ring-white border-white"
-                        : "border-neutral-600"
-                    }`}
-                    style={{ backgroundColor: c }}
-                  />
-                ))}
-              </div>
-
-              <div className="flex items-center gap-1">
-                <span className="text-neutral-400">Boxes:</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={totalSlots}
-                  placeholder="Auto"
-                  value={gridConfig?.backdropBoxCount ?? ""}
-                  onChange={(e) => {
-                    const raw = e.target.value.trim();
-                    onUpdateBackdrop({
-                      backdropEnabled: true,
-                      backdropAutoFit: true,
-                      backdropBoxCount:
-                        raw === ""
-                          ? undefined
-                          : Math.max(1, Math.min(totalSlots, Number(raw) || totalSlots)),
-                    });
-                  }}
-                  title="Quantidade de boxes para calcular a área do retângulo (vazio = automático)"
-                  className="w-11 h-5 rounded bg-neutral-950 border border-neutral-700 px-1 text-center text-[10px] text-white"
-                />
-              </div>
-            </div>
-          </div>
-        )}
 
         <div className="flex items-center gap-2 px-2 py-1.5 rounded bg-neutral-900/70 border border-neutral-800 text-neutral-400">
           <Eye className="h-3 w-3 text-neutral-500" />
