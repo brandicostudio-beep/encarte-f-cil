@@ -44,7 +44,7 @@ import { EncarteProduct, ProductCustomStyle, CampaignGlobalStyle } from "@/types
 import {
   removePhotoBackgroundViaApi,
 } from "@/lib/encarte-semanal-photos";
-import { SALE_UNITS, evaluateStockExpression, previewStockCalculation } from "@/lib/parse-product";
+import { SALE_UNITS, evaluateStockExpression, previewStockCalculation, syncStockUnitWithSaleUnit } from "@/lib/parse-product";
 import { SelectedTarget, TargetElementType, ChangeScope, StylePreset } from "@/types/editor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1409,7 +1409,13 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                     <button
                       key={u.value}
                       type="button"
-                      onClick={() => onUpdateProductData(product.id, { unit: u.value, unitConfirmed: true })}
+                      onClick={() =>
+                        onUpdateProductData(product.id, {
+                          unit: u.value,
+                          unitConfirmed: true,
+                          stock: product.stock ? syncStockUnitWithSaleUnit(product.stock, u.value) : product.stock,
+                        })
+                      }
                       className={`px-1.5 py-0.5 text-[10px] rounded font-bold transition-all ${
                         isSelected
                           ? "bg-red-600 text-white shadow-2xs"
@@ -1424,7 +1430,14 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
               </div>
               <Input
                 value={product.unit || "UND"}
-                onChange={(e) => onUpdateProductData(product.id, { unit: e.target.value.toUpperCase(), unitConfirmed: true })}
+                onChange={(e) => {
+                  const nextU = e.target.value.toUpperCase();
+                  onUpdateProductData(product.id, {
+                    unit: nextU,
+                    unitConfirmed: true,
+                    stock: product.stock && nextU.trim() ? syncStockUnitWithSaleUnit(product.stock, nextU) : product.stock,
+                  });
+                }}
                 className="h-7 text-xs uppercase font-bold"
               />
             </div>

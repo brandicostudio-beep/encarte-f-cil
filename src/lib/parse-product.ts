@@ -898,3 +898,25 @@ export function previewStockCalculation(
   }
   return null;
 }
+
+/**
+ * Sincroniza a unidade do campo de estoque (ex: "5 UND" -> "5 CX") quando o usuário altera a medida/embalagem.
+ */
+export function syncStockUnitWithSaleUnit(
+  stock?: string | null,
+  newUnit?: string | null
+): string {
+  const raw = (stock || "").trim();
+  if (!raw) return "";
+  const targetUnit = normalizeSaleUnit(newUnit);
+  if (!targetUnit) return raw;
+
+  const unitRegex = /\b(UND|UNID|UNIDADE|UN|CXA?|CAIXA|PCTE?|PACOTE|FD|FARDO|FRD|DISP|DSP|DISPLAY|DP|KG|GR|G|L|ML|LT)\b/gi;
+  if (unitRegex.test(raw)) {
+    return raw.replace(unitRegex, targetUnit).replace(/\s+/g, " ").trim();
+  }
+  if (/^\d+(?:[.,]\d+)?$/.test(raw)) {
+    return `${raw} ${targetUnit}`;
+  }
+  return raw;
+}

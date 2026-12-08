@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import type { EncarteProduct, BadgeType } from "@/types/encarte";
 import { BADGE_LABELS } from "@/types/encarte";
-import { formatPrice, parsePackaging, deriveSaleUnit, SALE_UNITS, evaluateStockExpression, previewStockCalculation } from "@/lib/parse-product";
+import { formatPrice, parsePackaging, deriveSaleUnit, SALE_UNITS, evaluateStockExpression, previewStockCalculation, syncStockUnitWithSaleUnit } from "@/lib/parse-product";
 import { Package, Upload, Trash2, Scissors, ZoomIn, ZoomOut, RotateCcw, Layers, Calculator } from "lucide-react";
 import { autoTrimImageWhitespace } from "@/lib/image-normalizer";
 
@@ -222,7 +222,14 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
                     <button
                       key={u.value}
                       type="button"
-                      onClick={() => setForm({ ...form, unit: u.value, unitConfirmed: true })}
+                      onClick={() =>
+                        setForm({
+                          ...form,
+                          unit: u.value,
+                          unitConfirmed: true,
+                          stock: form.stock ? syncStockUnitWithSaleUnit(form.stock, u.value) : form.stock,
+                        })
+                      }
                       className={`px-2 py-1 text-xs rounded-md font-bold transition-all ${
                         isSelected
                           ? "bg-red-600 text-white shadow-xs"
@@ -238,7 +245,15 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
               <Input
                 id="unit"
                 value={form.unit || ""}
-                onChange={(e) => setForm({ ...form, unit: e.target.value.toUpperCase(), unitConfirmed: true })}
+                onChange={(e) => {
+                  const nextU = e.target.value.toUpperCase();
+                  setForm({
+                    ...form,
+                    unit: nextU,
+                    unitConfirmed: true,
+                    stock: form.stock && nextU.trim() ? syncStockUnitWithSaleUnit(form.stock, nextU) : form.stock,
+                  });
+                }}
                 placeholder="Ex: UND, CX, PCT, FD, DISP"
               />
               <p className="text-[11px] text-muted-foreground mt-1">

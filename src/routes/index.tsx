@@ -23,7 +23,7 @@ import {
   getValidityTimestamp,
   sortProductsByValidityAsc,
 } from "@/lib/encarte-helpers";
-import { formatPrice, deriveSaleUnit, evaluateStockExpression } from "@/lib/parse-product";
+import { formatPrice, deriveSaleUnit, evaluateStockExpression, syncStockUnitWithSaleUnit } from "@/lib/parse-product";
 import { DESIGN_TOKENS } from "@/lib/design-tokens";
 import { autoTrimImageWhitespace } from "@/lib/image-normalizer";
 import {
@@ -1120,7 +1120,14 @@ function EncarteApp() {
 
   const handleUnitChange = (id: string, newUnit: string) => {
     const updated = products.map((p) =>
-      p.id === id ? { ...p, unit: newUnit, unitConfirmed: true } : p
+      p.id === id
+        ? {
+            ...p,
+            unit: newUnit,
+            unitConfirmed: true,
+            stock: p.stock ? syncStockUnitWithSaleUnit(p.stock, newUnit) : p.stock,
+          }
+        : p
     );
     updateProductsState(updated);
   };

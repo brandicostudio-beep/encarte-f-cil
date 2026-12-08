@@ -8,6 +8,7 @@ import {
   SALE_UNITS,
   evaluateStockExpression,
   previewStockCalculation,
+  syncStockUnitWithSaleUnit,
 } from "@/lib/parse-product";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
@@ -640,7 +641,12 @@ export const ReviewTable: React.FC<ReviewTableProps> = ({
                           if (onUnitChange) {
                             onUnitChange(p.id, newU);
                           } else {
-                            onEditProduct({ ...p, unit: newU, unitConfirmed: true });
+                            onEditProduct({
+                              ...p,
+                              unit: newU,
+                              unitConfirmed: true,
+                              stock: p.stock ? syncStockUnitWithSaleUnit(p.stock, newU) : p.stock,
+                            });
                           }
                         }}
                         className="absolute right-1.5 top-1/2 -translate-y-1/2 font-mono font-bold text-[10px] text-neutral-800 uppercase bg-neutral-100 hover:bg-neutral-200 border border-neutral-300 rounded px-1.5 py-1 cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-red-600 transition-colors shadow-2xs"
