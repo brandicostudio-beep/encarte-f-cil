@@ -52,7 +52,7 @@ import {
 import { ProductEditModal } from "@/components/encarte/ProductEditModal";
 import { StoreSettingsModal } from "@/components/encarte/StoreSettingsModal";
 import { HowItWorksModal } from "@/components/encarte/HowItWorksModal";
-import { WelcomeHubModal } from "@/components/encarte/WelcomeHubModal";
+import { WelcomeHubModal, WELCOME_DISMISSED_KEY } from "@/components/encarte/WelcomeHubModal";
 import { NavigationDrawer } from "@/components/encarte/NavigationDrawer";
 import { FinalEditor } from "@/components/encarte/FinalEditor";
 import { ProjectTopBar } from "@/components/encarte/projects/ProjectTopBar";
@@ -248,6 +248,17 @@ function EncarteApp() {
   >(null);
   const [howItWorksOpen, setHowItWorksOpen] = useState(false);
   const [welcomeHubOpen, setWelcomeHubOpen] = useState(false);
+
+  // Abre a tela inicial estilo PhotoCraft automaticamente ao entrar no programa (se não dispensada)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const isDismissed = localStorage.getItem(WELCOME_DISMISSED_KEY) === "true";
+    const shownThisSession = sessionStorage.getItem("encarte_welcome_shown_session_v1") === "1";
+    if (!isDismissed && !shownThisSession) {
+      sessionStorage.setItem("encarte_welcome_shown_session_v1", "1");
+      setWelcomeHubOpen(true);
+    }
+  }, []);
   const [navDrawerOpen, setNavDrawerOpen] = useState(false);
   const [lastImportBackup, setLastImportBackup] = useState<EncarteProduct[] | null>(null);
 
@@ -3510,7 +3521,7 @@ function EncarteApp() {
         </DialogContent>
       </Dialog>
 
-      {/* CENTRAL DE BOAS-VINDAS: DOIS FLUXOS (ENCARTE OU VALIDADE) */}
+      {/* CENTRAL DE BOAS-VINDAS ESTILO PHOTOCRAFT (RECENTS + CRIAR NOVO) */}
       <WelcomeHubModal
         open={welcomeHubOpen}
         onClose={() => setWelcomeHubOpen(false)}
@@ -3518,6 +3529,16 @@ function EncarteApp() {
           if (flow === "validade") {
             navigate({ to: "/painel-validade" as never });
           }
+        }}
+        onNavigateSemanal={() => navigate({ to: "/encarte-semanal" as never })}
+        onNewValidade={() => handleNewProject()}
+        onOpenValidadeProject={async (id) => {
+          await handleOpenProject(id);
+          setWelcomeHubOpen(false);
+        }}
+        onOpenProjects={() => {
+          setWelcomeHubOpen(false);
+          setProjectManagerOpen(true);
         }}
       />
 

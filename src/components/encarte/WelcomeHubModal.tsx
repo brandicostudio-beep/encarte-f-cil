@@ -2,18 +2,27 @@ import React, { useState, useEffect } from "react";
 import {
   Sparkles,
   CalendarClock,
-  Layers,
   ArrowRight,
-  ShieldCheck,
   Check,
   X,
-  FileSpreadsheet,
-  Image,
-  Printer,
-  TrendingDown,
   LayoutGrid,
+  Plus,
+  Clock,
+  FolderOpen,
+  Home,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  listRecentSemanalFlyers,
+  saveEncarteSemanalProducts,
+  saveEncarteSemanalTemplate,
+  saveEncarteSemanalFooterText,
+  saveEncarteSemanalGridConfig,
+  saveSemanalAutoDraftIdb,
+  type RecentSemanalFlyer,
+} from "@/lib/encarte-semanal-storage";
+import { listAllProjectsUnified } from "@/lib/project-sync-manager";
+import type { ProjectIndexItem } from "@/types/project";
 
 export const WELCOME_DISMISSED_KEY = "encarte_welcome_dismissed_v1";
 
@@ -21,34 +30,134 @@ interface WelcomeHubModalProps {
   open: boolean;
   onClose: () => void;
   onSelectFlow: (flow: "encarte" | "validade") => void;
+  onNavigateSemanal?: () => void;
+  onNewValidade?: () => void;
+  onOpenValidadeProject?: (id: string) => void;
+  onOpenProjects?: () => void;
 }
+
+type RecentUnifiedItem =
+  | {
+      kind: "semanal";
+      id: string;
+      name: string;
+      updatedAt: number;
+      count: number;
+      thumb?: string;
+      raw: RecentSemanalFlyer;
+    }
+  | {
+      kind: "validade";
+      id: string;
+      name: string;
+      updatedAt: number;
+      count: number;
+      raw: ProjectIndexItem;
+    };
 
 export const WelcomeHubModal: React.FC<WelcomeHubModalProps> = ({
   open,
   onClose,
   onSelectFlow,
+  onNavigateSemanal,
+  onNewValidade,
+  onOpenValidadeProject,
+  onOpenProjects,
 }) => {
   const [dontShowAgain, setDontShowAgain] = useState(false);
+  const [activeTab, setActiveTab] = useState<"home" | "new">("home");
+  const [recents, setRecents] = useState<RecentUnifiedItem[]>([]);
+  const [loadingRecents, setLoadingRecents] = useState(false);
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const isDismissed = localStorage.getItem(WELCOME_DISMISSED_KEY) === "true";
-      setDontShowAgain(isDismissed);
-    }
+    if (!open || typeof window === "undefined") return;
+    const isDismissed = localStorage.getItem(WELCOME_DISMISSED_KEY) === "true";
+    setDontShowAgain(isDismissed);
+
+    let active = true;
+    setLoadingRecents(true);
+    Promise.all([
+      listRecentSemanalFlyers().catch(() => [] as RecentSemanalFlyer[]),
+      listAllProjectsUnified().catch(() => [] as ProjectIndexItem[]),
+    ])
+      .then(([semanalList, validadeList]) => {
+        if (!active) return;
+        const merged: RecentUnifiedItem[] = [
+          ...semanalList.map((s) => ({
+            kind: "semanal" as const,
+            id: `sem-${s.id}`,
+            name: s.name || "Encarte Semanal",
+            updatedAt: Number(s.savedAt) || 0,
+            count: s.productCount || s.products?.length || 0,
+            thumb: s.templateImage,
+            raw: s,
+          })),
+          ...validadeList
+            .filter((v) => !v.deletedAt)
+            .map((v) => ({
+              kind: "validade" as const,
+              id: `val-${v.id}`,
+              name: v.name || "Encarte de Validade",
+              updatedAt: new Date(v.updatedAt).getTime() || 0,
+              count: v.productCount || 0,
+              raw: v,
+            })),
+        ]
+          .sort((a, b) => b.updatedAt - a.updatedAt)
+          .slice(0, 8);
+        setRecents(merged);
+      })
+      .finally(() => {
+        if (active) setLoadingRecents(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [open]);
 
   if (!open) return null;
 
-  const handleChooseFlow = (flow: "encarte" | "validade") => {
-    if (typeof window !== "undefined") {
-      if (dontShowAgain) {
-        localStorage.setItem(WELCOME_DISMISSED_KEY, "true");
-      } else {
-        localStorage.removeItem(WELCOME_DISMISSED_KEY);
-      }
+  const persistDismiss = () => {
+    if (typeof window === "undefined") return;
+    if (dontShowAgain) {
+      localStorage.setItem(WELCOME_DISMISSED_KEY, "true");
+    } else {
+      localStorage.removeItem(WELCOME_DISMISSED_KEY);
     }
-    onSelectFlow(flow);
+  };
+
+  const handleChooseFlow = (flow: "encarte" | "validade") => {
+    persistDismiss();
+    if (flow === "encarte" && onNewValidade) {
+      onNewValidade();
+    } else {
+      onSelectFlow(flow);
+    }
     onClose();
+  };
+
+  const handleOpenSemanal = async (recent?: RecentSemanalFlyer) => {
+    persistDismiss();
+    if (recent) {
+      saveEncarteSemanalProducts(recent.products || []);
+      if (recent.templateImage) saveEncarteSemanalTemplate(recent.templateImage);
+      if (recent.footerText) saveEncarteSemanalFooterText(recent.footerText);
+      if (recent.gridConfig) saveEncarteSemanalGridConfig(recent.gridConfig);
+      await saveSemanalAutoDraftIdb({
+        products: recent.products || [],
+        storedCatalog: [],
+        footerText: recent.footerText || "",
+        templateImage: recent.templateImage || "",
+        gridConfig: recent.gridConfig,
+      });
+    }
+    onClose();
+    if (onNavigateSemanal) {
+      onNavigateSemanal();
+    } else if (typeof window !== "undefined") {
+      window.location.href = "/encarte-semanal";
+    }
   };
 
   const handleToggleDontShow = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -63,209 +172,371 @@ export const WelcomeHubModal: React.FC<WelcomeHubModalProps> = ({
     }
   };
 
+  const formatSavedDate = (ts: number) => {
+    if (!ts) return "Recente";
+    try {
+      return new Date(ts).toLocaleDateString("pt-BR", {
+        day: "2-digit",
+        month: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    } catch {
+      return "Recente";
+    }
+  };
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="welcome-hub-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
+      className="fixed inset-x-0 bottom-0 top-[57px] z-30 flex bg-[#0f0f12]/95 backdrop-blur-md animate-in fade-in duration-150"
     >
-      <div className="relative w-full max-w-4xl max-h-[92vh] overflow-y-auto bg-neutral-900 border border-neutral-800 text-white rounded-3xl shadow-2xl flex flex-col">
-        {/* Botão de Fechar discreto estilo Apple */}
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Fechar boas-vindas"
-          className="absolute top-5 right-5 p-2 rounded-full text-neutral-400 hover:text-white bg-neutral-800/60 hover:bg-neutral-800 transition-colors z-10"
-        >
-          <X className="w-5 h-5" />
-        </button>
-
-        {/* Top Header com a Logo da Cescom e identidade Bordô & Vermelho */}
-        <div className="px-6 sm:px-10 pt-10 pb-6 text-center space-y-4">
-          <div className="flex items-center justify-center">
-            <div className="inline-flex items-center justify-center px-4 py-2.5 rounded-2xl bg-gradient-to-r from-[#3D0A14] via-[#5B0E1E] to-[#780D21] border border-red-500/30 shadow-lg">
+      {/* Sidebar esquerda estilo PhotoCraft / Photoshop Home */}
+      <aside className="hidden md:flex w-64 shrink-0 flex-col justify-between bg-[#18181b] border-r border-neutral-800 p-5 text-white">
+        <div className="space-y-6">
+          {/* Logo & Identidade */}
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 px-2.5 items-center justify-center rounded-xl bg-gradient-to-r from-[#3D0A14] via-[#5B0E1E] to-[#780D21] border border-red-500/30 shadow-md shrink-0">
               <img
                 src="/logo-cescom-trimmed.png"
                 alt="Cescom Distribuidor"
-                className="h-8 sm:h-9 w-auto object-contain"
+                className="h-5 w-auto object-contain"
               />
             </div>
-          </div>
-
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold tracking-wide uppercase bg-red-500/10 text-red-400 border border-red-500/20">
-            <Sparkles className="w-3.5 h-3.5" />
-            Central Comercial &amp; Estoque
-          </div>
-
-          <h2
-            id="welcome-hub-title"
-            className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white"
-          >
-            Controle de Validade
-          </h2>
-          <p className="text-sm sm:text-base font-semibold text-neutral-200 max-w-xl mx-auto">
-            Marketing e Acompanhamento
-          </p>
-          <p className="text-xs sm:text-sm text-neutral-400 max-w-xl mx-auto">
-            Selecione o fluxo de trabalho que você deseja acessar agora. Você pode alternar entre eles a qualquer momento pelo menu.
-          </p>
-        </div>
-
-        {/* Grade com os Dois Fluxos Principais */}
-        <div className="p-6 sm:p-10 pt-2 grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Card 1: Gerador de Encartes */}
-          <div
-            onClick={() => handleChooseFlow("encarte")}
-            className="group relative cursor-pointer rounded-2xl border border-[#5B0E1E]/60 hover:border-[#C91E2A] bg-gradient-to-b from-[#25060C] to-neutral-900/90 hover:from-[#350912] hover:to-neutral-850 p-6 sm:p-8 transition-all duration-300 hover:shadow-2xl hover:shadow-red-500/15 flex flex-col justify-between"
-          >
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#5B0E1E] to-[#C91E2A] text-white flex items-center justify-center group-hover:scale-105 transition-transform shadow-md">
-                  <LayoutGrid className="w-7 h-7" />
-                </div>
-                <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-red-500/15 text-red-300 border border-red-500/30">
-                  Criação &amp; Marketing
-                </span>
-              </div>
-
-              <div>
-                <h3 className="text-xl sm:text-2xl font-bold text-white group-hover:text-red-400 transition-colors">
-                  Gerador de Encartes
-                </h3>
-                <p className="text-xs sm:text-sm text-neutral-400 mt-2 leading-relaxed">
-                  Criação e diagramação visual de encartes de ofertas semanais com fotos em alta resolução, cálculo de preços e exportação gráfica.
-                </p>
-              </div>
-
-              <ul className="space-y-2 pt-2 border-t border-neutral-800 text-xs text-neutral-300">
-                <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>Design em alta resolução no formato Story 9:16</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>Banco de imagens integrado com busca automática</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>Preço de atacado, varejo e parcelamento</span>
-                </li>
-              </ul>
-            </div>
-
-            <div className="pt-6">
-              <Button
-                type="button"
-                className="w-full min-h-[48px] bg-gradient-to-r from-[#6B1124] to-[#C91E2A] hover:from-[#570E1D] hover:to-[#B31A25] text-white font-bold rounded-xl flex items-center justify-center gap-2 shadow-lg group-hover:shadow-red-600/30 transition-all cursor-pointer"
+            <div className="min-w-0">
+              <h2
+                id="welcome-hub-title"
+                className="text-sm font-extrabold tracking-tight text-white truncate"
               >
-                <span>Entrar no Gerador de Encartes</span>
-                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-              </Button>
-            </div>
-          </div>
-
-          {/* Card 2: Painel de Validade */}
-          <div
-            onClick={() => handleChooseFlow("validade")}
-            className="group relative cursor-pointer rounded-2xl border border-neutral-800 hover:border-blue-500/50 bg-gradient-to-b from-neutral-850 to-neutral-900/90 hover:from-neutral-800 hover:to-neutral-850 p-6 sm:p-8 transition-all duration-300 hover:shadow-2xl hover:shadow-blue-500/10 flex flex-col justify-between"
-          >
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="w-14 h-14 rounded-2xl bg-blue-600/15 border border-blue-500/30 text-blue-400 flex items-center justify-center group-hover:scale-105 transition-transform">
-                  <CalendarClock className="w-7 h-7" />
-                </div>
-                <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                  Rotina 8230 • Winthor
-                </span>
-              </div>
-
-              <div>
-                <h3 className="text-xl sm:text-2xl font-bold text-white group-hover:text-blue-400 transition-colors">
-                  Painel de Validade & Giro
-                </h3>
-                <p className="text-xs sm:text-sm text-neutral-400 mt-2 leading-relaxed">
-                  Controle de lotes a vencer, cálculo inteligente de sobra e giro dos últimos 4 períodos com envio comercial em 1 clique para o encarte.
-                </p>
-              </div>
-
-              <ul className="space-y-2 pt-2 border-t border-neutral-800 text-xs text-neutral-300">
-                <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>Sincronizado diretamente com a Rotina 8230</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>Diagnóstico de esforço de venda e dias de estoque</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>1-Clique para enviar produtos em risco para o Encarte</span>
-                </li>
-              </ul>
-            </div>
-
-            <div className="pt-6">
-              <Button
-                type="button"
-                className="w-full min-h-[48px] bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl flex items-center justify-center gap-2 shadow-lg group-hover:shadow-blue-600/30 transition-all"
-              >
-                <span>Acessar Painel de Validade</span>
-                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-              </Button>
-            </div>
-          </div>
-        </div>
-
-        {/* Modos Especializados Adicionais: Encarte Semanal & Coleções */}
-        <div className="px-6 sm:px-10 pb-6 pt-0">
-          <div className="p-4 rounded-2xl bg-neutral-950/70 border border-neutral-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="space-y-1">
-              <span className="text-[10px] font-bold tracking-wider uppercase text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded-full">
-                Novo Fluxo Rápido
-              </span>
-              <h4 className="text-sm font-bold text-white">
-                Encarte Semanal (Ofertas da Semana)
-              </h4>
-              <p className="text-xs text-neutral-400">
-                Modelo permanente fixo (1080×1920) com 20 produtos por tela (4 colunas × 5 linhas). Suba a planilha e exporte em alta resolução.
+                Controle de Validade
+              </h2>
+              <p className="text-[11px] text-neutral-400 truncate">
+                Marketing e Acompanhamento
               </p>
             </div>
-            <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
-              <Button
+          </div>
+
+          {/* Botão principal Criar Novo */}
+          <Button
+            type="button"
+            onClick={() => setActiveTab("new")}
+            className="w-full h-10 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-full shadow-lg shadow-blue-600/20 flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Criar Novo</span>
+          </Button>
+
+          {/* Navegação da Tela Inicial */}
+          <nav className="space-y-1 text-xs">
+            <button
+              type="button"
+              onClick={() => setActiveTab("home")}
+              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg font-semibold transition-colors cursor-pointer ${
+                activeTab === "home"
+                  ? "bg-neutral-800 text-white"
+                  : "text-neutral-400 hover:text-white hover:bg-neutral-800/50"
+              }`}
+            >
+              <Home className="w-4 h-4 text-neutral-300" />
+              <span>Início &amp; Recentes</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("new")}
+              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg font-semibold transition-colors cursor-pointer ${
+                activeTab === "new"
+                  ? "bg-neutral-800 text-white"
+                  : "text-neutral-400 hover:text-white hover:bg-neutral-800/50"
+              }`}
+            >
+              <Sparkles className="w-4 h-4 text-amber-400" />
+              <span>Novo (Validade / Semanal)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleChooseFlow("validade")}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg font-semibold text-neutral-400 hover:text-white hover:bg-neutral-800/50 transition-colors cursor-pointer"
+            >
+              <CalendarClock className="w-4 h-4 text-blue-400" />
+              <span>Acompanhamento (8230)</span>
+            </button>
+
+            {onOpenProjects && (
+              <button
                 type="button"
                 onClick={() => {
-                  window.location.href = "/encarte-semanal";
+                  persistDismiss();
+                  onOpenProjects();
                 }}
-                className="w-full sm:w-auto bg-amber-500 hover:bg-amber-600 text-neutral-950 font-bold text-xs h-9 shadow-md"
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg font-semibold text-neutral-400 hover:text-white hover:bg-neutral-800/50 transition-colors cursor-pointer"
               >
-                <Sparkles className="w-3.5 h-3.5 mr-1.5" />
-                Acessar Encarte Semanal
-              </Button>
-            </div>
-          </div>
+                <FolderOpen className="w-4 h-4 text-emerald-400" />
+                <span>Gerenciador de Arquivos</span>
+              </button>
+            )}
+          </nav>
         </div>
 
-        {/* Rodapé da tela de boas-vindas */}
-        <div className="px-6 sm:px-10 py-4 border-t border-neutral-800/80 bg-neutral-950/60 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-neutral-400">
-          <label className="flex items-center gap-2 cursor-pointer select-none">
+        {/* Rodapé da Sidebar */}
+        <div className="space-y-3 pt-4 border-t border-neutral-800 text-[11px] text-neutral-400">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-red-500/10 text-red-400 border border-red-500/20">
+            <Sparkles className="w-3 h-3" />
+            Central Comercial &amp; Estoque
+          </div>
+          <label className="flex items-start gap-2 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={dontShowAgain}
               onChange={handleToggleDontShow}
-              className="rounded border-neutral-700 bg-neutral-800 text-red-600 focus:ring-0 cursor-pointer h-4 w-4"
+              className="rounded border-neutral-700 bg-neutral-800 text-red-600 focus:ring-0 cursor-pointer h-3.5 w-3.5 mt-0.5"
             />
             <span>Não exibir esta tela automaticamente ao entrar</span>
           </label>
-
           <button
             type="button"
             onClick={onClose}
-            className="text-neutral-400 hover:text-white underline underline-offset-4 text-xs font-medium cursor-pointer"
+            className="text-neutral-400 hover:text-white underline underline-offset-4 text-[11px] font-medium cursor-pointer block"
           >
             Continuar para o editor atual
           </button>
         </div>
+      </aside>
+
+      {/* Área Principal: Criar Novo + Projetos Recentes */}
+      <div className="flex-1 min-w-0 overflow-y-auto p-5 sm:p-8 space-y-8 relative">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Fechar boas-vindas"
+          className="absolute top-4 right-5 p-2 rounded-full text-neutral-400 hover:text-white bg-neutral-800/70 hover:bg-neutral-800 transition-colors cursor-pointer"
+        >
+          <X className="w-5 h-5" />
+        </button>
+
+        {/* Cabeçalho mobile */}
+        <div className="flex md:hidden items-center justify-between pr-10">
+          <div className="flex items-center gap-2.5">
+            <img src="/logo-cescom-trimmed.png" alt="Cescom Distribuidor" className="h-6 w-auto object-contain" />
+            <span className="text-sm font-bold text-white">Bem-vindo</span>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => setActiveTab(activeTab === "new" ? "home" : "new")}
+            className="bg-blue-600 hover:bg-blue-500 text-white text-xs h-8 rounded-full"
+          >
+            <Plus className="w-3.5 h-3.5 mr-1" />
+            Criar Novo
+          </Button>
+        </div>
+
+        {/* Seção: Criar Novo (Validade, Semanal e Acompanhamento) */}
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-base sm:text-lg font-extrabold text-white tracking-tight">
+                {activeTab === "new" ? "Escolha o tipo de novo encarte" : "Criar Novo"}
+              </h3>
+              <p className="text-xs text-neutral-400">
+                Inicie um novo encarte de Validade, Ofertas da Semana ou abra o painel de Acompanhamento.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {/* Opção 1: Encarte de Validade (9:16) */}
+            <div
+              onClick={() => handleChooseFlow("encarte")}
+              className="group cursor-pointer rounded-2xl border border-[#5B0E1E]/60 hover:border-[#C91E2A] bg-gradient-to-b from-[#25060C] to-neutral-900/90 p-5 transition-all hover:shadow-xl hover:shadow-red-500/15 flex flex-col justify-between"
+            >
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#5B0E1E] to-[#C91E2A] text-white flex items-center justify-center shadow-md">
+                    <LayoutGrid className="w-5 h-5" />
+                  </div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-red-500/15 text-red-300 border border-red-500/30">
+                    Criação &amp; Marketing
+                  </span>
+                </div>
+                <div>
+                  <h4 className="text-base font-bold text-white group-hover:text-red-400 transition-colors">
+                    Gerador de Encartes
+                  </h4>
+                  <p className="text-xs text-neutral-400 mt-1">
+                    Encarte de Validade — Design em alta resolução no formato Story 9:16 com preço, validade e estoque.
+                  </p>
+                </div>
+              </div>
+              <div className="pt-4">
+                <Button
+                  type="button"
+                  className="w-full h-9 bg-gradient-to-r from-[#6B1124] to-[#C91E2A] hover:from-[#570E1D] hover:to-[#B31A25] text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <span>Entrar no Gerador de Encartes</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Button>
+              </div>
+            </div>
+
+            {/* Opção 2: Encarte Semanal (4x5) */}
+            <div
+              onClick={() => void handleOpenSemanal()}
+              className="group cursor-pointer rounded-2xl border border-amber-500/30 hover:border-amber-400 bg-gradient-to-b from-[#241b0b] to-neutral-900/90 p-5 transition-all hover:shadow-xl hover:shadow-amber-500/10 flex flex-col justify-between"
+            >
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="w-11 h-11 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 flex items-center justify-center shadow-md">
+                    <Sparkles className="w-5 h-5" />
+                  </div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                    Ofertas 4×5
+                  </span>
+                </div>
+                <div>
+                  <h4 className="text-base font-bold text-white group-hover:text-amber-300 transition-colors">
+                    Encarte Semanal
+                  </h4>
+                  <p className="text-xs text-neutral-400 mt-1">
+                    Ofertas da Semana (1080×1920) com até 20 produtos por tela, recortes PhotoCraft e exportação PSD/PNG.
+                  </p>
+                </div>
+              </div>
+              <div className="pt-4">
+                <Button
+                  type="button"
+                  className="w-full h-9 bg-amber-500 hover:bg-amber-600 text-neutral-950 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <span>Acessar Encarte Semanal</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Button>
+              </div>
+            </div>
+
+            {/* Opção 3: Painel de Validade & Giro (Acompanhamento) */}
+            <div
+              onClick={() => handleChooseFlow("validade")}
+              className="group cursor-pointer rounded-2xl border border-neutral-800 hover:border-blue-500/60 bg-neutral-900/90 p-5 transition-all hover:shadow-xl hover:shadow-blue-500/10 flex flex-col justify-between"
+            >
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="w-11 h-11 rounded-xl bg-blue-600/15 border border-blue-500/30 text-blue-400 flex items-center justify-center">
+                    <CalendarClock className="w-5 h-5" />
+                  </div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                    Rotina 8230 • Winthor
+                  </span>
+                </div>
+                <div>
+                  <h4 className="text-base font-bold text-white group-hover:text-blue-400 transition-colors">
+                    Painel de Validade &amp; Giro
+                  </h4>
+                  <p className="text-xs text-neutral-400 mt-1 flex items-center gap-1">
+                    <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span>Sincronizado diretamente com a Rotina 8230</span>
+                  </p>
+                </div>
+              </div>
+              <div className="pt-4">
+                <Button
+                  type="button"
+                  className="w-full h-9 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <span>Acessar Painel de Validade</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Seção: Projetos Recentes (estilo PhotoCraft / Photoshop) */}
+        {activeTab === "home" && (
+          <section className="space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Clock className="w-4 h-4 text-neutral-400" />
+                <h3 className="text-sm sm:text-base font-bold text-white">
+                  Projetos Recentes
+                </h3>
+              </div>
+              {onOpenProjects && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    persistDismiss();
+                    onOpenProjects();
+                  }}
+                  className="text-xs text-blue-400 hover:text-blue-300 font-semibold cursor-pointer"
+                >
+                  Ver todos os arquivos →
+                </button>
+              )}
+            </div>
+
+            {loadingRecents ? (
+              <div className="text-xs text-neutral-500 py-8 text-center border border-dashed border-neutral-800 rounded-2xl">
+                Carregando projetos recentes...
+              </div>
+            ) : recents.length === 0 ? (
+              <div className="text-xs text-neutral-500 py-8 text-center border border-dashed border-neutral-800 rounded-2xl">
+                Nenhum projeto recente salvo ainda. Escolha um modelo acima para começar!
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                {recents.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      if (item.kind === "semanal") {
+                        void handleOpenSemanal(item.raw);
+                      } else if (onOpenValidadeProject) {
+                        persistDismiss();
+                        onOpenValidadeProject(item.raw.id);
+                        onClose();
+                      }
+                    }}
+                    className="group text-left rounded-xl border border-neutral-800 hover:border-neutral-600 bg-neutral-900/90 hover:bg-neutral-800/80 overflow-hidden transition-all cursor-pointer flex flex-col"
+                  >
+                    <div className="h-28 w-full bg-neutral-950 relative overflow-hidden flex items-center justify-center border-b border-neutral-800">
+                      {item.kind === "semanal" && item.thumb ? (
+                        <img
+                          src={item.thumb}
+                          alt={item.name}
+                          className="w-full h-full object-cover opacity-80 group-hover:scale-105 transition-transform"
+                        />
+                      ) : (
+                        <LayoutGrid className="w-7 h-7 text-neutral-600 group-hover:text-neutral-400" />
+                      )}
+                      <span
+                        className={`absolute top-2 left-2 px-2 py-0.5 rounded text-[9.5px] font-black uppercase ${
+                          item.kind === "semanal"
+                            ? "bg-amber-500 text-neutral-950"
+                            : "bg-red-600 text-white"
+                        }`}
+                      >
+                        {item.kind === "semanal" ? "Semanal" : "Validade"}
+                      </span>
+                    </div>
+                    <div className="p-3 space-y-1">
+                      <p className="text-xs font-bold text-white truncate group-hover:text-amber-300 transition-colors">
+                        {item.name}
+                      </p>
+                      <div className="flex items-center justify-between text-[10px] text-neutral-400">
+                        <span>{item.count} itens</span>
+                        <span>{formatSavedDate(item.updatedAt)}</span>
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
       </div>
     </div>
   );
