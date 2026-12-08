@@ -157,16 +157,15 @@ export default defineConfig({
                 let matchedCard: any = null;
                 const matches = root.querySelectorAll(`[data-codigo-produto='${code}'], [data-id-produto='${code}']`);
                 for (const m of matches) {
-                  const dn = m.getAttribute("data-nome");
-                  if (dn && dn.trim()) {
-                    foundName = dn.trim();
-                    matchedCard = m;
-                    break;
-                  }
-                  const cn = m.querySelector(".product-card__name")?.text?.trim();
-                  if (cn) {
-                    foundName = cn;
-                    matchedCard = m;
+                  const cardContainer = m.closest(".product-card") || m;
+                  const dn =
+                    m.getAttribute("data-nome")?.trim() ||
+                    cardContainer.querySelector("[data-nome]")?.getAttribute("data-nome")?.trim() ||
+                    cardContainer.querySelector(".product-card__name a")?.text?.trim() ||
+                    cardContainer.querySelector(".product-card__name")?.text?.trim();
+                  if (dn) {
+                    foundName = dn;
+                    matchedCard = cardContainer;
                     break;
                   }
                 }
