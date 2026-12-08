@@ -2497,58 +2497,23 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                           className="w-full py-1.5 px-2 rounded text-[10.5px] font-bold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 flex items-center justify-center gap-1 cursor-pointer"
                         >
                           <Sparkles className="h-3 w-3" />
-                          Auto-Destaque PhotoCraft (Sombra + Brilho + Realce)
+                          Auto-Destaque PhotoCraft (Sombra + Realce)
                         </button>
-                        <div className="grid grid-cols-3 gap-1">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleApplySemanalPhotoCraftStyle({
-                                photoDropShadow: !activeProd.photoDropShadow,
-                              })
-                            }
-                            className={`py-1 px-1.5 rounded text-[10px] font-semibold border cursor-pointer ${
-                              activeProd.photoDropShadow
-                                ? "bg-blue-600/30 border-blue-400 text-blue-200"
-                                : "bg-neutral-900 border-neutral-700 text-neutral-300 hover:bg-neutral-800"
-                            }`}
-                          >
-                            Sombra
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleApplySemanalPhotoCraftStyle({
-                                photoOuterGlow: !activeProd.photoOuterGlow,
-                                photoOuterGlowColor:
-                                  activeProd.photoOuterGlowColor || "rgba(255, 255, 255, 0.78)",
-                              })
-                            }
-                            className={`py-1 px-1.5 rounded text-[10px] font-semibold border cursor-pointer ${
-                              activeProd.photoOuterGlow
-                                ? "bg-blue-600/30 border-blue-400 text-blue-200"
-                                : "bg-neutral-900 border-neutral-700 text-neutral-300 hover:bg-neutral-800"
-                            }`}
-                          >
-                            Brilho Ext.
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleApplySemanalPhotoCraftStyle({
-                                photoStrokeWidth: (activeProd.photoStrokeWidth ?? 0) > 0 ? 0 : 3,
-                                photoStrokeColor: activeProd.photoStrokeColor || "#FFFFFF",
-                              })
-                            }
-                            className={`py-1 px-1.5 rounded text-[10px] font-semibold border cursor-pointer ${
-                              (activeProd.photoStrokeWidth ?? 0) > 0
-                                ? "bg-blue-600/30 border-blue-400 text-blue-200"
-                                : "bg-neutral-900 border-neutral-700 text-neutral-300 hover:bg-neutral-800"
-                            }`}
-                          >
-                            Contorno {(activeProd.photoStrokeWidth ?? 0) > 0 ? "ON" : "OFF"}
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleApplySemanalPhotoCraftStyle({
+                              photoDropShadow: !activeProd.photoDropShadow,
+                            })
+                          }
+                          className={`w-full py-1 px-1.5 rounded text-[10px] font-semibold border cursor-pointer ${
+                            activeProd.photoDropShadow
+                              ? "bg-blue-600/30 border-blue-400 text-blue-200"
+                              : "bg-neutral-900 border-neutral-700 text-neutral-300 hover:bg-neutral-800"
+                          }`}
+                        >
+                          Sombra
+                        </button>
                       </div>
                     );
                   })()}

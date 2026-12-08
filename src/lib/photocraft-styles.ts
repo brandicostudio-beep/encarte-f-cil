@@ -60,7 +60,7 @@ export function buildPhotoCraftFilter(opts?: PhotoCraftFilterOptions): string | 
  */
 export const PHOTOCRAFT_AUTO_HIGHLIGHT = {
   photoDropShadow: true,
-  photoOuterGlow: true,
+  photoOuterGlow: false,
   photoContrast: 108,
   photoSaturate: 108,
 } as const;

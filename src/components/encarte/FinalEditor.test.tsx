@@ -957,7 +957,8 @@ describe("Correções de Edição Visual e Recursos Novos (Figma/Canva/Illustrat
       dropShadow: PHOTOCRAFT_AUTO_HIGHLIGHT.photoDropShadow,
       outerGlow: PHOTOCRAFT_AUTO_HIGHLIGHT.photoOuterGlow,
     });
-    expect(autoFilter).toContain("drop-shadow(0 0 10px rgba(255, 255, 255, 0.78))");
+    expect(autoFilter).toContain("drop-shadow(0 12px 22px rgba(0, 0, 0, 0.75))");
+    expect(autoFilter).not.toContain("drop-shadow(0 0 10px rgba(255, 255, 255, 0.78))");
     expect(autoFilter).toContain("contrast(108%)");
   });
 

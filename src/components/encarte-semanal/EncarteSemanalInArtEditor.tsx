@@ -2077,60 +2077,24 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
               className="w-full py-1 px-2 rounded text-[10px] font-bold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 flex items-center justify-center gap-1 cursor-pointer"
             >
               <Sparkles className="h-3 w-3" />
-              Auto-Destaque PhotoCraft (Sombra + Brilho + Realce)
+              Auto-Destaque PhotoCraft (Sombra + Realce)
             </button>
-            <div className="grid grid-cols-3 gap-1">
-              <button
-                type="button"
-                onClick={() =>
-                  onSaveProduct({
-                    ...product,
-                    photoDropShadow: !product.photoDropShadow,
-                  })
-                }
-                className={`py-1 px-1.5 rounded text-[10px] font-semibold border cursor-pointer ${
-                  product.photoDropShadow
-                    ? "bg-blue-600/30 border-blue-400 text-blue-200"
-                    : "bg-neutral-900 border-neutral-700 text-neutral-300 hover:bg-neutral-800"
-                }`}
-              >
-                Sombra
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  onSaveProduct({
-                    ...product,
-                    photoOuterGlow: !product.photoOuterGlow,
-                    photoOuterGlowColor: product.photoOuterGlowColor || "rgba(255, 255, 255, 0.78)",
-                  })
-                }
-                className={`py-1 px-1.5 rounded text-[10px] font-semibold border cursor-pointer ${
-                  product.photoOuterGlow
-                    ? "bg-blue-600/30 border-blue-400 text-blue-200"
-                    : "bg-neutral-900 border-neutral-700 text-neutral-300 hover:bg-neutral-800"
-                }`}
-              >
-                Brilho Ext.
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  onSaveProduct({
-                    ...product,
-                    photoStrokeWidth: (product.photoStrokeWidth ?? 0) > 0 ? 0 : 3,
-                    photoStrokeColor: product.photoStrokeColor || "#FFFFFF",
-                  })
-                }
-                className={`py-1 px-1.5 rounded text-[10px] font-semibold border cursor-pointer ${
-                  (product.photoStrokeWidth ?? 0) > 0
-                    ? "bg-blue-600/30 border-blue-400 text-blue-200"
-                    : "bg-neutral-900 border-neutral-700 text-neutral-300 hover:bg-neutral-800"
-                }`}
-              >
-                Contorno {(product.photoStrokeWidth ?? 0) > 0 ? "ON" : "OFF"}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() =>
+                onSaveProduct({
+                  ...product,
+                  photoDropShadow: !product.photoDropShadow,
+                })
+              }
+              className={`w-full py-1 px-1.5 rounded text-[10px] font-semibold border cursor-pointer ${
+                product.photoDropShadow
+                  ? "bg-blue-600/30 border-blue-400 text-blue-200"
+                  : "bg-neutral-900 border-neutral-700 text-neutral-300 hover:bg-neutral-800"
+              }`}
+            >
+              Sombra
+            </button>
             <div className="grid grid-cols-3 gap-1.5 pt-0.5 text-[9px] text-neutral-400">
               <label className="flex flex-col gap-0.5">
                 <span>Brilho ({product.photoBrightness ?? 100}%)</span>
