@@ -686,6 +686,19 @@ export const EncarteSemanalWorkspace: React.FC = () => {
         const hh = String(now.getHours()).padStart(2, "0");
         const mm = String(now.getMinutes()).padStart(2, "0");
         setAutoSaveLabel(`Salvo automaticamente às ${hh}:${mm}`);
+        if (products.length > 0) {
+          void saveRecentSemanalFlyer({
+            id: "semanal-active-draft",
+            name:
+              currentFileName && currentFileName !== "sem_titulo.json"
+                ? currentFileName
+                : "Encarte Semanal (Rascunho Atual)",
+            products,
+            templateImage,
+            footerText,
+            gridConfig,
+          }).then(setRecentFlyers);
+        }
       });
     }, 300);
 

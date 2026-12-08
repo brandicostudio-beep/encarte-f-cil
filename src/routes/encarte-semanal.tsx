@@ -33,6 +33,11 @@ function EncarteSemanalRoutePage() {
       navigate({ to: "/acesso", search: { redirect: "/encarte-semanal" } as never });
       return;
     }
+    if (typeof window !== "undefined" && !sessionStorage.getItem("cescom_app_booted_v1")) {
+      sessionStorage.setItem("cescom_app_booted_v1", "1");
+      navigate({ to: "/" as never });
+      return;
+    }
     setAuthed(true);
   }, [navigate]);
 

@@ -14,6 +14,11 @@ import {
 import { Button } from "@/components/ui/button";
 import {
   listRecentSemanalFlyers,
+  loadSemanalAutoDraftIdb,
+  loadEncarteSemanalProducts,
+  loadEncarteSemanalTemplate,
+  loadEncarteSemanalFooterText,
+  loadEncarteSemanalGridConfig,
   saveEncarteSemanalProducts,
   saveEncarteSemanalTemplate,
   saveEncarteSemanalFooterText,
@@ -78,12 +83,36 @@ export const WelcomeHubModal: React.FC<WelcomeHubModalProps> = ({
     setLoadingRecents(true);
     Promise.all([
       listRecentSemanalFlyers().catch(() => [] as RecentSemanalFlyer[]),
+      loadSemanalAutoDraftIdb().catch(() => null),
       listAllProjectsUnified().catch(() => [] as ProjectIndexItem[]),
     ])
-      .then(([semanalList, validadeList]) => {
+      .then(([semanalList, autoDraft, validadeList]) => {
         if (!active) return;
+        const semanalEntries = [...semanalList];
+        // Garante que o rascunho ativo (salvo automaticamente no Semanal) também apareça em Recentes
+        const draftProducts =
+          autoDraft?.products && autoDraft.products.length > 0
+            ? autoDraft.products
+            : loadEncarteSemanalProducts();
+        const hasActiveDraft = draftProducts.length > 0;
+        const alreadyHasDraft = semanalEntries.some(
+          (s) => s.id === "semanal-active-draft" || (s.productCount === draftProducts.length && draftProducts.length > 0)
+        );
+        if (hasActiveDraft && !alreadyHasDraft) {
+          semanalEntries.unshift({
+            id: "semanal-active-draft",
+            name: "Encarte Semanal (Rascunho Atual)",
+            savedAt: autoDraft?.updatedAt || Date.now(),
+            productCount: draftProducts.length,
+            products: draftProducts,
+            templateImage: autoDraft?.templateImage || loadEncarteSemanalTemplate(),
+            footerText: autoDraft?.footerText || loadEncarteSemanalFooterText(),
+            gridConfig: autoDraft?.gridConfig || loadEncarteSemanalGridConfig(),
+          });
+        }
+
         const merged: RecentUnifiedItem[] = [
-          ...semanalList.map((s) => ({
+          ...semanalEntries.map((s) => ({
             kind: "semanal" as const,
             id: `sem-${s.id}`,
             name: s.name || "Encarte Semanal",

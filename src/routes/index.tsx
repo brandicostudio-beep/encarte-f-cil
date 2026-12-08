@@ -249,6 +249,11 @@ function EncarteApp() {
   const [howItWorksOpen, setHowItWorksOpen] = useState(false);
   // Tela inicial estilo PhotoCraft é sempre a tela principal ao abrir o programa
   const [welcomeHubOpen, setWelcomeHubOpen] = useState(true);
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      sessionStorage.setItem("cescom_app_booted_v1", "1");
+    }
+  }, []);
   const [navDrawerOpen, setNavDrawerOpen] = useState(false);
   const [lastImportBackup, setLastImportBackup] = useState<EncarteProduct[] | null>(null);
 
