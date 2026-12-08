@@ -2,7 +2,7 @@ export type BadgeType = "nenhum" | "oferta" | "leve" | "imperdivel";
 
 export type ProductsPerPageOption = 6 | 8 | 9 | 10 | 12;
 
-export type PackagingType = "UNIDADE" | "PACOTE" | "CAIXA" | "FARDO" | "";
+export type PackagingType = "UNIDADE" | "PACOTE" | "CAIXA" | "FARDO" | "DISPLAY" | "";
 export type MeasureUnit = "UNID" | "GR" | "KG" | "ML" | "L" | "LT" | "";
 
 export interface ProductCustomStyle {

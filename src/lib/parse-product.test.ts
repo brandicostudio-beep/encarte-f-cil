@@ -183,6 +183,9 @@ describe("Item 2 - Embalagem, unidade, pacote e gramatura", () => {
   it("reconhece variações de unidades (UNID, UNIDADE, UN, G, GR, KG, ML, L, LT) com ou sem espaço e com vírgula decimal", () => {
     expect(parsePackaging("(PACOTE 1) 1X24 UNID - R$ 23,26")?.label).toBe("PACOTE 1X24 UNID");
     expect(parsePackaging("(UNIDADE 1) 1X320 GR - R$ 6,99")?.label).toBe("UNIDADE 1X320 GR");
+    expect(parsePackaging("(UNIDADE 1) 1X25 GR")?.label).toBe("UNIDADE 1X25 GR");
+    expect(parsePackaging("(DISPLAY 1) 1X30 UNID")?.label).toBe("DISPLAY 1X30 UNID");
+    expect(parsePackaging("(DISPLAY 1) 1X30 UNID")?.tipo).toBe("DISPLAY");
     expect(parsePackaging("(CAIXA 18) 18X320 GR - R$ 115,00")?.label).toBe("CAIXA 18X320 GR");
     expect(parsePackaging("(FARDO 9) 9X24 UNID - R$ 209,34")?.label).toBe("FARDO 9X24 UNID");
     expect(parsePackaging("1X10 GR")?.label).toBe("1X10 GR");
@@ -269,6 +272,10 @@ describe("Item 2 - Embalagem, unidade, pacote e gramatura", () => {
 
     // 3. Reconhecimento na embalagem
     expect(deriveSaleUnit("DISPLAY 12X").unit).toBe("DISP");
+    expect(deriveSaleUnit("(DISPLAY 1) 1X30 UNID").unit).toBe("DISP");
+    expect(deriveSaleUnit("DISPLAY 1X30 UNID").unit).toBe("DISP");
+    expect(deriveSaleUnit("(UNIDADE 1) 1X25 GR").unit).toBe("UND");
+    expect(deriveSaleUnit("UNIDADE 1X25 GR").unit).toBe("UND");
     expect(deriveSaleUnit("DISP 24 UN").unit).toBe("DISP");
     expect(deriveSaleUnit("DSP 16 UNID").unit).toBe("DISP");
     expect(deriveSaleUnit("FARDO 12X1L").unit).toBe("FD");

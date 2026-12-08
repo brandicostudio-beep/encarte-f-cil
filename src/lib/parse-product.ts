@@ -239,11 +239,12 @@ export function parsePackaging(raw: string | undefined | null): ParsedPackaging 
   const s = raw.trim().replace(/\s+/g, " ");
   if (!s || /^\d{8,}$/.test(s)) return null;
 
-  // 1. Extrair tipo: UNIDADE, PACOTE, CAIXA, FARDO, BANDEJA, POTE, BALDE, SACHÊ, VIDRO
+  // 1. Extrair tipo: UNIDADE, PACOTE, CAIXA, FARDO, DISPLAY
   let tipo: PackagingType = "";
-  const tipoMatch = s.match(/\b(UNIDADE|PACOTE|CAIXA|FARDO)\b/i);
+  const tipoMatch = s.match(/\b(UNIDADE|PACOTE|CAIXA|FARDO|DISPLAY|DISP)\b/i);
   if (tipoMatch) {
-    tipo = tipoMatch[1].toUpperCase() as PackagingType;
+    const rawTipo = tipoMatch[1].toUpperCase();
+    tipo = (rawTipo === "DISP" ? "DISPLAY" : rawTipo) as PackagingType;
   }
 
   // 2. Extrair unidade de medida e multiplicador
