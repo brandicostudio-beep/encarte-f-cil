@@ -1309,10 +1309,29 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
               }
             }}
             onBlur={() => {
+              const blurSlot = cellIndex;
+              const blurCode = codeQuery.trim();
+              const normCodes = (v: string) =>
+                v.split(/[/,]+/).map((p) => p.trim()).filter(Boolean).join("/");
+              const blurProductCode = normCodes(
+                product?.secondaryCode
+                  ? `${product?.code || ""} / ${product.secondaryCode}`
+                  : product?.code || ""
+              );
+              const blurIsPrincipal = Boolean(product?.isPrincipal);
               setTimeout(() => {
                 setShowSuggestions(false);
-                const trimmed = codeQuery.trim();
-                if (trimmed && trimmed !== (product?.code || "").trim()) {
+                // Só aplica se continuar no MESMO box (evita gravar dados/foto em outro box ao trocar de seleção)
+                if (activeSlotRef.current !== blurSlot) return;
+                if (blurIsPrincipal) return;
+                const normBlur = normCodes(blurCode);
+                const primaryOnly = normBlur.split("/")[0];
+                if (
+                  blurCode &&
+                  normBlur !== blurProductCode &&
+                  primaryOnly !== (product?.code || "").trim() &&
+                  /^\d{2,}/.test(blurCode)
+                ) {
                   void handleApplyManualCode(false);
                 }
               }, 160);

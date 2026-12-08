@@ -35,7 +35,23 @@ import {
   Hand,
   CheckCircle2,
   AlertTriangle,
+  BoxSelect,
+  Paintbrush,
+  Eraser,
+  Wand2,
+  Check,
+  Loader2,
 } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  RecortePhotoCraftEditor,
+  type PhotoCraftBgMode,
+  type PhotoCraftTool,
+} from "@/components/recorte/RecortePhotoCraftEditor";
+import {
+  removePhotoBackgroundWithRembg,
+  removePhotoBackgroundWithLocalAi,
+} from "@/lib/encarte-semanal-photos";
 import {
   SelectedTarget,
   TargetElementType,
@@ -79,8 +95,17 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
   const [selectedElement, setSelectedElement] = useState<TargetElementType | null>(null);
   const [selectedTargets, setSelectedTargets] = useState<SelectedTarget[]>([]);
 
-  // Editor tools: 'select' (V), 'hand' (H), 'zoom' (Z)
+  // Editor tools: 'select' (V), 'hand' (H), 'zoom' (Z) + PhotoCraft studio tool
   const [activeTool, setActiveTool] = useState<"select" | "hand" | "zoom">("select");
+  const [studioTool, setStudioTool] = useState<"move" | "select" | "mask" | "eraser" | "hand" | "zoom">("move");
+  const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const [autoSelectMode, setAutoSelectMode] = useState<"camada" | "grupo">("camada");
+  const [showTransformControls, setShowTransformControls] = useState<boolean>(true);
+  const [retouchModalOpen, setRetouchModalOpen] = useState<boolean>(false);
+  const [retouchAutoSelect, setRetouchAutoSelect] = useState<boolean>(false);
+  const [retouchEditedUrl, setRetouchEditedUrl] = useState<string | null>(null);
+  const [retouchBgMode, setRetouchBgMode] = useState<PhotoCraftBgMode>("checker");
+  const [isRetouchAiProcessing, setIsRetouchAiProcessing] = useState<boolean>(false);
 
   // Scope: 'product' | 'page' | 'all'
   const [scope, setScope] = useState<ChangeScope>("product");
@@ -947,185 +972,374 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
     }
   };
 
+  useEffect(() => {
+    setRetouchEditedUrl(null);
+  }, [retouchModalOpen, selectedProductId]);
+
+  const applyRetouchedImage = (newDataUrl: string) => {
+    if (!selectedProductId || !newDataUrl) return;
+    const nextProducts = products.map((p) =>
+      p.id === selectedProductId ? { ...p, image: newDataUrl } : p
+    );
+    commitState(nextProducts, campaign);
+  };
+
+  const runAiCutoutSelected = async () => {
+    if (!selectedProduct?.image) return;
+    setIsRetouchAiProcessing(true);
+    try {
+      const rembg =
+        (await removePhotoBackgroundWithRembg(selectedProduct.image, "isnet-general-use")) ||
+        (await removePhotoBackgroundWithRembg(selectedProduct.image, "birefnet-general"));
+      const nextImg = rembg?.dataUrl || (await removePhotoBackgroundWithLocalAi(selectedProduct.image));
+      if (nextImg) {
+        applyRetouchedImage(nextImg);
+        setRetouchEditedUrl(nextImg);
+      }
+    } finally {
+      setIsRetouchAiProcessing(false);
+    }
+  };
+
+  const selectPhotoCraftTool = (
+    t: "move" | "select" | "mask" | "eraser" | "hand" | "zoom"
+  ) => {
+    setStudioTool(t);
+    if (t === "hand") setActiveTool("hand");
+    else if (t === "zoom") setActiveTool("zoom");
+    else setActiveTool("select");
+
+    if ((t === "mask" || t === "eraser") && selectedProduct?.image) {
+      setRetouchAutoSelect(false);
+      setRetouchModalOpen(true);
+    }
+  };
+
   return (
     <div
       data-testid="final-editor-container"
       className="flex flex-col h-[calc(100vh-140px)] min-h-[640px] bg-neutral-900 rounded-xl border border-border overflow-hidden shadow-2xl select-none"
     >
-      {/* 1. TOP HEADER & TOOLBAR */}
-      <header className="h-13 bg-card border-b border-border px-4 flex items-center justify-between shrink-0 z-30">
-        {/* Left: Back & Title */}
-        <div className="flex items-center gap-3">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onBackToCampaign}
-            className="text-xs font-semibold"
-          >
-            <ChevronLeft className="h-4 w-4 mr-1" />
-            Voltar
-          </Button>
+      {/* 1. CABEÇALHO ESTILO PHOTOCRAFT + BARRA DE OPÇÕES */}
+      <header className="bg-[#18181b] border-b border-neutral-800 shrink-0 z-30" data-testid="validade-photocraft-topbar">
+        {/* Linha 1: Menus PhotoCraft + Página + Voltar / Avançar */}
+        <div className="px-3 py-1 border-b border-neutral-800 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="flex items-center gap-1 flex-wrap">
+            <div
+              className="h-5 w-5 rounded bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center text-neutral-950 font-black text-[10px] mr-1 shrink-0"
+              title="Encarte de Validade — Estúdio PhotoCraft"
+            >
+              EV
+            </div>
 
-          <div className="h-4 w-px bg-border" />
+            {(["Arquivo", "Editar", "Camada", "Selecionar", "Exibir", "Janela"] as const).map((menu) => (
+              <div key={menu} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setOpenMenu((m) => (m === menu ? null : menu))}
+                  className={`px-2 py-0.5 rounded hover:bg-neutral-800 text-neutral-200 font-medium cursor-pointer ${
+                    openMenu === menu ? "bg-neutral-800 text-white" : ""
+                  }`}
+                >
+                  {menu}
+                </button>
+                {openMenu === menu && (
+                  <div
+                    onMouseLeave={() => setOpenMenu(null)}
+                    className="absolute left-0 top-full mt-0.5 w-60 bg-[#232326] border border-neutral-700 rounded-md shadow-2xl z-50 py-1 text-xs text-neutral-100"
+                  >
+                    {menu === "Arquivo" && (
+                      <>
+                        <button type="button" onClick={() => { setOpenMenu(null); onBackToCampaign(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Voltar para Campanha</button>
+                        <button type="button" onClick={() => { setOpenMenu(null); handleProceedClick(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 text-emerald-300 font-semibold">Avançar para Exportação</button>
+                      </>
+                    )}
+                    {menu === "Editar" && (
+                      <>
+                        <button type="button" disabled={history.length === 0} onClick={() => { setOpenMenu(null); handleUndo(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Desfazer (Ctrl+Z)</button>
+                        <button type="button" disabled={future.length === 0} onClick={() => { setOpenMenu(null); handleRedo(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Refazer (Ctrl+Y)</button>
+                        <button type="button" onClick={() => { setOpenMenu(null); setShowShortcutsModal(true); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Atalhos de Teclado (?)</button>
+                      </>
+                    )}
+                    {menu === "Camada" && (
+                      <>
+                        <button type="button" disabled={!selectedProduct?.image || isRetouchAiProcessing} onClick={() => { setOpenMenu(null); void runAiCutoutSelected(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Remover Fundo da Foto (IA)</button>
+                        <button type="button" disabled={!selectedProduct?.image} onClick={() => { setOpenMenu(null); setRetouchAutoSelect(false); setRetouchModalOpen(true); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Editar Máscara / Borracha...</button>
+                      </>
+                    )}
+                    {menu === "Selecionar" && (
+                      <>
+                        <button type="button" onClick={() => { setOpenMenu(null); selectPhotoCraftTool("move"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Mover / Selecionar Objeto (V)</button>
+                        <button type="button" onClick={() => { setOpenMenu(null); selectPhotoCraftTool("select"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Seleção de Objeto (W)</button>
+                        <button type="button" disabled={!selectedProduct?.image} onClick={() => { setOpenMenu(null); setRetouchAutoSelect(true); setRetouchModalOpen(true); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30 disabled:opacity-40">Selecionar Assunto (IA)</button>
+                        <button type="button" onClick={() => { setOpenMenu(null); selectPhotoCraftTool("mask"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Selecionar Máscara p/ Recorte (B)</button>
+                        <button type="button" onClick={() => { setOpenMenu(null); selectPhotoCraftTool("eraser"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Borracha (E)</button>
+                        <button type="button" onClick={() => { setOpenMenu(null); selectPhotoCraftTool("hand"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Mão / Mover Tela (H)</button>
+                      </>
+                    )}
+                    {menu === "Exibir" && (
+                      <>
+                        <button type="button" onClick={() => { setOpenMenu(null); setShowRulers(!showRulers); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">{showRulers ? "Ocultar Réguas (R)" : "Mostrar Réguas (R)"}</button>
+                        <button type="button" onClick={() => { setOpenMenu(null); setShowGrid(!showGrid); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">{showGrid ? "Ocultar Grade (G)" : "Mostrar Grade (G)"}</button>
+                        <button type="button" onClick={() => { setOpenMenu(null); setSnapToGuides(!snapToGuides); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">{snapToGuides ? "Desativar Snap (U)" : "Ativar Snap (U)"}</button>
+                        <button type="button" onClick={() => { setOpenMenu(null); handleAutoFit(); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Ajustar à Tela (Ctrl+0)</button>
+                      </>
+                    )}
+                    {menu === "Janela" && (
+                      <>
+                        <button type="button" onClick={() => { setOpenMenu(null); setLeftTab("layers"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Painel de Camadas</button>
+                        <button type="button" onClick={() => { setOpenMenu(null); setLeftTab("pages"); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Painel de Páginas</button>
+                        <button type="button" onClick={() => { setOpenMenu(null); setShowPreflightModal(true); }} className="w-full px-3 py-1.5 text-left hover:bg-blue-600/30">Verificação Pré-Voo (Preflight)</button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
 
-          <div className="flex items-center gap-2">
-            <span className="font-bold text-sm text-foreground flex items-center gap-1.5">
-              <Sparkles className="h-4 w-4 text-primary" />
-              Edição Visual
-            </span>
-            <Badge variant="outline" className="text-[11px] font-mono">
+            <Badge variant="outline" className="text-[10px] font-mono ml-2 border-neutral-700 text-neutral-300">
               Página {activePage} de {totalPages} · {flyerProducts.length} itens
             </Badge>
           </div>
-        </div>
 
-        {/* Center: Tools (V, H, Z, Grid, Rulers, Guides) */}
-        <div className="flex items-center gap-1 bg-muted/50 p-1 rounded-lg border border-border">
-          <Button
-            variant={activeTool === "select" ? "default" : "ghost"}
-            size="sm"
-            className="h-7 px-2 text-xs"
-            onClick={() => setActiveTool("select")}
-            title="Ferramenta de Seleção (V)"
-          >
-            <MousePointer className="h-3.5 w-3.5 mr-1" />
-            Seleção
-          </Button>
-
-          <Button
-            variant={activeTool === "hand" || isSpacePressed ? "default" : "ghost"}
-            size="sm"
-            className="h-7 px-2 text-xs"
-            onClick={() => setActiveTool("hand")}
-            title="Ferramenta de Mão / Pan (H ou segurar Espaço)"
-          >
-            <Hand className="h-3.5 w-3.5 mr-1" />
-            Mão
-          </Button>
-
-          <div className="h-4 w-px bg-border mx-0.5" />
-
-          <Button
-            variant={showRulers ? "secondary" : "ghost"}
-            size="icon"
-            className="h-7 w-7"
-            onClick={() => setShowRulers(!showRulers)}
-            title="Mostrar / Ocultar Réguas (R)"
-          >
-            <Ruler className="h-3.5 w-3.5" />
-          </Button>
-
-          <Button
-            variant={showGrid ? "secondary" : "ghost"}
-            size="icon"
-            className="h-7 w-7"
-            onClick={() => setShowGrid(!showGrid)}
-            title="Mostrar / Ocultar Grade (G)"
-          >
-            <Grid className="h-3.5 w-3.5" />
-          </Button>
-
-          <Button
-            variant={snapToGuides ? "secondary" : "ghost"}
-            size="icon"
-            className="h-7 w-7"
-            onClick={() => setSnapToGuides(!snapToGuides)}
-            title="Guias Inteligentes / Snap (U)"
-          >
-            <Magnet className="h-3.5 w-3.5" />
-          </Button>
-
-          <div className="h-4 w-px bg-border mx-0.5" />
-
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7"
-            onClick={() => setShowShortcutsModal(true)}
-            title="Atalhos de Teclado (?)"
-          >
-            <Keyboard className="h-3.5 w-3.5" />
-          </Button>
-        </div>
-
-        {/* Right: History (Undo/Redo), Zoom, and Export Button */}
-        <div className="flex items-center gap-2">
-          {/* Undo / Redo */}
-          <div className="flex items-center border border-border rounded-lg bg-card p-0.5">
+          <div className="flex items-center gap-1.5">
             <Button
-              variant="ghost"
+              variant="outline"
               size="sm"
-              onClick={handleUndo}
-              disabled={history.length === 0}
-              className="h-7 px-2 text-xs disabled:opacity-30"
-              title="Desfazer (Ctrl+Z)"
-              data-testid="undo-button"
+              onClick={onBackToCampaign}
+              className="h-6 px-2 text-[11px] font-semibold bg-neutral-900 border-neutral-700 text-neutral-200"
             >
-              <Undo2 className="h-3.5 w-3.5 mr-1" />
-              Desfazer
+              <ChevronLeft className="h-3.5 w-3.5 mr-0.5" />
+              Voltar
             </Button>
             <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleRedo}
-              disabled={future.length === 0}
-              className="h-7 px-2 text-xs disabled:opacity-30"
-              title="Refazer (Ctrl+Y)"
-              data-testid="redo-button"
+              onClick={handleProceedClick}
+              className="h-6 px-2.5 bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-[11px] shadow-md"
+              data-testid="proceed-export-button"
             >
-              <Redo2 className="h-3.5 w-3.5 mr-1" />
-              Refazer
+              Avançar para Exportação
+              <ChevronRight className="h-3.5 w-3.5 ml-0.5" />
             </Button>
           </div>
+        </div>
 
-          {/* Zoom controls */}
-          <div className="flex items-center border border-border rounded-lg bg-card p-0.5">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setZoom((z) => Math.max(0.15, Number((z - 0.05).toFixed(2))))}
-              className="h-7 w-7 p-0"
-              title="Diminuir zoom"
-            >
-              <ZoomOut className="h-3.5 w-3.5" />
-            </Button>
-            <span className="text-xs font-semibold px-2 font-mono select-none">
-              {Math.round(zoom * 100)}%
-            </span>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setZoom((z) => Math.min(2.5, Number((z + 0.05).toFixed(2))))}
-              className="h-7 w-7 p-0"
-              title="Aumentar zoom"
-            >
-              <ZoomIn className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleAutoFit}
-              className="h-7 px-2 text-[11px] font-medium"
-              title="Ajustar à tela (Ctrl+0)"
-            >
-              Ajustar
-            </Button>
+        {/* Linha 2: Sub-barra de Opções PhotoCraft + Zoom + Guias */}
+        <div className="px-3 py-1.5 bg-[#202024] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex items-center gap-0.5 border-r border-neutral-700 pr-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleUndo}
+                disabled={history.length === 0}
+                className="h-6 px-1.5 text-[11px] text-neutral-200 disabled:opacity-30"
+                title="Desfazer (Ctrl+Z)"
+                data-testid="undo-button"
+              >
+                <Undo2 className="h-3.5 w-3.5 mr-1" />
+                Desfazer
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleRedo}
+                disabled={future.length === 0}
+                className="h-6 px-1.5 text-[11px] text-neutral-200 disabled:opacity-30"
+                title="Refazer (Ctrl+Y)"
+                data-testid="redo-button"
+              >
+                <Redo2 className="h-3.5 w-3.5 mr-1" />
+                Refazer
+              </Button>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <span className="text-neutral-400">Seleção automática:</span>
+              <select
+                value={autoSelectMode}
+                onChange={(e) => setAutoSelectMode(e.target.value as "camada" | "grupo")}
+                className="h-6 rounded bg-neutral-900 border border-neutral-700 px-1.5 text-[11px] text-neutral-200"
+              >
+                <option value="camada">Camada</option>
+                <option value="grupo">Box / Grupo</option>
+              </select>
+            </div>
+
+            <label className="hidden md:flex items-center gap-1.5 cursor-pointer text-neutral-300">
+              <input
+                type="checkbox"
+                checked={showTransformControls}
+                onChange={(e) => setShowTransformControls(e.target.checked)}
+                className="accent-blue-500"
+              />
+              Mostrar controles
+            </label>
+
+            <div className="flex items-center gap-0.5 border-l border-neutral-700 pl-2">
+              <Button
+                variant={showRulers ? "secondary" : "ghost"}
+                size="icon"
+                className="h-6 w-6"
+                onClick={() => setShowRulers(!showRulers)}
+                title="Mostrar / Ocultar Réguas (R)"
+              >
+                <Ruler className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                variant={showGrid ? "secondary" : "ghost"}
+                size="icon"
+                className="h-6 w-6"
+                onClick={() => setShowGrid(!showGrid)}
+                title="Mostrar / Ocultar Grade (G)"
+              >
+                <Grid className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                variant={snapToGuides ? "secondary" : "ghost"}
+                size="icon"
+                className="h-6 w-6"
+                onClick={() => setSnapToGuides(!snapToGuides)}
+                title="Guias Inteligentes / Snap (U)"
+              >
+                <Magnet className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-6 w-6"
+                onClick={() => setShowShortcutsModal(true)}
+                title="Atalhos de Teclado (?)"
+              >
+                <Keyboard className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+
+            {studioTool === "select" && (
+              <div className="flex items-center gap-2 border-l border-neutral-700 pl-2">
+                <button
+                  type="button"
+                  disabled={!selectedProduct?.image}
+                  onClick={() => {
+                    setRetouchAutoSelect(true);
+                    setRetouchModalOpen(true);
+                  }}
+                  data-testid="btn-validade-select-subject"
+                  className="px-2.5 py-0.5 rounded-full border border-neutral-500 bg-neutral-900 hover:bg-blue-600/25 hover:border-blue-400 text-neutral-100 font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                >
+                  <Wand2 className="h-3 w-3 text-purple-300" />
+                  Selecionar assunto
+                </button>
+              </div>
+            )}
+
+            {(studioTool === "mask" || studioTool === "eraser" || studioTool === "select") && (
+              <button
+                type="button"
+                disabled={!selectedProduct?.image}
+                onClick={() => {
+                  setRetouchAutoSelect(false);
+                  setRetouchModalOpen(true);
+                }}
+                className="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-500 text-white font-bold disabled:opacity-40 flex items-center gap-1 cursor-pointer"
+              >
+                <Paintbrush className="h-3 w-3" />
+                {selectedProduct?.image ? "Abrir Máscara / Borracha na Foto" : "Selecione um produto com foto"}
+              </button>
+            )}
           </div>
 
-          {/* Proceed button */}
-          <Button
-            onClick={handleProceedClick}
-            className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-xs shadow-md"
-            data-testid="proceed-export-button"
-          >
-            Avançar para Exportação
-            <ChevronRight className="h-4 w-4 ml-1" />
-          </Button>
+          <div className="flex items-center gap-1.5">
+            <div className="flex items-center border border-neutral-700 rounded bg-neutral-900 p-0.5">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setZoom((z) => Math.max(0.15, Number((z - 0.05).toFixed(2))))}
+                className="h-5 w-5 p-0 text-neutral-300"
+                title="Diminuir zoom"
+              >
+                <ZoomOut className="h-3 w-3" />
+              </Button>
+              <span className="text-[11px] font-semibold px-1.5 font-mono text-neutral-200 select-none">
+                {Math.round(zoom * 100)}%
+              </span>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setZoom((z) => Math.min(2.5, Number((z + 0.05).toFixed(2))))}
+                className="h-5 w-5 p-0 text-neutral-300"
+                title="Aumentar zoom"
+              >
+                <ZoomIn className="h-3 w-3" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleAutoFit}
+                className="h-5 px-1.5 text-[10px] font-medium text-neutral-300"
+                title="Ajustar à tela (Ctrl+0)"
+              >
+                Ajustar
+              </Button>
+            </div>
+          </div>
         </div>
       </header>
 
-      {/* 2. THREE-COLUMN WORKSPACE */}
+      {/* 2. THREE-COLUMN WORKSPACE + PHOTOCRAFT TOOL RAIL */}
       <div className="flex flex-1 min-h-0 overflow-hidden relative">
+        {/* Barra Lateral de Ferramentas PhotoCraft (44px) */}
+        <div
+          className="w-11 bg-[#1b1b1d] border-r border-neutral-800 py-2 flex flex-col items-center gap-1 shrink-0 z-20"
+          data-testid="validade-photocraft-toolrail"
+        >
+          {[
+            { id: "move" as const, title: "Mover / Selecionar (V)", icon: <Move className="h-4 w-4" /> },
+            { id: "select" as const, title: "Seleção de Objeto / Assunto (W)", icon: <BoxSelect className="h-4 w-4" /> },
+            { id: "mask" as const, title: "Selecionar Máscara p/ Recorte (B)", icon: <Paintbrush className="h-4 w-4" /> },
+            { id: "eraser" as const, title: "Borracha (E)", icon: <Eraser className="h-4 w-4" /> },
+            { id: "hand" as const, title: "Mão / Mover Tela (H)", icon: <Hand className="h-4 w-4" /> },
+            { id: "zoom" as const, title: "Zoom (Z)", icon: <ZoomIn className="h-4 w-4" /> },
+          ].map((tb) => (
+            <button
+              key={tb.id}
+              type="button"
+              title={tb.title}
+              onClick={() => selectPhotoCraftTool(tb.id)}
+              className={`h-8 w-8 rounded flex items-center justify-center transition-colors cursor-pointer ${
+                studioTool === tb.id
+                  ? "bg-blue-600/25 text-blue-300 border border-blue-500/60"
+                  : "text-neutral-400 hover:text-white hover:bg-neutral-800"
+              }`}
+            >
+              {tb.icon}
+            </button>
+          ))}
+
+          <div className="w-6 border-t border-neutral-800 my-1" />
+
+          <button
+            type="button"
+            disabled={!selectedProduct?.image || isRetouchAiProcessing}
+            title="Remover Fundo da Foto Selecionada (IA)"
+            onClick={() => void runAiCutoutSelected()}
+            className="h-8 w-8 rounded flex items-center justify-center text-amber-300 hover:bg-neutral-800 disabled:opacity-40 cursor-pointer"
+          >
+            {isRetouchAiProcessing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+          </button>
+
+          <button
+            type="button"
+            title="Camadas"
+            onClick={() => setLeftTab("layers")}
+            className={`h-8 w-8 rounded flex items-center justify-center cursor-pointer ${
+              leftTab === "layers"
+                ? "bg-blue-600/25 text-blue-300 border border-blue-500/60"
+                : "text-neutral-400 hover:text-white hover:bg-neutral-800"
+            }`}
+          >
+            <Layers className="h-4 w-4" />
+          </button>
+        </div>
         {/* ================================================================= */}
         {/* LEFT COLUMN: PAGES MINIATURES & LAYERS PANEL */}
         {/* ================================================================= */}
@@ -1461,6 +1675,53 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
         open={showShortcutsModal}
         onOpenChange={setShowShortcutsModal}
       />
+
+      {/* 5. MODAL PHOTOCRAFT DE RECORTE / MÁSCARA / SELEÇÃO DE ASSUNTO */}
+      {selectedProduct?.image && (
+        <Dialog open={retouchModalOpen} onOpenChange={(o) => !o && setRetouchModalOpen(false)}>
+          <DialogContent className="max-w-5xl bg-[#111113] border-neutral-800 text-neutral-100 p-3">
+            <DialogHeader className="flex flex-row items-center justify-between pb-1 pr-8">
+              <DialogTitle className="text-sm font-black flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-purple-400" />
+                Editor PhotoCraft — {selectedProduct.name || selectedProduct.code}
+              </DialogTitle>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    if (retouchEditedUrl) applyRetouchedImage(retouchEditedUrl);
+                    setRetouchModalOpen(false);
+                  }}
+                  className="h-7 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                >
+                  <Check className="h-3.5 w-3.5 mr-1" /> Aplicar no Produto
+                </Button>
+              </div>
+            </DialogHeader>
+            <RecortePhotoCraftEditor
+              originalSrc={selectedProduct.image}
+              cutoutSrc={retouchEditedUrl || selectedProduct.image}
+              isProcessing={isRetouchAiProcessing}
+              bgMode={retouchBgMode}
+              onChangeBgMode={setRetouchBgMode}
+              onRunAiCutout={() => void runAiCutoutSelected()}
+              onUpdateCutout={(url) => setRetouchEditedUrl(url)}
+              initialTool={(retouchAutoSelect ? "select" : studioTool === "mask" || studioTool === "eraser" ? studioTool : "move") as PhotoCraftTool}
+              autoSelectSubject={retouchAutoSelect}
+              onDownloadPng={() => {
+                const src = retouchEditedUrl || selectedProduct.image;
+                if (!src) return;
+                const a = document.createElement("a");
+                a.href = src;
+                a.download = `${selectedProduct.code || "produto"}_recorte.png`;
+                a.click();
+              }}
+              onUploadMore={() => {}}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 };
