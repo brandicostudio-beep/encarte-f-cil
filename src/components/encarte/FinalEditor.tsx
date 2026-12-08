@@ -13,6 +13,8 @@ import { LayersPanel } from "./editor/LayersPanel";
 import { PropertiesPanel } from "./editor/PropertiesPanel";
 import { PreflightModal } from "./editor/PreflightModal";
 import { ShortcutsHelpModal } from "./editor/ShortcutsHelpModal";
+import { ProductContextMenu, launchPhotoCraftSmartObject } from "./editor/ProductContextMenu";
+import { PHOTOCRAFT_AUTO_HIGHLIGHT } from "@/lib/photocraft-styles";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -155,6 +157,14 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
   const isMarqueeRef = useRef(false);
   const marqueeOriginRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const clipboardProductRef = useRef<EncarteProduct | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    productId: string;
+  } | null>(null);
+  const [smartObjectStatus, setSmartObjectStatus] = useState<string | null>(null);
+  const smartObjectCancelRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => smartObjectCancelRef.current?.(), []);
 
   // History stack (up to 100 states)
   const [history, setHistory] = useState<HistoryState[]>([]);
@@ -1907,24 +1917,37 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
                 className="absolute top-0 left-0 bg-black overflow-hidden"
               >
                 {/* 1. Underlying StoryPage916 */}
-                <StoryPage916
-                  pageNumber={activePage}
-                  totalPages={totalPages}
-                  products={pageProducts}
-                  store={store}
-                  campaign={campaign}
-                  domId={`story-page-editor-${activePage}`}
-                  selectedProductId={selectedProductId}
-                  selectedProductIds={selectedTargets.map((t) => t.productId)}
-                  selectedElement={selectedElement}
-                  onSelectProduct={(id, multi) =>
-                    handleSelectTarget({ productId: id, element: "box" }, multi)
-                  }
-                  onSelectElement={(id, el, multi) =>
-                    handleSelectTarget({ productId: id, element: el }, multi)
-                  }
-                  isInteractive={true}
-                />
+                <div
+                  className="w-full h-full"
+                  onContextMenu={(e) => {
+                    const cardEl = (e.target as HTMLElement | null)?.closest("[data-product-id]");
+                    const pid = cardEl?.getAttribute("data-product-id");
+                    if (!pid) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleSelectTarget({ productId: pid, element: "box" }, false);
+                    setContextMenu({ x: e.clientX, y: e.clientY, productId: pid });
+                  }}
+                >
+                  <StoryPage916
+                    pageNumber={activePage}
+                    totalPages={totalPages}
+                    products={pageProducts}
+                    store={store}
+                    campaign={campaign}
+                    domId={`story-page-editor-${activePage}`}
+                    selectedProductId={selectedProductId}
+                    selectedProductIds={selectedTargets.map((t) => t.productId)}
+                    selectedElement={selectedElement}
+                    onSelectProduct={(id, multi) =>
+                      handleSelectTarget({ productId: id, element: "box" }, multi)
+                    }
+                    onSelectElement={(id, el, multi) =>
+                      handleSelectTarget({ productId: id, element: el }, multi)
+                    }
+                    isInteractive={true}
+                  />
+                </div>
 
                 {/* 2. Grid overlay */}
                 {showGrid && (
@@ -2229,6 +2252,65 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
           </DialogContent>
         </Dialog>
       )}
+
+      {smartObjectStatus && (
+        <div className="fixed bottom-10 left-1/2 -translate-x-1/2 z-[9998] bg-purple-950/95 border border-purple-400/60 text-purple-100 px-4 py-2 rounded-lg text-xs font-semibold shadow-2xl">
+          {smartObjectStatus}
+        </div>
+      )}
+
+      {contextMenu && (() => {
+        const ctxProd = products.find((p) => p.id === contextMenu.productId);
+        if (!ctxProd) return null;
+        return (
+          <ProductContextMenu
+            x={contextMenu.x}
+            y={contextMenu.y}
+            title={ctxProd.name || ctxProd.code}
+            hasImage={Boolean(ctxProd.image)}
+            onClose={() => setContextMenu(null)}
+            onArrangeLayer={handleArrangeLayer}
+            onOpenInPhotoCraft={() => {
+              if (!ctxProd.image) return;
+              smartObjectCancelRef.current?.();
+              void launchPhotoCraftSmartObject({
+                image: ctxProd.image,
+                name: ctxProd.code || ctxProd.name,
+                onStatus: (msg) => {
+                  setSmartObjectStatus(msg);
+                  setTimeout(() => setSmartObjectStatus(null), 5000);
+                },
+                onNotInstalled: () => {
+                  setSelectedProductId(ctxProd.id);
+                  setRetouchModalOpen(true);
+                },
+                onUpdated: (newDataUrl) => {
+                  const updated = products.map((p) =>
+                    p.id === ctxProd.id ? { ...p, image: newDataUrl } : p
+                  );
+                  recordChange(updated, campaign);
+                },
+              }).then((cancel) => {
+                smartObjectCancelRef.current = cancel;
+              });
+            }}
+            onRemoveBg={() => {
+              setSelectedProductId(ctxProd.id);
+              void runAiCutoutSelected();
+            }}
+            onOpenRetouch={() => {
+              setSelectedProductId(ctxProd.id);
+              setRetouchModalOpen(true);
+            }}
+            onAutoHighlight={() => {
+              setSelectedProductId(ctxProd.id);
+              updateCustomStyle({ ...PHOTOCRAFT_AUTO_HIGHLIGHT });
+            }}
+            onDuplicate={() => handleDuplicateProduct(ctxProd.id)}
+            onDelete={() => handleDeleteProduct(ctxProd.id)}
+          />
+        );
+      })()}
     </div>
   );
 };

@@ -84,6 +84,7 @@ import { EncarteSemanalProductModal } from "./EncarteSemanalProductModal";
 import { SemanalBrandBoxSuggestions } from "./SemanalBrandBoxSuggestions";
 import { buildSemanalBrandFields } from "@/lib/encarte-semanal-groups";
 import { PHOTOCRAFT_AUTO_HIGHLIGHT } from "@/lib/photocraft-styles";
+import { ProductContextMenu, launchPhotoCraftSmartObject } from "@/components/encarte/editor/ProductContextMenu";
 import { EncarteSemanalGridConfigModal } from "./EncarteSemanalGridConfigModal";
 import { EncarteSemanalSourceModal } from "./EncarteSemanalSourceModal";
 import { EncarteSemanalInArtEditor } from "./EncarteSemanalInArtEditor";
@@ -232,6 +233,13 @@ export const EncarteSemanalWorkspace: React.FC = () => {
   const isSemanalMarqueeRef = useRef(false);
   const semanalMarqueeOriginRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const canvasViewportRef = useRef<HTMLDivElement>(null);
+  const [semanalContextMenu, setSemanalContextMenu] = useState<{
+    x: number;
+    y: number;
+    slotIdx: number;
+  } | null>(null);
+  const smartObjectCancelRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => smartObjectCancelRef.current?.(), []);
 
   const handleFitToScreen = useCallback(() => {
     const el = canvasViewportRef.current;
@@ -2250,6 +2258,14 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                         data-semanal-slot-idx={idx}
                         style={{ zIndex: isDragTarget ? 100 : (product?.zIndex ?? 10) }}
                         className={`group/slot relative ${product?.isHidden ? "opacity-20" : ""}`}
+                        onContextMenu={(e) => {
+                          if (!product) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setSelectedSlotIndex(idx);
+                          setSelectedSlotIndices([idx]);
+                          setSemanalContextMenu({ x: e.clientX, y: e.clientY, slotIdx: idx });
+                        }}
                         onClickCapture={(e) => {
                           if (e.ctrlKey || e.metaKey) {
                             e.stopPropagation();
@@ -3322,6 +3338,67 @@ export const EncarteSemanalWorkspace: React.FC = () => {
           </div>
         </div>
       )}
+
+      {semanalContextMenu && (() => {
+        const ctxProd = getProductAtSlot(semanalContextMenu.slotIdx);
+        if (!ctxProd) return null;
+        return (
+          <ProductContextMenu
+            x={semanalContextMenu.x}
+            y={semanalContextMenu.y}
+            title={`Box ${semanalContextMenu.slotIdx + 1} · ${ctxProd.code || ctxProd.description}`}
+            hasImage={Boolean(ctxProd.image)}
+            onClose={() => setSemanalContextMenu(null)}
+            onArrangeLayer={handleArrangeSemanalLayer}
+            onOpenInPhotoCraft={() => {
+              if (!ctxProd.image) return;
+              smartObjectCancelRef.current?.();
+              void launchPhotoCraftSmartObject({
+                image: ctxProd.image,
+                name: ctxProd.code || ctxProd.description,
+                onStatus: (msg) => {
+                  setExportMessage(msg);
+                  setTimeout(() => setExportMessage(null), 5000);
+                },
+                onNotInstalled: () => setRetouchModalOpen(true),
+                onUpdated: (newDataUrl) => {
+                  handleSaveSlotProduct(semanalContextMenu.slotIdx, {
+                    ...ctxProd,
+                    image: newDataUrl,
+                  });
+                },
+              }).then((cancel) => {
+                smartObjectCancelRef.current = cancel;
+              });
+            }}
+            onRemoveBg={() => {
+              if (!ctxProd.image) return;
+              void (async () => {
+                setIsRetouchAiProcessing(true);
+                try {
+                  const nextImg = await removePhotoBgSmart(ctxProd.image!);
+                  if (nextImg) {
+                    handleSaveSlotProduct(semanalContextMenu.slotIdx, {
+                      ...ctxProd,
+                      image: nextImg,
+                    });
+                  }
+                } finally {
+                  setIsRetouchAiProcessing(false);
+                }
+              })();
+            }}
+            onOpenRetouch={() => {
+              setSelectedSlotIndex(semanalContextMenu.slotIdx);
+              setRetouchModalOpen(true);
+            }}
+            onAutoHighlight={() =>
+              handleApplySemanalPhotoCraftStyle({ ...PHOTOCRAFT_AUTO_HIGHLIGHT })
+            }
+            onDelete={() => handleClearSlotProduct(semanalContextMenu.slotIdx)}
+          />
+        );
+      })()}
     </div>
   );
 };

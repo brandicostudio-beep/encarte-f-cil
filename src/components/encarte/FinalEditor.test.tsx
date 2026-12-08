@@ -3,6 +3,7 @@ import React from "react";
 import { renderToString } from "react-dom/server";
 import { buildPhotoCraftFilter, PHOTOCRAFT_AUTO_HIGHLIGHT } from "@/lib/photocraft-styles";
 import { correctPortugueseSpelling } from "@/lib/pt-br-spellcheck";
+import { ProductContextMenu } from "./editor/ProductContextMenu";
 import { TransformBoundingBox } from "./editor/TransformBoundingBox";
 import { PreflightModalContent } from "./editor/PreflightModal";
 import { PropertiesPanel } from "./editor/PropertiesPanel";
@@ -970,5 +971,26 @@ describe("Correções de Edição Visual e Recursos Novos (Figma/Canva/Illustrat
     expect(correctPortugueseSpelling("CAFE EM PO TRADICIONAL")).toBe("CAFÉ EM PÓ TRADICIONAL");
     expect(correctPortugueseSpelling("Acucar cristal 1kg")).toBe("Açúcar cristal 1kg");
     expect(correctPortugueseSpelling("aerosol")).toBe("aerossol");
+  });
+
+  it("Menu de Contexto (Botão Direito): exibe Ordem Z e Abrir no PhotoCraft (Obj. Inteligente)", () => {
+    const html = renderToString(
+      React.createElement(ProductContextMenu, {
+        x: 100,
+        y: 120,
+        title: "Box 1 · 13678",
+        hasImage: true,
+        onClose: () => {},
+        onArrangeLayer: () => {},
+        onOpenInPhotoCraft: () => {},
+        onRemoveBg: () => {},
+        onOpenRetouch: () => {},
+        onAutoHighlight: () => {},
+      })
+    );
+    expect(html).toContain("Trazer para Frente");
+    expect(html).toContain("Enviar para Trás");
+    expect(html).toContain("Abrir no PhotoCraft (Obj. Inteligente)");
+    expect(html).toContain("Remover Fundo (IA)");
   });
 });

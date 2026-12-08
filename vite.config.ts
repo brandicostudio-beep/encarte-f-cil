@@ -327,6 +327,127 @@ export default defineConfig({
                 res.setHeader("Content-Type", "application/json");
                 res.end(JSON.stringify({ ok: false, error: err?.message || "Erro rembg-local" }));
               }
+            } else if (req.url?.startsWith("/api/photocraft/open") && req.method === "POST") {
+              try {
+                const fs = await import("node:fs");
+                const path = await import("node:path");
+                const os = await import("node:os");
+                const { spawn } = await import("node:child_process");
+
+                const chunks: Buffer[] = [];
+                for await (const chunk of req) {
+                  chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+                }
+                const body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+                const imageSrc = String(body.image || "").trim();
+                const label = String(body.name || "produto")
+                  .replace(/[^a-zA-Z0-9_-]/g, "_")
+                  .slice(0, 32);
+
+                const exeCandidates = [
+                  process.env["PHOTOCRAFT_EXE"],
+                  "C:\\Program Files\\ArtCraft\\PhotoCraft\\photocraft.exe",
+                  path.join(os.homedir(), "AppData", "Local", "Programs", "PhotoCraft", "photocraft.exe"),
+                ].filter(Boolean) as string[];
+                const exePath = exeCandidates.find((p) => fs.existsSync(p));
+                if (!exePath) {
+                  res.statusCode = 200;
+                  res.setHeader("Content-Type", "application/json");
+                  res.end(JSON.stringify({ ok: false, reason: "not_installed" }));
+                  return;
+                }
+
+                let imgBuf: Buffer | null = null;
+                if (imageSrc.startsWith("data:image")) {
+                  const base64Part = imageSrc.split(",")[1] || "";
+                  imgBuf = Buffer.from(base64Part, "base64");
+                } else if (/^https?:\/\//i.test(imageSrc)) {
+                  const fetched = await fetch(imageSrc, {
+                    headers: { "User-Agent": "Mozilla/5.0" },
+                    signal: AbortSignal.timeout(15000),
+                  });
+                  if (fetched.ok) {
+                    imgBuf = Buffer.from(await fetched.arrayBuffer());
+                  }
+                } else if (imageSrc.startsWith("/")) {
+                  const localFile = path.join(process.cwd(), "public", imageSrc.replace(/^\/+/, ""));
+                  if (fs.existsSync(localFile)) {
+                    imgBuf = fs.readFileSync(localFile);
+                  }
+                }
+
+                if (!imgBuf || imgBuf.length === 0) {
+                  res.statusCode = 400;
+                  res.setHeader("Content-Type", "application/json");
+                  res.end(JSON.stringify({ ok: false, error: "Imagem inválida para abrir no PhotoCraft." }));
+                  return;
+                }
+
+                const dir = path.join(os.tmpdir(), "encarte-photocraft-smart-objects");
+                fs.mkdirSync(dir, { recursive: true });
+                const sessionId = `pc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+                const filePath = path.join(dir, `${sessionId}_${label}.png`);
+                fs.writeFileSync(filePath, imgBuf);
+                const mtimeMs = fs.statSync(filePath).mtimeMs;
+
+                const globalStore = globalThis as unknown as {
+                  __photocraftSmartSessions?: Map<string, { filePath: string; lastMtimeMs: number }>;
+                };
+                if (!globalStore.__photocraftSmartSessions) {
+                  globalStore.__photocraftSmartSessions = new Map();
+                }
+                globalStore.__photocraftSmartSessions.set(sessionId, { filePath, lastMtimeMs: mtimeMs });
+
+                const child = spawn(exePath, [filePath], {
+                  detached: true,
+                  stdio: "ignore",
+                  windowsHide: false,
+                });
+                child.unref();
+
+                res.statusCode = 200;
+                res.setHeader("Content-Type", "application/json");
+                res.end(JSON.stringify({ ok: true, sessionId, filePath }));
+              } catch (err: any) {
+                res.statusCode = 500;
+                res.setHeader("Content-Type", "application/json");
+                res.end(JSON.stringify({ ok: false, error: err?.message || "Erro ao abrir PhotoCraft" }));
+              }
+            } else if (req.url?.startsWith("/api/photocraft/poll")) {
+              try {
+                const fs = await import("node:fs");
+                const reqUrl = new URL(req.url, "http://localhost");
+                const sessionId = reqUrl.searchParams.get("sessionId") || "";
+                const globalStore = globalThis as unknown as {
+                  __photocraftSmartSessions?: Map<string, { filePath: string; lastMtimeMs: number }>;
+                };
+                const session = globalStore.__photocraftSmartSessions?.get(sessionId);
+                if (!session || !fs.existsSync(session.filePath)) {
+                  res.statusCode = 200;
+                  res.setHeader("Content-Type", "application/json");
+                  res.end(JSON.stringify({ ok: true, updated: false }));
+                  return;
+                }
+                const stat = fs.statSync(session.filePath);
+                if (stat.mtimeMs > session.lastMtimeMs + 50) {
+                  const buf = fs.readFileSync(session.filePath);
+                  if (buf.length > 0) {
+                    session.lastMtimeMs = stat.mtimeMs;
+                    const dataUrl = `data:image/png;base64,${buf.toString("base64")}`;
+                    res.statusCode = 200;
+                    res.setHeader("Content-Type", "application/json");
+                    res.end(JSON.stringify({ ok: true, updated: true, dataUrl }));
+                    return;
+                  }
+                }
+                res.statusCode = 200;
+                res.setHeader("Content-Type", "application/json");
+                res.end(JSON.stringify({ ok: true, updated: false }));
+              } catch (err: any) {
+                res.statusCode = 500;
+                res.setHeader("Content-Type", "application/json");
+                res.end(JSON.stringify({ ok: false, error: err?.message || "Erro poll PhotoCraft" }));
+              }
             } else {
               next();
             }
