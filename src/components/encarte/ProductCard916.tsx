@@ -351,7 +351,7 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
           <div
             data-element-type="image"
             onClick={(e) => handleSubElementClick("image", e)}
-            className={`w-[380px] min-w-[380px] max-w-[380px] h-[380px] bg-white flex items-center justify-center p-0 shrink-0 overflow-hidden relative ${getSubElementActiveClasses("image")}`}
+            className={`w-[380px] min-w-[380px] max-w-[380px] h-[380px] bg-transparent flex items-center justify-center p-0 shrink-0 overflow-hidden relative ${getSubElementActiveClasses("image")}`}
           >
             {product.image ? (
               <img
@@ -362,6 +362,7 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
                   transformOrigin: "center center",
                   opacity: cs.photoOpacity ?? 1,
                   filter: photoFilter,
+                  mixBlendMode: effectiveBoxBg.toUpperCase() === "#FFFFFF" ? "multiply" : undefined,
                   objectFit: (cs.photoFit as any) || (cs.imageFit as any) || "contain",
                 }}
                 className="w-[85%] h-[85%] max-w-[85%] max-h-[85%] object-contain block select-none pointer-events-none"
@@ -489,7 +490,7 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
       <div
         data-element-type="header"
         onClick={(e) => handleSubElementClick("header", e)}
-        className={`w-full shrink-0 ${getSubElementActiveClasses("header")}`}
+        className={`w-full shrink-0 relative z-10 ${getSubElementActiveClasses("header")}`}
       >
         {showCode && headerLine ? (
           <div
@@ -517,7 +518,7 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
       <div
         data-element-type="name"
         onClick={(e) => handleSubElementClick("name", e)}
-        className={`w-full ${nameBoxHeight} flex items-center px-0.5 shrink-0 ${getAlignClass(nameAlign)} ${getSubElementActiveClasses("name")}`}
+        className={`w-full ${nameBoxHeight} flex items-center px-0.5 shrink-0 relative z-10 ${getAlignClass(nameAlign)} ${getSubElementActiveClasses("name")}`}
       >
         {showName && (
           <h3
@@ -551,7 +552,7 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
             maxWidth: `${photoSizePx}px`,
             height: `${photoSizePx}px`,
           }}
-          className={`bg-white flex items-center justify-center p-0 shrink-0 overflow-hidden relative ${getSubElementActiveClasses("image")}`}
+          className={`bg-transparent flex items-center justify-center p-0 shrink-0 overflow-hidden relative ${getSubElementActiveClasses("image")}`}
         >
           {product.image ? (
             <img
@@ -562,6 +563,7 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
                 transformOrigin: "center center",
                 opacity: cs.photoOpacity ?? 1,
                 filter: photoFilter,
+                mixBlendMode: effectiveBoxBg.toUpperCase() === "#FFFFFF" ? "multiply" : undefined,
                 objectFit: (cs.photoFit as any) || (cs.imageFit as any) || "contain",
               }}
               className="w-[85%] h-[85%] max-w-[85%] max-h-[85%] object-contain block select-none pointer-events-none"
