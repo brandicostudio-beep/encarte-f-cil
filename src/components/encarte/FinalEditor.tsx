@@ -2022,13 +2022,12 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
                             const updated = products.map((p) => {
                               if (!activeSet.has(p.id)) return p;
                               const curZ = p.customStyle?.zIndex ?? 0;
-                              if (curZ > maxZ && p.customStyle?.photoDropShadow) return p;
+                              if (curZ > maxZ) return p;
                               return {
                                 ...p,
                                 customStyle: {
                                   ...(p.customStyle || {}),
                                   zIndex: Math.max(curZ, maxZ + 1),
-                                  photoDropShadow: p.customStyle?.photoDropShadow ?? true,
                                   isCustomized: true,
                                 },
                               };
