@@ -172,7 +172,7 @@ describe("Modo de Encarte 9:16 (1080 × 1920 px) com Template PNG", () => {
     expect(htmlPage2).toContain('data-testid="incomplete-row-centered"');
     expect(htmlPage2).toContain("justify-center");
     // Ambos os cards devem estar na mesma linha com a largura padronizada de 3 colunas
-    expect(htmlPage2).toContain("calc((100% - 20px) / 3)");
+    expect(htmlPage2).toContain("calc((100% - 32px) / 3)");
     expect(htmlPage2).toContain("PRODUTO DE TESTE 13");
     expect(htmlPage2).toContain("PRODUTO DE TESTE 14");
     // Não deve ser o hero gigante
@@ -202,7 +202,7 @@ describe("Modo de Encarte 9:16 (1080 × 1920 px) com Template PNG", () => {
     expect(html).toContain('data-testid="incomplete-row-centered"');
     expect(html).toContain("justify-center");
     // O card avulso da última linha possui a largura padrão da coluna
-    expect(html).toContain("calc((100% - 12px) / 2)");
+    expect(html).toContain("calc((100% - 22px) / 2)");
     expect(html).toContain("PRODUTO DE TESTE 11");
   });
 
@@ -239,8 +239,8 @@ describe("Modo de Encarte 9:16 (1080 × 1920 px) com Template PNG", () => {
     expect(htmlTwoProds).toContain('data-testid="product-white-area"');
     expect(htmlTwoProds).toContain("overflow-hidden");
     // Larguras e alturas são limitadas por porcentagem calculada dentro do container
-    expect(htmlTwoProds).toContain("calc((100% - 20px) / 3)");
-    expect(htmlTwoProds).toContain("calc((100% - 30px) / 4)");
+    expect(htmlTwoProds).toContain("calc((100% - 32px) / 3)");
+    expect(htmlTwoProds).toContain("calc((100% - 48px) / 4)");
 
     // Caso 3: 11 produtos em 2 colunas
     const htmlElevenTwoCols = renderToString(
@@ -413,7 +413,7 @@ describe("Modo de Encarte 9:16 (1080 × 1920 px) com Template PNG", () => {
 
       expect(html).toContain('data-testid="incomplete-row-centered"');
       expect(html).toContain("justify-center");
-      expect(html).toContain("calc((100% - 12px) / 2)");
+      expect(html).toContain("calc((100% - 20px) / 2)");
       expect(html).toContain("PRODUTO DE TESTE 1");
       expect(html).toContain("PRODUTO DE TESTE 2");
     });
@@ -779,9 +779,9 @@ describe("Modo de Encarte 9:16 (1080 × 1920 px) com Template PNG", () => {
       expect(html).toContain("p-[12px]");
       expect(html).toContain("shadow-none");
 
-      // Espaço entre boxes de 12 px
-      expect(html).toContain("row-gap:12px");
-      expect(html).toContain("column-gap:12px");
+      // Espaço confortável entre boxes (18px vertical, 20px horizontal)
+      expect(html).toContain("row-gap:18px");
+      expect(html).toContain("column-gap:20px");
 
       // Fio separador entre código/embalagem e nome
       expect(html).toContain("h-[1px]");

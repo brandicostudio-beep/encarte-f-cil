@@ -104,40 +104,40 @@ export const StoryPage916: React.FC<StoryPage916Props> = ({
 
   const gridStyles = {
     10: {
-      gapX: "12px",
-      gapY: "12px",
-      cardWidthStyle: "calc((100% - 12px) / 2)", // exatamente ~476 px
-      rowHeightStyle: "calc((100% - 48px) / 5)", // exatamente ~221 px
+      gapX: "20px",
+      gapY: "18px",
+      cardWidthStyle: "calc((100% - 20px) / 2)",
+      rowHeightStyle: "calc((100% - 72px) / 5)",
     },
     8: {
-      gapX: "12px",
-      gapY: "12px",
-      cardWidthStyle: "calc((100% - 12px) / 2)", // exatamente ~476 px
-      rowHeightStyle: "calc((100% - 36px) / 4)", // exatamente ~280 px
+      gapX: "22px",
+      gapY: "20px",
+      cardWidthStyle: "calc((100% - 22px) / 2)",
+      rowHeightStyle: "calc((100% - 60px) / 4)",
     },
     6: {
-      gapX: "12px",
-      gapY: "12px",
-      cardWidthStyle: "calc((100% - 12px) / 2)", // exatamente ~476 px
-      rowHeightStyle: "calc((100% - 24px) / 3)", // exatamente ~376 px
+      gapX: "24px",
+      gapY: "22px",
+      cardWidthStyle: "calc((100% - 24px) / 2)",
+      rowHeightStyle: "calc((100% - 44px) / 3)",
     },
     9: {
-      gapX: "12px",
-      gapY: "12px",
-      cardWidthStyle: "calc((100% - 24px) / 3)",
-      rowHeightStyle: "calc((100% - 24px) / 3)",
+      gapX: "18px",
+      gapY: "18px",
+      cardWidthStyle: "calc((100% - 36px) / 3)",
+      rowHeightStyle: "calc((100% - 36px) / 3)",
     },
     12: {
-      gapX: "10px",
-      gapY: "10px",
-      cardWidthStyle: "calc((100% - 20px) / 3)",
-      rowHeightStyle: "calc((100% - 30px) / 4)",
+      gapX: "16px",
+      gapY: "16px",
+      cardWidthStyle: "calc((100% - 32px) / 3)",
+      rowHeightStyle: "calc((100% - 48px) / 4)",
     },
   }[effectivePerPage] || {
-    gapX: "12px",
-    gapY: "12px",
-    cardWidthStyle: "calc((100% - 12px) / 2)",
-    rowHeightStyle: "calc((100% - 48px) / 5)",
+    gapX: "20px",
+    gapY: "18px",
+    cardWidthStyle: "calc((100% - 20px) / 2)",
+    rowHeightStyle: "calc((100% - 72px) / 5)",
   };
 
   // Particiona a lista de produtos em linhas

@@ -451,9 +451,7 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
       data-testid={`product-box-${product.id || index}`}
       data-element-type="box"
       onClick={handleBoxClick}
-      className={`relative w-full h-full overflow-hidden rounded-[8px] border border-[#D9D9D9] ${
-        isCompact ? "p-[8px]" : "p-[12px]"
-      } flex flex-col justify-between select-none shadow-none transition-all ${
+      className={`relative w-full h-full overflow-hidden rounded-[8px] border border-[#D9D9D9] p-[12px] flex flex-col justify-between select-none shadow-none transition-all ${
         isSelected ? "ring-4 ring-blue-500 shadow-lg ring-offset-2 z-20" : ""
       } ${isInteractive ? "cursor-pointer hover:ring-2 hover:ring-blue-300" : ""}`}
       style={{
@@ -462,7 +460,8 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
         borderColor: effectiveBoxBorder,
         borderWidth: cs.borderWidth !== undefined ? `${cs.borderWidth}px` : "1px",
         borderStyle: cs.borderWidth === 0 ? "none" : "solid",
-        borderRadius: cs.boxRadius !== undefined ? `${cs.boxRadius}px` : "8px",
+        borderRadius: cs.boxRadius !== undefined ? `${cs.boxRadius}px` : "14px",
+        boxShadow: isSelected ? undefined : "0 4px 12px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.04)",
         fontFamily: effectiveFontFamily,
         transform: boxTransform,
         transformOrigin: boxScale !== 1 ? "center center" : undefined,
