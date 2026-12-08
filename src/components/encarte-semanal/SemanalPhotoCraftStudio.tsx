@@ -8,6 +8,7 @@ import {
   Eraser,
   Scissors,
   ZoomIn,
+  Hand,
   Layers,
   AlignCenterHorizontal,
   AlignCenterVertical,
@@ -46,7 +47,7 @@ import {
   type PhotoCraftTool,
 } from "@/components/recorte/RecortePhotoCraftEditor";
 
-export type SemanalStudioTool = "move" | "select" | "mask" | "eraser" | "zoom";
+export type SemanalStudioTool = "move" | "select" | "mask" | "eraser" | "hand" | "zoom";
 export type SemanalViewFormat = "editor" | "arte-final";
 
 export interface SemanalRecentItem {
@@ -575,6 +576,7 @@ export const SemanalPhotoCraftToolRail: React.FC<ToolRailProps> = ({
     { id: "select", title: "Seleção de Objeto (W)", icon: <BoxSelect className="h-4 w-4" /> },
     { id: "mask", title: "Selecionar Máscara para Recorte (B)", icon: <Paintbrush className="h-4 w-4" /> },
     { id: "eraser", title: "Borracha (E)", icon: <Eraser className="h-4 w-4" /> },
+    { id: "hand", title: "Mão / Mover Tela (H)", icon: <Hand className="h-4 w-4" /> },
     { id: "zoom", title: "Zoom (Z)", icon: <ZoomIn className="h-4 w-4" /> },
   ];
 

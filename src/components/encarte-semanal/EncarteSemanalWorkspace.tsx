@@ -232,6 +232,15 @@ export const EncarteSemanalWorkspace: React.FC = () => {
   } | null>(null);
   const isSemanalMarqueeRef = useRef(false);
   const semanalMarqueeOriginRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [isSemanalSpacePressed, setIsSemanalSpacePressed] = useState(false);
+  const [isSemanalPanning, setIsSemanalPanning] = useState(false);
+  const isSemanalPanningRef = useRef(false);
+  const semanalPanStartRef = useRef<{ x: number; y: number; scrollLeft: number; scrollTop: number }>({
+    x: 0,
+    y: 0,
+    scrollLeft: 0,
+    scrollTop: 0,
+  });
   const canvasViewportRef = useRef<HTMLDivElement>(null);
   const [semanalContextMenu, setSemanalContextMenu] = useState<{
     x: number;
@@ -1313,6 +1322,12 @@ export const EncarteSemanalWorkspace: React.FC = () => {
       const isInput = activeTag === "input" || activeTag === "textarea" || activeTag === "select" || (document.activeElement as HTMLElement | null)?.isContentEditable;
       if (isInput) return;
 
+      if (e.code === "Space" && !mod && !e.altKey) {
+        e.preventDefault();
+        setIsSemanalSpacePressed(true);
+        return;
+      }
+
       if (mod && key === "z" && !e.shiftKey) {
         e.preventDefault();
         handleUndo();
@@ -1382,6 +1397,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
           if (selectedSlotIndex !== null && getProductAtSlot(selectedSlotIndex)?.image) setRetouchModalOpen(true);
           return;
         }
+        if (key === "h") { setStudioTool("hand"); return; }
         if (key === "z") { setStudioTool("zoom"); return; }
         if (e.key === "F7") {
           e.preventDefault();
@@ -1434,8 +1450,20 @@ export const EncarteSemanalWorkspace: React.FC = () => {
       }
     };
 
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.code === "Space") {
+        setIsSemanalSpacePressed(false);
+        isSemanalPanningRef.current = false;
+        setIsSemanalPanning(false);
+      }
+    };
+
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    window.addEventListener("keyup", handleKeyUp);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keyup", handleKeyUp);
+    };
   }, [selectedSlotIndex, selectedSlotIndices, historyIndex, history, products, gridCells, handleFitToScreen]);
 
   // Edição de um produto
@@ -2179,16 +2207,47 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                 </div>
                 <div
                   ref={canvasViewportRef}
-                  className="flex-1 min-w-0 w-full flex justify-center overflow-auto p-2 sm:p-4 bg-[#121214] relative select-none"
+                  className={`flex-1 min-w-0 w-full flex justify-center overflow-auto p-2 sm:p-4 bg-[#121214] relative select-none ${
+                    isSemanalPanning
+                      ? "cursor-grabbing"
+                      : isSemanalSpacePressed || studioTool === "hand"
+                      ? "cursor-grab"
+                      : studioTool === "zoom"
+                      ? "cursor-zoom-in"
+                      : ""
+                  }`}
                   onWheel={(e) => {
                     if (e.ctrlKey || e.metaKey) {
                       e.preventDefault();
                       const delta = e.deltaY < 0 ? 0.06 : -0.06;
-                      setPreviewZoom((z) => Math.max(0.25, Math.min(1.2, Number((z + delta).toFixed(2)))));
+                      setPreviewZoom((z) => Math.max(0.25, Math.min(1.5, Number((z + delta).toFixed(2)))));
+                    }
+                  }}
+                  onMouseDownCapture={(e) => {
+                    const target = e.target as HTMLElement | null;
+                    if (target?.closest("input,button,select,textarea")) return;
+                    if (studioTool === "zoom" && e.button === 0) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const delta = e.altKey ? -0.08 : 0.08;
+                      setPreviewZoom((z) => Math.max(0.25, Math.min(1.5, Number((z + delta).toFixed(2)))));
+                      return;
+                    }
+                    if (isSemanalSpacePressed || studioTool === "hand" || e.button === 1) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      isSemanalPanningRef.current = true;
+                      setIsSemanalPanning(true);
+                      semanalPanStartRef.current = {
+                        x: e.clientX,
+                        y: e.clientY,
+                        scrollLeft: e.currentTarget.scrollLeft,
+                        scrollTop: e.currentTarget.scrollTop,
+                      };
                     }
                   }}
                   onMouseDown={(e) => {
-                    if (e.button !== 0 || studioTool === "zoom") return;
+                    if (e.button !== 0 || studioTool === "zoom" || studioTool === "hand" || isSemanalSpacePressed) return;
                     const target = e.target as HTMLElement | null;
                     if (target?.closest("[data-semanal-slot-idx]") || target?.closest("input,button")) return;
                     const rect = e.currentTarget.getBoundingClientRect();
@@ -2199,6 +2258,13 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                     setSemanalMarqueeBox({ x: startX, y: startY, width: 0, height: 0 });
                   }}
                   onMouseMove={(e) => {
+                    if (isSemanalPanningRef.current) {
+                      const dx = e.clientX - semanalPanStartRef.current.x;
+                      const dy = e.clientY - semanalPanStartRef.current.y;
+                      e.currentTarget.scrollLeft = semanalPanStartRef.current.scrollLeft - dx;
+                      e.currentTarget.scrollTop = semanalPanStartRef.current.scrollTop - dy;
+                      return;
+                    }
                     if (!isSemanalMarqueeRef.current) return;
                     const rect = e.currentTarget.getBoundingClientRect();
                     const curX = e.clientX - rect.left + e.currentTarget.scrollLeft;
@@ -2211,6 +2277,11 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                     });
                   }}
                   onMouseUp={(e) => {
+                    if (isSemanalPanningRef.current) {
+                      isSemanalPanningRef.current = false;
+                      setIsSemanalPanning(false);
+                      return;
+                    }
                     if (!isSemanalMarqueeRef.current) return;
                     isSemanalMarqueeRef.current = false;
                     const box = semanalMarqueeBox;

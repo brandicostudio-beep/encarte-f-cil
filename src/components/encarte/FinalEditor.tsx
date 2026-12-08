@@ -1116,8 +1116,15 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
     }
   };
 
-  // Pan & Marquee mouse down
+  // Pan, Zoom (Z) & Marquee mouse down
   const handleMouseDownCanvas = (e: React.MouseEvent) => {
+    if (activeTool === "zoom" && e.button === 0) {
+      e.preventDefault();
+      const delta = e.altKey ? -0.12 : 0.12;
+      setZoom((prev) => Math.max(0.15, Math.min(2.5, Number((prev + delta).toFixed(2)))));
+      return;
+    }
+
     if (isSpacePressed || activeTool === "hand" || e.button === 1) {
       e.preventDefault();
       setIsPanning(true);
@@ -1864,7 +1871,11 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
           onMouseMove={handleMouseMoveCanvas}
           onMouseUp={handleMouseUpCanvas}
           className={`flex-1 min-w-0 bg-[#121212] flex flex-col relative overflow-hidden select-none ${
-            isSpacePressed || activeTool === "hand" ? "cursor-grab" : ""
+            isSpacePressed || activeTool === "hand"
+              ? "cursor-grab"
+              : activeTool === "zoom"
+              ? "cursor-zoom-in"
+              : ""
           } ${isPanning ? "cursor-grabbing" : ""}`}
         >
           {/* Top Legibility Warning Banner if font is below 24px */}
