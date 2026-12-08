@@ -646,18 +646,18 @@ describe("Correções de Edição Visual e Recursos Novos (Figma/Canva/Illustrat
       })
     );
 
-    // O container da foto deve permanecer estritamente fixo com overflow oculto (160px para 8 produtos)
-    expect(html8).toContain("width:160px");
-    expect(html8).toContain("min-width:160px");
-    expect(html8).toContain("max-width:160px");
-    expect(html8).toContain("height:160px");
+    // O container da foto deve permanecer estritamente fixo com overflow oculto (140px para 8 produtos)
+    expect(html8).toContain("width:140px");
+    expect(html8).toContain("min-width:140px");
+    expect(html8).toContain("max-width:140px");
+    expect(html8).toContain("height:140px");
     expect(html8).toContain("overflow-hidden");
 
     // A imagem interna recebe a escala e o deslocamento via transform CSS
     expect(html8).toContain("scale(1.75)");
     expect(html8).toContain("translate(10px, -5px)");
 
-    // Para 10 produtos, o container permanece fixo em 115px sem afetar o grid
+    // Para 10 produtos, o container permanece fixo em 110px sem afetar o grid
     const html10 = renderToString(
       React.createElement(ProductCard916, {
         product: baseProduct,
@@ -667,8 +667,8 @@ describe("Correções de Edição Visual e Recursos Novos (Figma/Canva/Illustrat
         perPage: 10,
       })
     );
-    expect(html10).toContain("width:115px");
-    expect(html10).toContain("height:115px");
+    expect(html10).toContain("width:110px");
+    expect(html10).toContain("height:110px");
     expect(html10).toContain("overflow-hidden");
     expect(html10).toContain("scale(1.75)");
   });

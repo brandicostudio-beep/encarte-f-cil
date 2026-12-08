@@ -144,9 +144,9 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
   const isCompact = perPage === 10 || perPage === 12;
 
   // Tamanho calibrado do cabeçalho (compacto em 10/12 por página para não cortar o card)
-  let defaultHeaderFontSize = isCompact ? 21 : 28;
+  let defaultHeaderFontSize = isCompact ? 19 : 24;
   if (!isCompact && headerLine.length < 18) {
-    defaultHeaderFontSize = 30;
+    defaultHeaderFontSize = 26;
   }
   const effectiveHeaderFontSize = cs.headerFontSize || ps.headerFontSize || gs.headerFontSize || defaultHeaderFontSize;
 
@@ -261,10 +261,10 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
 
   const isCustomized = Boolean(cs.isCustomized || Object.keys(cs).length > 0);
 
-  // Dimensões dinâmicas do bloco da foto e altura mínima do nome (compacto em 10/12 para caber 100% na linha sem cortar)
-  const photoSizePx = isCompact ? 115 : 160;
-  const nameBoxHeight = isCompact ? "min-h-[40px]" : "min-h-[58px]";
-  const pricePillHeight = isCompact ? "h-[42px]" : "h-[58px]";
+  // Dimensões dinâmicas do bloco da foto e altura mínima do nome (respiro visual confortável sem encostar nas bordas)
+  const photoSizePx = isCompact ? 110 : 140;
+  const nameBoxHeight = isCompact ? "min-h-[38px]" : "min-h-[50px]";
+  const pricePillHeight = isCompact ? "h-[42px]" : "h-[52px]";
 
   // =========================================================================
   // MODO HERO: 1 Produto sozinho na última página (centralizado e ampliado)
@@ -458,11 +458,11 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
       style={{
         boxSizing: "border-box",
         backgroundColor: effectiveBoxBg,
-        borderColor: effectiveBoxBorder,
+        borderColor: cs.borderColor || "#D5D9E0",
         borderWidth: cs.borderWidth !== undefined ? `${cs.borderWidth}px` : "1px",
         borderStyle: cs.borderWidth === 0 ? "none" : "solid",
-        borderRadius: cs.boxRadius !== undefined ? `${cs.boxRadius}px` : "14px",
-        boxShadow: isSelected ? undefined : "0 4px 12px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.04)",
+        borderRadius: cs.boxRadius !== undefined ? `${cs.boxRadius}px` : "16px",
+        boxShadow: isSelected ? undefined : "0 6px 16px rgba(15, 23, 42, 0.08), 0 2px 5px rgba(15, 23, 42, 0.05)",
         fontFamily: effectiveFontFamily,
         transform: boxTransform,
         transformOrigin: boxScale !== 1 ? "center center" : undefined,
@@ -578,7 +578,7 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
         </div>
 
         {/* Coluna Direita: Preço, Validade e Estoque */}
-        <div className="flex-1 min-w-0 flex flex-col justify-center space-y-2">
+        <div className="flex-1 min-w-0 flex flex-col justify-center space-y-1.5">
           {/* Faixa de Preço (Pílula) */}
           {rawPrice ? (
             <div
@@ -643,8 +643,8 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
                 borderRadius: cs.validityBorderRadius !== undefined ? `${cs.validityBorderRadius}px` : undefined,
                 fontWeight: cs.validityFontWeight ? getWeightNumber(cs.validityFontWeight) : 700,
               }}
-              className={`w-full h-[26px] min-h-[26px] px-2 rounded-xs flex items-center justify-center text-center font-bold ${
-                isCompact ? "text-[16px]" : "text-[18px]"
+              className={`w-full h-[23px] min-h-[23px] px-2 rounded-[6px] flex items-center justify-center text-center font-bold ${
+                isCompact ? "text-[14px]" : "text-[15px]"
               } leading-tight tracking-wide uppercase whitespace-nowrap ${
                 isExpired ? "animate-pulse" : ""
               } ${getSubElementActiveClasses("validity")}`}
@@ -666,8 +666,8 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
                 borderRadius: cs.stockBorderRadius !== undefined ? `${cs.stockBorderRadius}px` : undefined,
                 fontWeight: cs.stockFontWeight ? getWeightNumber(cs.stockFontWeight) : 700,
               }}
-              className={`w-full h-[26px] min-h-[26px] px-2 rounded-xs flex items-center justify-center text-center font-bold ${
-                isCompact ? "text-[16px]" : "text-[18px]"
+              className={`w-full h-[23px] min-h-[23px] px-2 rounded-[6px] flex items-center justify-center text-center font-bold ${
+                isCompact ? "text-[14px]" : "text-[15px]"
               } leading-tight tracking-wide uppercase whitespace-nowrap ${getSubElementActiveClasses("stock")}`}
               title={stockText}
             >

@@ -178,6 +178,7 @@ export const StoryPage916: React.FC<StoryPage916Props> = ({
           width: `${widthPct}%`,
           height: `${heightPct}%`,
           boxSizing: "border-box",
+          backgroundColor: "#E4E6EB",
         }}
       >
         {/* Aviso discreto caso tenha sido ajustado automaticamente para 8 produtos para manter tamanhos mínimos */}
