@@ -1141,4 +1141,72 @@ describe("Encarte Semanal - Regras de Negócio e Testes Obrigatórios", () => {
     expect(rect8.height).toBeLessThan(rect20.height);
     expect(rect8.width).toBe(rect20.width);
   });
+
+  it("Teste 36: importCescomCatalogFromText e searchProductSuggestions respondem para AMAC, AMACIANTE e busca multi-palavra", async () => {
+    const {
+      importCescomCatalogFromText,
+      searchProductSuggestions,
+      invalidateKnownProductsCache,
+    } = await import("./encarte-semanal-catalog");
+
+    const sampleCsv = [
+      "25900;AMACIANTE CONCENTRADO DOWNY BRISA 500ML",
+      "25901;AMACIANTE DE ROUPAS YPÊ ACONCHEGO 2L",
+    ].join("\n");
+
+    const count = importCescomCatalogFromText(sampleCsv);
+    expect(count).toBeGreaterThanOrEqual(2);
+    invalidateKnownProductsCache();
+
+    const amacMatches = searchProductSuggestions("AMAC", 10);
+    expect(amacMatches.some((m) => m.code === "25900")).toBe(true);
+    expect(amacMatches.some((m) => m.code === "25901")).toBe(true);
+
+    const amacianteMatches = searchProductSuggestions("AMACIANTE", 10);
+    expect(amacianteMatches.some((m) => m.code === "25900")).toBe(true);
+
+    const multiWord = searchProductSuggestions("amaciante ype", 10);
+    expect(multiWord.some((m) => m.code === "25901")).toBe(true);
+  });
+
+  it("Teste 37: syncFullCescomCatalog lê categorias e páginas de /api/cescom-catalog e persiste no catálogo", async () => {
+    const { syncFullCescomCatalog, searchProductSuggestions } = await import("./encarte-semanal-catalog");
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const u = typeof input === "string" ? input : input.toString();
+      if (u.includes("/api/cescom-catalog?action=categories")) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            categories: [{ url: "https://www.cescom.com.br/c/100/limpeza", label: "Limpeza" }],
+            products: [],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (u.includes("/api/cescom-catalog?action=sync")) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            products: [
+              { code: "31001", description: "AMACIANTE COMFORT PURO CUIDADO 2L", image: "" },
+            ],
+            hasNextPage: false,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(JSON.stringify({ ok: false }), { status: 404 });
+    }) as typeof fetch;
+
+    try {
+      const res = await syncFullCescomCatalog();
+      expect(res.ok).toBe(true);
+      expect(res.productsCount).toBeGreaterThanOrEqual(1);
+      const found = searchProductSuggestions("comfort", 10);
+      expect(found.some((m) => m.code === "31001")).toBe(true);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });

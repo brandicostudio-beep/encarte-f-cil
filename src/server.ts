@@ -9,6 +9,114 @@ type ServerEntry = {
 
 let serverEntryPromise: Promise<ServerEntry> | undefined;
 
+const CESCOM_FETCH_HEADERS = {
+  "User-Agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+  Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+  "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
+};
+
+interface ServerCescomItem {
+  code: string;
+  description: string;
+  image: string;
+  source: string;
+}
+
+const serverCescomCatalog = new Map<string, ServerCescomItem>();
+
+function normalizeServerSearchText(str: string): string {
+  return str
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
+}
+
+function indexServerCescomItems(items: ServerCescomItem[]): void {
+  for (const item of items) {
+    if (!item.code || !item.description) continue;
+    const key = item.code.trim();
+    const prev = serverCescomCatalog.get(key);
+    if (!prev || (!prev.image && item.image) || item.description.length > prev.description.length) {
+      serverCescomCatalog.set(key, {
+        code: key,
+        description: item.description.toUpperCase().trim(),
+        image: item.image || prev?.image || `https://cescom.agilecdn.com.br/${key}_thumb_1.jpg`,
+        source: "cescom.com.br",
+      });
+    }
+  }
+}
+
+function searchServerCescomCatalog(query: string, limit = 25): ServerCescomItem[] {
+  const raw = query.trim();
+  if (!raw) return [];
+  const norm = normalizeServerSearchText(raw);
+  const tokens = norm.split(/\s+/).filter(Boolean);
+  const isNumeric = /^\d+$/.test(raw);
+  const exact: ServerCescomItem[] = [];
+  const prefix: ServerCescomItem[] = [];
+  const phrase: ServerCescomItem[] = [];
+  const tokenMatches: ServerCescomItem[] = [];
+
+  for (const item of serverCescomCatalog.values()) {
+    const code = item.code.trim();
+    const descNorm = normalizeServerSearchText(item.description);
+    if (code === raw) {
+      exact.push(item);
+    } else if (isNumeric && code.startsWith(raw)) {
+      prefix.push(item);
+    } else if (code.includes(raw)) {
+      prefix.push(item);
+    } else if (descNorm.includes(norm)) {
+      phrase.push(item);
+    } else if (tokens.length > 1 && tokens.every((t) => descNorm.includes(t) || code.includes(t))) {
+      tokenMatches.push(item);
+    }
+  }
+  return [...exact, ...prefix, ...phrase, ...tokenMatches].slice(0, limit);
+}
+
+function extractProductsFromCescomRoot(root: any): ServerCescomItem[] {
+  const items: ServerCescomItem[] = [];
+  const seenCodes = new Set<string>();
+  const cards = root.querySelectorAll(".product-card, [data-codigo-produto]");
+  for (const card of cards) {
+    const cardCode =
+      card.getAttribute("data-codigo-produto")?.trim() ||
+      card.querySelector("[data-codigo-produto]")?.getAttribute("data-codigo-produto")?.trim() ||
+      card.getAttribute("data-id-produto")?.trim() ||
+      card.querySelector("[data-id-produto]")?.getAttribute("data-id-produto")?.trim() ||
+      "";
+    const name =
+      card.getAttribute("data-nome")?.trim() ||
+      card.querySelector("[data-nome]")?.getAttribute("data-nome")?.trim() ||
+      card.querySelector(".product-card__name a")?.text?.trim() ||
+      card.querySelector(".product-card__name")?.text?.trim() ||
+      "";
+    if (cardCode && name && !seenCodes.has(cardCode)) {
+      seenCodes.add(cardCode);
+      const imgEl = card.querySelector?.("img");
+      const rawImg =
+        imgEl?.getAttribute?.("src") ||
+        imgEl?.getAttribute?.("data-src") ||
+        imgEl?.getAttribute?.("data-lazy") ||
+        "";
+      items.push({
+        code: cardCode,
+        description: name.toUpperCase().trim(),
+        image: /^https?:\/\//i.test(rawImg)
+          ? rawImg
+          : `https://cescom.agilecdn.com.br/${cardCode}_thumb_1.jpg`,
+        source: "cescom.com.br",
+      });
+    }
+  }
+  indexServerCescomItems(items);
+  return items;
+}
+
 async function getServerEntry(): Promise<ServerEntry> {
   if (!serverEntryPromise) {
     serverEntryPromise = import("@tanstack/react-start/server-entry").then(
@@ -252,6 +360,137 @@ export default {
         }
       }
 
+      // Sincronização e leitura do catálogo completo do site https://www.cescom.com.br/
+      if (reqUrl.pathname === "/api/cescom-catalog") {
+        const action = reqUrl.searchParams.get("action") || "categories";
+        const jsonHeaders = {
+          "Content-Type": "application/json",
+          "Access-Control-Allow-Origin": "*",
+        };
+
+        if (action === "all") {
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              products: Array.from(serverCescomCatalog.values()),
+              totalIndexed: serverCescomCatalog.size,
+            }),
+            { status: 200, headers: jsonHeaders }
+          );
+        }
+
+        const { parse } = await import("node-html-parser");
+
+        if (action === "categories") {
+          try {
+            const homeRes = await fetch("https://www.cescom.com.br/", {
+              headers: CESCOM_FETCH_HEADERS,
+              signal: AbortSignal.timeout(8000),
+            });
+            const isWafBlocked = homeRes.status === 202 || homeRes.status === 403;
+            if (!homeRes.ok || isWafBlocked) {
+              return new Response(
+                JSON.stringify({
+                  ok: false,
+                  wafBlocked: isWafBlocked,
+                  categories: [],
+                  totalIndexed: serverCescomCatalog.size,
+                  error: isWafBlocked
+                    ? `Site Cescom solicitou verificação anti-bot (HTTP ${homeRes.status})`
+                    : `Cescom HTTP ${homeRes.status}`,
+                }),
+                { status: 200, headers: jsonHeaders }
+              );
+            }
+            const html = await homeRes.text();
+            const root = parse(html);
+            const homeProducts = extractProductsFromCescomRoot(root);
+            const catMap = new Map<string, { url: string; label: string }>();
+            for (const a of root.querySelectorAll("a[href]")) {
+              const href = (a.getAttribute("href") || "").trim();
+              if (!/\/c\/\d+/i.test(href)) continue;
+              const abs = new URL(href, "https://www.cescom.com.br/").toString().split("?")[0];
+              if (!catMap.has(abs)) {
+                const label = a.text.replace(/\s+/g, " ").trim() || abs.split("/").pop() || abs;
+                catMap.set(abs, { url: abs, label });
+              }
+            }
+            return new Response(
+              JSON.stringify({
+                ok: true,
+                categories: Array.from(catMap.values()),
+                products: homeProducts,
+                totalIndexed: serverCescomCatalog.size,
+              }),
+              { status: 200, headers: jsonHeaders }
+            );
+          } catch (err: any) {
+            return new Response(
+              JSON.stringify({ ok: false, error: err?.message || "Erro ao ler categorias", categories: [] }),
+              { status: 200, headers: jsonHeaders }
+            );
+          }
+        }
+
+        if (action === "sync") {
+          const catUrl = reqUrl.searchParams.get("url")?.trim();
+          const page = Math.max(1, Number(reqUrl.searchParams.get("page") || "1") || 1);
+          if (!catUrl || !/^https:\/\/(www\.)?cescom\.com\.br\//i.test(catUrl)) {
+            return new Response(JSON.stringify({ ok: false, error: "URL inválida" }), {
+              status: 400,
+              headers: jsonHeaders,
+            });
+          }
+          try {
+            const target = new URL(catUrl);
+            target.searchParams.set("page", String(page));
+            const resPage = await fetch(target.toString(), {
+              headers: CESCOM_FETCH_HEADERS,
+              signal: AbortSignal.timeout(8000),
+            });
+            const isWafBlocked = resPage.status === 202 || resPage.status === 403;
+            if (!resPage.ok || isWafBlocked) {
+              return new Response(
+                JSON.stringify({
+                  ok: false,
+                  wafBlocked: isWafBlocked,
+                  products: [],
+                  hasNextPage: false,
+                  totalIndexed: serverCescomCatalog.size,
+                  error: isWafBlocked
+                    ? `Site Cescom solicitou verificação anti-bot (HTTP ${resPage.status})`
+                    : `Cescom HTTP ${resPage.status}`,
+                }),
+                { status: 200, headers: jsonHeaders }
+              );
+            }
+            const html = await resPage.text();
+            const root = parse(html);
+            const products = extractProductsFromCescomRoot(root);
+            const hasNextPage =
+              products.length > 0 &&
+              Boolean(
+                root.querySelector(`a[href*="page=${page + 1}"], .pagination .page-item:not(.disabled) a[rel="next"]`)
+              );
+            return new Response(
+              JSON.stringify({
+                ok: true,
+                products,
+                hasNextPage,
+                nextPage: hasNextPage ? page + 1 : null,
+                totalIndexed: serverCescomCatalog.size,
+              }),
+              { status: 200, headers: jsonHeaders }
+            );
+          } catch (err: any) {
+            return new Response(
+              JSON.stringify({ ok: false, error: err?.message || "Erro ao sincronizar página", products: [] }),
+              { status: 200, headers: jsonHeaders }
+            );
+          }
+        }
+      }
+
       // Busca oficial de produto no site https://www.cescom.com.br por código ou descrição
       if (reqUrl.pathname === "/api/cescom-product") {
         const code = reqUrl.searchParams.get("code")?.trim();
@@ -270,64 +509,61 @@ export default {
           try {
             upstream = await fetch(`https://www.cescom.com.br/busca?s=${encodeURIComponent(searchTerm)}`, {
               signal: controller.signal,
-              headers: {
-                "User-Agent":
-                  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
-              },
+              headers: CESCOM_FETCH_HEADERS,
             });
           } finally {
             clearTimeout(timeoutId);
           }
-          if (!upstream.ok) {
-            return new Response(JSON.stringify({ ok: false, error: `Cescom HTTP ${upstream.status}` }), {
-              status: 200,
-              headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" },
-            });
+          const isWafBlocked = upstream.status === 202 || upstream.status === 403;
+          if (!upstream.ok || isWafBlocked) {
+            const cachedMatches = query && !code ? searchServerCescomCatalog(query, 25) : [];
+            const cachedExact = code ? serverCescomCatalog.get(code) : undefined;
+            if (cachedExact) {
+              return new Response(JSON.stringify({ ok: true, product: cachedExact, fromCache: true }), {
+                status: 200,
+                headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" },
+              });
+            }
+            return new Response(
+              JSON.stringify({
+                ok: cachedMatches.length > 0,
+                products: cachedMatches,
+                wafBlocked: isWafBlocked,
+                error: isWafBlocked
+                  ? `Site Cescom solicitou verificação anti-bot (HTTP ${upstream.status})`
+                  : `Cescom HTTP ${upstream.status}`,
+              }),
+              {
+                status: 200,
+                headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" },
+              }
+            );
           }
           const html = await upstream.text();
           const { parse } = await import("node-html-parser");
           const root = parse(html);
 
           if (query && !code) {
-            const items: Array<{ code: string; description: string; image: string; source: string }> = [];
-            const seenCodes = new Set<string>();
-            const cards = root.querySelectorAll(".product-card, [data-codigo-produto]");
-            for (const card of cards) {
-              const cardCode =
-                card.getAttribute("data-codigo-produto")?.trim() ||
-                card.querySelector("[data-codigo-produto]")?.getAttribute("data-codigo-produto")?.trim() ||
-                card.getAttribute("data-id-produto")?.trim() ||
-                card.querySelector("[data-id-produto]")?.getAttribute("data-id-produto")?.trim() ||
-                "";
-              const name =
-                card.getAttribute("data-nome")?.trim() ||
-                card.querySelector("[data-nome]")?.getAttribute("data-nome")?.trim() ||
-                card.querySelector(".product-card__name a")?.text?.trim() ||
-                card.querySelector(".product-card__name")?.text?.trim() ||
-                "";
-              if (cardCode && name && !seenCodes.has(cardCode)) {
-                seenCodes.add(cardCode);
-                items.push({
-                  code: cardCode,
-                  description: name.toUpperCase(),
-                  image: `https://cescom.agilecdn.com.br/${cardCode}_thumb_1.jpg`,
-                  source: "cescom.com.br",
-                });
-                if (items.length >= 10) break;
-              }
+            const extracted = extractProductsFromCescomRoot(root);
+            const cachedMatches = searchServerCescomCatalog(query, 25);
+            const mergedMap = new Map<string, ServerCescomItem>();
+            for (const item of [...extracted, ...cachedMatches]) {
+              if (!mergedMap.has(item.code)) mergedMap.set(item.code, item);
             }
+            const items = Array.from(mergedMap.values()).slice(0, 25);
 
             return new Response(
               JSON.stringify({
                 ok: items.length > 0,
                 products: items,
+                totalIndexed: serverCescomCatalog.size,
               }),
               {
                 status: 200,
                 headers: {
                   "Content-Type": "application/json",
                   "Access-Control-Allow-Origin": "*",
-                  "Cache-Control": "public, max-age=3600",
+                  ...(items.length > 0 ? { "Cache-Control": "public, max-age=1800" } : {}),
                 },
               }
             );

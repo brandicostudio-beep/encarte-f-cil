@@ -9,7 +9,7 @@
  * 3. Produtos em cache no Encarte Principal e no Encarte Semanal
  */
 
-import { getActiveSnapshot } from "./painel-validade-storage";
+import { getActiveSnapshot, loadSnapshotsList } from "./painel-validade-storage";
 import { correctPortugueseSpelling } from "./pt-br-spellcheck";
 import { findKnownPhotoForCode } from "./encarte-semanal-photos";
 import { extractGenericBaseName } from "./colecoes-similarity";
@@ -65,6 +65,59 @@ const KNOWN_PRODUCTS_TTL_MS = 1500;
 
 export function invalidateKnownProductsCache(): void {
   knownProductsCache = null;
+}
+
+const CESCOM_FULL_CATALOG_STORAGE_KEY = "cescom_full_catalog_v1";
+
+function loadPersistedCescomCatalog(): ProductSuggestion[] {
+  if (typeof window === "undefined" || !window.localStorage) return [];
+  try {
+    const raw = window.localStorage.getItem(CESCOM_FULL_CATALOG_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((p) => p && p.code && p.description)
+      .map((p) => ({
+        code: String(p.code).trim(),
+        description: String(p.description).trim().toUpperCase(),
+        image: typeof p.image === "string" ? p.image : findKnownPhotoForCode(String(p.code).trim()),
+        source: "cescom" as const,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+export function saveItemsToPersistedCescomCatalog(items: ProductSuggestion[]): number {
+  if (typeof window === "undefined" || !window.localStorage || items.length === 0) return 0;
+  try {
+    const existing = loadPersistedCescomCatalog();
+    const map = new Map<string, ProductSuggestion>();
+    for (const item of existing) {
+      map.set(item.code.trim(), item);
+    }
+    for (const item of items) {
+      const code = String(item.code || "").trim();
+      const desc = String(item.description || "").trim().toUpperCase();
+      if (!code || !desc) continue;
+      const prev = map.get(code);
+      if (!prev || (!prev.image && item.image) || desc.length > prev.description.length) {
+        map.set(code, {
+          code,
+          description: desc,
+          image: item.image || prev?.image || findKnownPhotoForCode(code),
+          source: "cescom",
+        });
+      }
+    }
+    const merged = Array.from(map.values());
+    window.localStorage.setItem(CESCOM_FULL_CATALOG_STORAGE_KEY, JSON.stringify(merged));
+    invalidateKnownProductsCache();
+    return merged.length;
+  } catch {
+    return 0;
+  }
 }
 
 /**
@@ -133,10 +186,12 @@ export function getAllKnownProducts(): ProductSuggestion[] {
     }
   }
 
-  // 2. Snapshot Ativo da Rotina 8230 (Winthor)
+  // 2. Snapshot Ativo e Histórico da Rotina 8230 (Winthor)
   try {
-    const snap = getActiveSnapshot();
-    if (snap?.lotes && Array.isArray(snap.lotes)) {
+    const snapshotsToRead = [getActiveSnapshot(), ...loadSnapshotsList()].filter(
+      (s): s is NonNullable<typeof s> => Boolean(s && Array.isArray(s.lotes))
+    );
+    for (const snap of snapshotsToRead) {
       for (const lote of snap.lotes) {
         if (!lote.codprod) continue;
         const code = String(lote.codprod).trim();
@@ -154,6 +209,17 @@ export function getAllKnownProducts(): ProductSuggestion[] {
     }
   } catch (err) {
     console.warn("Aviso ao ler snapshot no catálogo de predição:", err);
+  }
+
+  // 2B. Catálogo Completo Sincronizado do Site Cescom (localStorage)
+  for (const item of loadPersistedCescomCatalog()) {
+    const code = item.code.trim();
+    const existing = map.get(code);
+    if (!existing) {
+      map.set(code, item);
+    } else if (!existing.image && item.image) {
+      map.set(code, { ...existing, image: item.image });
+    }
   }
 
   // 3. Produtos em cache no LocalStorage (Encarte Principal)
@@ -219,13 +285,15 @@ export function searchProductSuggestions(query: string, limit = 8): ProductSugge
 
   const rawQuery = query.trim();
   const normQuery = normalizeForSearch(rawQuery);
+  const tokens = normQuery.split(/\s+/).filter(Boolean);
   const isNumeric = /^\d+$/.test(rawQuery);
   const all = getAllKnownProducts();
 
   const exactCodeMatches: ProductSuggestion[] = [];
   const prefixCodeMatches: ProductSuggestion[] = [];
-  const descWordMatches: ProductSuggestion[] = [];
-  const otherMatches: ProductSuggestion[] = [];
+  const startsWithDescMatches: ProductSuggestion[] = [];
+  const descPhraseMatches: ProductSuggestion[] = [];
+  const tokenDescMatches: ProductSuggestion[] = [];
 
   for (const item of all) {
     const itemCode = item.code.trim();
@@ -237,16 +305,21 @@ export function searchProductSuggestions(query: string, limit = 8): ProductSugge
       prefixCodeMatches.push(item);
     } else if (itemCode.includes(rawQuery)) {
       prefixCodeMatches.push(item);
+    } else if (itemDescNorm.startsWith(normQuery)) {
+      startsWithDescMatches.push(item);
     } else if (itemDescNorm.includes(normQuery)) {
-      descWordMatches.push(item);
+      descPhraseMatches.push(item);
+    } else if (tokens.length > 1 && tokens.every((t) => itemDescNorm.includes(t) || itemCode.includes(t))) {
+      tokenDescMatches.push(item);
     }
   }
 
   const combined = [
     ...exactCodeMatches,
     ...prefixCodeMatches,
-    ...descWordMatches,
-    ...otherMatches,
+    ...startsWithDescMatches,
+    ...descPhraseMatches,
+    ...tokenDescMatches,
   ];
 
   // Garante que cada item tenha sua foto resolvida
@@ -332,12 +405,18 @@ export async function fetchCescomProductOnline(code: string): Promise<ProductSug
 const onlineSearchCache = new Map<string, ProductSuggestion[]>();
 const inFlightOnlineSearches = new Map<string, Promise<ProductSuggestion[]>>();
 
+let lastCescomSearchStatus: { wafBlocked: boolean; error?: string } = { wafBlocked: false };
+
+export function getLastCescomSearchStatus(): { wafBlocked: boolean; error?: string } {
+  return lastCescomSearchStatus;
+}
+
 /**
  * Busca múltiplos produtos no site oficial da Cescom por descrição ou código.
  */
 export async function searchCescomProductsOnline(
   query: string,
-  limit = 8
+  limit = 20
 ): Promise<ProductSuggestion[]> {
   const cleanQuery = query.trim();
   if (cleanQuery.length < 2) return [];
@@ -359,7 +438,11 @@ export async function searchCescomProductsOnline(
       });
       if (res.ok) {
         const data = await res.json();
-        if (data.ok && Array.isArray(data.products)) {
+        lastCescomSearchStatus = {
+          wafBlocked: Boolean(data.wafBlocked),
+          error: typeof data.error === "string" ? data.error : undefined,
+        };
+        if (data.ok && Array.isArray(data.products) && data.products.length > 0) {
           const mapped: ProductSuggestion[] = data.products
             .slice(0, limit)
             .map((item: { code: string; description: string; image?: string }) => ({
@@ -369,6 +452,7 @@ export async function searchCescomProductsOnline(
               source: "cescom" as const,
             }));
           onlineSearchCache.set(cacheKey, mapped);
+          saveItemsToPersistedCescomCatalog(mapped);
           return mapped;
         }
       }
@@ -383,6 +467,200 @@ export async function searchCescomProductsOnline(
 
   inFlightOnlineSearches.set(cacheKey, promise);
   return promise;
+}
+
+export interface CescomSyncProgress {
+  phase: "categories" | "pages" | "done" | "waf_blocked" | "error";
+  categoriesDone: number;
+  categoriesTotal: number;
+  productsSynced: number;
+  message: string;
+}
+
+/**
+ * Lê todas as categorias e páginas do site Cescom via /api/cescom-catalog
+ * e salva o catálogo completo localmente para busca instantânea.
+ */
+export async function syncFullCescomCatalog(
+  onProgress?: (p: CescomSyncProgress) => void,
+  maxCategories = 30,
+  maxPagesPerCategory = 12
+): Promise<{ ok: boolean; wafBlocked?: boolean; productsCount: number; message: string }> {
+  onProgress?.({
+    phase: "categories",
+    categoriesDone: 0,
+    categoriesTotal: 0,
+    productsSynced: 0,
+    message: "Conectando ao catálogo do site Cescom...",
+  });
+
+  try {
+    const catRes = await fetch("/api/cescom-catalog?action=categories");
+    const catData = await catRes.json();
+    if (catData.wafBlocked) {
+      const msg = "Site Cescom bloqueou a leitura automática (proteção anti-bot AWS WAF).";
+      onProgress?.({ phase: "waf_blocked", categoriesDone: 0, categoriesTotal: 0, productsSynced: 0, message: msg });
+      return { ok: false, wafBlocked: true, productsCount: 0, message: msg };
+    }
+
+    const allCollected: ProductSuggestion[] = [];
+    if (Array.isArray(catData.products)) {
+      for (const p of catData.products) {
+        allCollected.push({
+          code: String(p.code).trim(),
+          description: correctPortugueseSpelling(String(p.description || "").toUpperCase()),
+          image: findKnownPhotoForCode(String(p.code).trim()) || p.image || "",
+          source: "cescom",
+        });
+      }
+    }
+
+    const categories: Array<{ url: string; label: string }> = Array.isArray(catData.categories)
+      ? catData.categories.slice(0, maxCategories)
+      : [];
+
+    for (let ci = 0; ci < categories.length; ci++) {
+      const cat = categories[ci];
+      let page = 1;
+      let hasNext = true;
+      while (hasNext && page <= maxPagesPerCategory) {
+        onProgress?.({
+          phase: "pages",
+          categoriesDone: ci + 1,
+          categoriesTotal: categories.length,
+          productsSynced: allCollected.length,
+          message: `Lendo ${cat.label} (pág. ${page})...`,
+        });
+        const syncRes = await fetch(
+          `/api/cescom-catalog?action=sync&url=${encodeURIComponent(cat.url)}&page=${page}`
+        );
+        const syncData = await syncRes.json();
+        if (syncData.wafBlocked) {
+          saveItemsToPersistedCescomCatalog(allCollected);
+          const msg = `Leitura parcial salva (${allCollected.length} produtos). Site pediu verificação anti-bot.`;
+          onProgress?.({
+            phase: "waf_blocked",
+            categoriesDone: ci + 1,
+            categoriesTotal: categories.length,
+            productsSynced: allCollected.length,
+            message: msg,
+          });
+          return { ok: allCollected.length > 0, wafBlocked: true, productsCount: allCollected.length, message: msg };
+        }
+        if (Array.isArray(syncData.products)) {
+          for (const p of syncData.products) {
+            allCollected.push({
+              code: String(p.code).trim(),
+              description: correctPortugueseSpelling(String(p.description || "").toUpperCase()),
+              image: findKnownPhotoForCode(String(p.code).trim()) || p.image || "",
+              source: "cescom",
+            });
+          }
+        }
+        hasNext = Boolean(syncData.hasNextPage);
+        page = syncData.nextPage || page + 1;
+      }
+    }
+
+    const totalSaved = saveItemsToPersistedCescomCatalog(allCollected);
+    const msg = `Catálogo sincronizado: ${allCollected.length} itens lidos (${totalSaved} no catálogo local).`;
+    onProgress?.({
+      phase: "done",
+      categoriesDone: categories.length,
+      categoriesTotal: categories.length,
+      productsSynced: totalSaved || allCollected.length,
+      message: msg,
+    });
+    return { ok: true, productsCount: totalSaved || allCollected.length, message: msg };
+  } catch (err: any) {
+    const msg = err?.message || "Erro ao sincronizar catálogo Cescom";
+    onProgress?.({ phase: "error", categoriesDone: 0, categoriesTotal: 0, productsSynced: 0, message: msg });
+    return { ok: false, productsCount: 0, message: msg };
+  }
+}
+
+/**
+ * Importa produtos de HTML salvo do site Cescom (.product-card / data-codigo-produto),
+ * JSON ou texto/CSV (código;descrição) para o catálogo persistente local.
+ */
+export function importCescomCatalogFromText(rawText: string): number {
+  const items: ProductSuggestion[] = [];
+  const trimmed = (rawText || "").trim();
+  if (!trimmed) return 0;
+
+  // 1. JSON array
+  if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      const arr = Array.isArray(parsed) ? parsed : Array.isArray(parsed.products) ? parsed.products : Array.isArray(parsed.data) ? parsed.data : [];
+      for (const row of arr) {
+        const code = String(row?.code || row?.codprod || row?.codigo || "").trim();
+        const desc = String(row?.description || row?.descricao || row?.nome || row?.name || "").trim();
+        if (code && desc) {
+          items.push({
+            code,
+            description: correctPortugueseSpelling(desc.toUpperCase()),
+            image: row?.image || findKnownPhotoForCode(code) || `https://cescom.agilecdn.com.br/${code}_thumb_1.jpg`,
+            source: "cescom",
+          });
+        }
+      }
+      if (items.length > 0) return saveItemsToPersistedCescomCatalog(items);
+    } catch {
+      /* segue para HTML/CSV */
+    }
+  }
+
+  // 2. HTML do site Cescom (DOMParser no browser ou regex fallback)
+  if (typeof DOMParser !== "undefined" && /<[a-z]/i.test(trimmed)) {
+    try {
+      const doc = new DOMParser().parseFromString(trimmed, "text/html");
+      const cards = doc.querySelectorAll(".product-card, [data-codigo-produto]");
+      for (const card of Array.from(cards)) {
+        const code =
+          card.getAttribute("data-codigo-produto")?.trim() ||
+          card.querySelector("[data-codigo-produto]")?.getAttribute("data-codigo-produto")?.trim() ||
+          card.getAttribute("data-id-produto")?.trim() ||
+          "";
+        const name =
+          card.getAttribute("data-nome")?.trim() ||
+          card.querySelector("[data-nome]")?.getAttribute("data-nome")?.trim() ||
+          card.querySelector(".product-card__name a")?.textContent?.trim() ||
+          card.querySelector(".product-card__name")?.textContent?.trim() ||
+          "";
+        if (code && name) {
+          items.push({
+            code,
+            description: correctPortugueseSpelling(name.toUpperCase()),
+            image: findKnownPhotoForCode(code) || `https://cescom.agilecdn.com.br/${code}_thumb_1.jpg`,
+            source: "cescom",
+          });
+        }
+      }
+      if (items.length > 0) return saveItemsToPersistedCescomCatalog(items);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  // 3. Linhas CSV / TSV / texto: "12345;AMACIANTE..." ou "12345 - AMACIANTE..."
+  for (const line of trimmed.split(/\r?\n/)) {
+    const m = line.trim().match(/^(\d{2,10})\s*[;\t,|:\-–]+\s*(.+)$/);
+    if (m) {
+      const code = m[1].trim();
+      const desc = m[2].trim();
+      if (desc.length >= 2) {
+        items.push({
+          code,
+          description: correctPortugueseSpelling(desc.toUpperCase()),
+          image: findKnownPhotoForCode(code) || `https://cescom.agilecdn.com.br/${code}_thumb_1.jpg`,
+          source: "cescom",
+        });
+      }
+    }
+  }
+
+  return saveItemsToPersistedCescomCatalog(items);
 }
 
 /**

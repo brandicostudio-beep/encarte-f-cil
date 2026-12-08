@@ -7,6 +7,9 @@ import {
   cleanPrincipalDescription,
   fetchCescomProductOnline,
   searchCescomProductsOnline,
+  syncFullCescomCatalog,
+  importCescomCatalogFromText,
+  getLastCescomSearchStatus,
   extractProductGramatura,
   extractSingleUnitVolumeLabel,
   type ProductSuggestion,
@@ -168,7 +171,46 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
   const codeInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const secFileInputRef = useRef<HTMLInputElement>(null);
+  const catalogFileInputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const [isSyncingCatalog, setIsSyncingCatalog] = useState(false);
+  const [catalogSyncMsg, setCatalogSyncMsg] = useState<string | null>(null);
+  const [catalogVersion, setCatalogVersion] = useState(0);
+
+  const handleSyncFullCescomCatalog = async () => {
+    if (isSyncingCatalog) return;
+    setIsSyncingCatalog(true);
+    setCatalogSyncMsg("Lendo categorias do site Cescom...");
+    try {
+      const res = await syncFullCescomCatalog((p) => {
+        setCatalogSyncMsg(p.message);
+      });
+      setCatalogSyncMsg(res.message);
+      setCatalogVersion((v) => v + 1);
+      if (codeQuery.trim()) {
+        setSuggestions(searchProductSuggestions(codeQuery.trim(), 25));
+      }
+    } finally {
+      setIsSyncingCatalog(false);
+    }
+  };
+
+  const handleImportCatalogFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const text = await file.text();
+    const count = importCescomCatalogFromText(text);
+    setCatalogVersion((v) => v + 1);
+    setCatalogSyncMsg(
+      count > 0
+        ? `Catálogo atualizado: ${count} produtos disponíveis para busca.`
+        : "Nenhum produto reconhecido no arquivo (aceita HTML do site Cescom, JSON ou CSV código;descrição)."
+    );
+    if (codeQuery.trim()) {
+      setSuggestions(searchProductSuggestions(codeQuery.trim(), 25));
+    }
+  };
   const activeSlotRef = useRef(cellIndex);
   activeSlotRef.current = cellIndex;
   const lastManualApplyRef = useRef<{ slot: number; ts: number } | null>(null);
@@ -284,11 +326,11 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
     let active = true;
     const cleanTerm = codeQuery.split(/[/,]+/)[0]?.trim() || "";
     if (cleanTerm.length > 0) {
-      const results = searchProductSuggestions(cleanTerm, 8);
+      const results = searchProductSuggestions(cleanTerm, 25);
       setSuggestions(results);
-      setShowSuggestions(results.length > 0);
+      setShowSuggestions(true);
 
-      const isTextSearch = cleanTerm.length >= 3 && !/^\d+$/.test(cleanTerm);
+      const isTextSearch = cleanTerm.length >= 2 && !/^\d+$/.test(cleanTerm);
       // Se houver sugestões locais sem foto (ou com URL externa do AgileCDN), busca em lote na pasta local Palm do PC
       const codesToResolveLocally = results
         .filter((r) => !r.image || r.image.includes("agilecdn.com.br") || r.image.includes("cescom.com.br"))
@@ -308,34 +350,38 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
       }
 
       if (isTextSearch) {
+        setIsSearchingCescom(true);
         const timer = setTimeout(async () => {
-          if (!active) return;
-          setIsSearchingCescom(true);
-          const onlineList = await searchCescomProductsOnline(cleanTerm, 8);
-          if (!active) return;
-          const merged = mergeSuggestionsWithCescomGramatura(results, onlineList).slice(0, 10);
-          setSuggestions(merged);
-          setShowSuggestions(true);
-          setIsSearchingCescom(false);
+          try {
+            if (!active) return;
+            const onlineList = await searchCescomProductsOnline(cleanTerm, 20);
+            if (!active) return;
+            const merged = mergeSuggestionsWithCescomGramatura(results, onlineList).slice(0, 25);
+            setSuggestions(merged);
+            setShowSuggestions(true);
 
-          const batchCodes = merged
-            .filter((r) => !r.image || r.image.includes("agilecdn.com.br") || r.image.includes("cescom.com.br"))
-            .map((r) => r.code.trim())
-            .filter(Boolean);
-          if (batchCodes.length > 0) {
-            const batchMap = await syncSemanalPhotosFromLocalPalmEndpoint(batchCodes);
-            if (!active || batchMap.size === 0) return;
-            setSuggestions((prev) =>
-              prev.map((item) => {
-                const localImg = batchMap.get(item.code.trim().toLowerCase());
-                return localImg ? { ...item, image: localImg } : item;
-              })
-            );
+            const batchCodes = merged
+              .filter((r) => !r.image || r.image.includes("agilecdn.com.br") || r.image.includes("cescom.com.br"))
+              .map((r) => r.code.trim())
+              .filter(Boolean);
+            if (batchCodes.length > 0) {
+              const batchMap = await syncSemanalPhotosFromLocalPalmEndpoint(batchCodes);
+              if (!active || batchMap.size === 0) return;
+              setSuggestions((prev) =>
+                prev.map((item) => {
+                  const localImg = batchMap.get(item.code.trim().toLowerCase());
+                  return localImg ? { ...item, image: localImg } : item;
+                })
+              );
+            }
+          } finally {
+            if (active) setIsSearchingCescom(false);
           }
-        }, 220);
+        }, 200);
         return () => {
           active = false;
           clearTimeout(timer);
+          setIsSearchingCescom(false);
         };
       }
 
@@ -459,32 +505,36 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
       });
     };
 
-    const localResults = sortByGramatura(searchProductSuggestions(cleanTerm, 8));
+    const localResults = sortByGramatura(searchProductSuggestions(cleanTerm, 20));
     setSecSuggestions(localResults);
-    if (localResults.length > 0) setShowSecSuggestions(true);
+    setShowSecSuggestions(true);
 
+    setIsSearchingSecCescom(true);
     const timer = setTimeout(async () => {
-      if (!active) return;
-      setIsSearchingSecCescom(true);
-      const isCodeTerm = /^\d{2,}$/.test(cleanTerm);
-      const [onlineResults, exactCodeRes] = await Promise.all([
-        searchCescomProductsOnline(cleanTerm, 8),
-        isCodeTerm ? fetchCescomProductOnline(cleanTerm) : Promise.resolve(null),
-      ]);
-      if (!active) return;
-      const combinedOnline = exactCodeRes
-        ? [exactCodeRes, ...onlineResults.filter((o) => o.code !== exactCodeRes.code)]
-        : onlineResults;
-      const merged = mergeSuggestionsWithCescomGramatura(localResults, combinedOnline);
-      const finalSec = sortByGramatura(merged).slice(0, 10);
-      setSecSuggestions(finalSec);
-      if (finalSec.length > 0) setShowSecSuggestions(true);
-      setIsSearchingSecCescom(false);
-    }, 220);
+      try {
+        if (!active) return;
+        const isCodeTerm = /^\d{2,}$/.test(cleanTerm);
+        const [onlineResults, exactCodeRes] = await Promise.all([
+          searchCescomProductsOnline(cleanTerm, 20),
+          isCodeTerm ? fetchCescomProductOnline(cleanTerm) : Promise.resolve(null),
+        ]);
+        if (!active) return;
+        const combinedOnline = exactCodeRes
+          ? [exactCodeRes, ...onlineResults.filter((o) => o.code !== exactCodeRes.code)]
+          : onlineResults;
+        const merged = mergeSuggestionsWithCescomGramatura(localResults, combinedOnline);
+        const finalSec = sortByGramatura(merged).slice(0, 20);
+        setSecSuggestions(finalSec);
+        if (finalSec.length > 0) setShowSecSuggestions(true);
+      } finally {
+        if (active) setIsSearchingSecCescom(false);
+      }
+    }, 200);
 
     return () => {
       active = false;
       clearTimeout(timer);
+      setIsSearchingSecCescom(false);
     };
   }, [secQuery, primaryGramatura]);
 
@@ -1372,25 +1422,99 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
           <Search className="h-3.5 w-3.5 text-neutral-500 absolute right-2.5 top-2.5 pointer-events-none" />
         </div>
 
-        {/* Dropdown de Predição de Texto */}
-        {showSuggestions && suggestions.length > 0 && (
+        {/* Dropdown de Predição de Texto (sempre responde ao digitar) */}
+        <input
+          ref={catalogFileInputRef}
+          type="file"
+          accept=".html,.htm,.json,.csv,.txt"
+          className="hidden"
+          onChange={handleImportCatalogFile}
+        />
+        {showSuggestions && codeQuery.trim().length > 0 && (
           <div
-            className="absolute left-0 right-0 top-full mt-1 bg-[#1a1a1a] border border-amber-500/40 rounded-lg shadow-2xl z-50 max-h-56 overflow-y-auto divide-y divide-neutral-800"
+            className="absolute left-0 right-0 top-full mt-1 bg-[#1a1a1a] border border-amber-500/40 rounded-lg shadow-2xl z-50 max-h-64 overflow-y-auto divide-y divide-neutral-800"
             data-testid="in-art-suggestions-list"
           >
-            <div className="px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-amber-400/70 bg-black/40 flex items-center justify-between">
-              <span>Sugestões / Catálogo Cescom ({suggestions.length})</span>
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setShowSuggestions(false)}
-                className="text-neutral-400 hover:text-white px-1 cursor-pointer"
-                title="Fechar sugestões"
-              >
-                ×
-              </button>
+            <div className="px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wider text-amber-400/80 bg-black/60 flex items-center justify-between gap-1 sticky top-0 z-10">
+              <span className="truncate">
+                Sugestões ({suggestions.length}) • Catálogo: {getAllKnownProducts().length + catalogVersion * 0} itens
+              </span>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => void handleSyncFullCescomCatalog()}
+                  disabled={isSyncingCatalog}
+                  className="px-1.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-500/40 cursor-pointer disabled:opacity-50"
+                  title="Ler todas as categorias e produtos do site cescom.com.br"
+                >
+                  {isSyncingCatalog ? "Lendo..." : "Ler Site"}
+                </button>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => catalogFileInputRef.current?.click()}
+                  className="px-1.5 py-0.5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 cursor-pointer"
+                  title="Importar HTML salvo do site Cescom, JSON ou CSV"
+                >
+                  Importar
+                </button>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setShowSuggestions(false)}
+                  className="text-neutral-400 hover:text-white px-1 cursor-pointer"
+                  title="Fechar sugestões"
+                >
+                  ×
+                </button>
+              </div>
             </div>
-            {suggestions.map((item, idx) => (
+            {catalogSyncMsg && (
+              <div className="px-2.5 py-1.5 text-[10px] text-amber-200 bg-amber-950/40">
+                {catalogSyncMsg}
+              </div>
+            )}
+            {suggestions.length === 0 ? (
+              <div className="p-3 text-center space-y-2">
+                {isSearchingCescom ? (
+                  <div className="text-[11px] text-amber-300 flex items-center justify-center gap-1.5">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Buscando &quot;{codeQuery.trim()}&quot; no catálogo e site Cescom...
+                  </div>
+                ) : (
+                  <>
+                    <div className="text-[11px] text-neutral-300 font-medium">
+                      Nenhum produto encontrado para &quot;{codeQuery.trim()}&quot;.
+                    </div>
+                    {getLastCescomSearchStatus().wafBlocked && (
+                      <div className="text-[10px] text-amber-300/90">
+                        O site Cescom pediu verificação anti-bot. Use <b>Importar</b> (salve a página de categoria/busca do site em HTML) ou carregue a planilha/Winthor 8230.
+                      </div>
+                    )}
+                    <div className="flex items-center justify-center gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => void handleSyncFullCescomCatalog()}
+                        className="px-2 py-1 rounded bg-amber-500 text-neutral-950 font-bold text-[10px] hover:bg-amber-400 cursor-pointer"
+                      >
+                        Ler Catálogo Completo Cescom
+                      </button>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => catalogFileInputRef.current?.click()}
+                        className="px-2 py-1 rounded bg-neutral-800 text-neutral-200 font-semibold text-[10px] hover:bg-neutral-700 border border-neutral-700 cursor-pointer"
+                      >
+                        Importar HTML / CSV
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            ) : (
+            suggestions.map((item, idx) => (
               <button
                 key={`${item.code}-${idx}`}
                 type="button"
@@ -1432,7 +1556,8 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
                   </div>
                 </div>
               </button>
-            ))}
+            ))
+            )}
           </div>
         )}
       </div>
