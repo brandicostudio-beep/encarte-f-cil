@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import React from "react";
 import { renderToString } from "react-dom/server";
 import { buildPhotoCraftFilter, PHOTOCRAFT_AUTO_HIGHLIGHT } from "@/lib/photocraft-styles";
+import { correctPortugueseSpelling } from "@/lib/pt-br-spellcheck";
 import { TransformBoundingBox } from "./editor/TransformBoundingBox";
 import { PreflightModalContent } from "./editor/PreflightModal";
 import { PropertiesPanel } from "./editor/PropertiesPanel";
@@ -960,5 +961,14 @@ describe("Correções de Edição Visual e Recursos Novos (Figma/Canva/Illustrat
     });
     expect(autoFilter).toContain("drop-shadow(0 0 10px rgba(255, 255, 255, 0.78))");
     expect(autoFilter).toContain("contrast(108%)");
+  });
+
+  it("Corretor Ortográfico PT-BR: corrige palavras sem acento ou grafia errada preservando maiúsculas", () => {
+    expect(correctPortugueseSpelling("DESODORANTE AEROSOL MONANGE")).toBe("DESODORANTE AEROSSOL MONANGE");
+    expect(correctPortugueseSpelling("INSETICIDA AEROSOL MULTI")).toBe("INSETICIDA AEROSSOL MULTI");
+    expect(correctPortugueseSpelling("PO PARA SORVETE SACHE YOKI")).toBe("PÓ PARA SORVETE SACHÊ YOKI");
+    expect(correctPortugueseSpelling("CAFE EM PO TRADICIONAL")).toBe("CAFÉ EM PÓ TRADICIONAL");
+    expect(correctPortugueseSpelling("Acucar cristal 1kg")).toBe("Açúcar cristal 1kg");
+    expect(correctPortugueseSpelling("aerosol")).toBe("aerossol");
   });
 });

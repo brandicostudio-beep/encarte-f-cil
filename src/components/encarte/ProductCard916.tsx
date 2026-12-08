@@ -11,6 +11,7 @@ import { BADGE_LABELS } from "@/types/encarte";
 import { deriveSaleUnit } from "@/lib/parse-product";
 import { Sparkles } from "lucide-react";
 import { buildPhotoCraftFilter } from "@/lib/photocraft-styles";
+import { correctPortugueseSpelling } from "@/lib/pt-br-spellcheck";
 import type { TargetElementType } from "@/types/editor";
 
 interface ProductCard916Props {
@@ -150,7 +151,7 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
   const effectiveHeaderFontSize = cs.headerFontSize || ps.headerFontSize || gs.headerFontSize || defaultHeaderFontSize;
 
   // 2. Nome do Produto (24 a 34 px, até 2 linhas sem reticências)
-  const nameText = (product?.name || "").trim().toUpperCase();
+  const nameText = correctPortugueseSpelling((product?.name || "").trim().toUpperCase());
   let defaultNameFontSize = isCompact ? 26 : 34;
   if (nameText.length > 50) {
     defaultNameFontSize = isCompact ? 24 : 30;

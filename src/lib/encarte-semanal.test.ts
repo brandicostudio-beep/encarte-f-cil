@@ -406,9 +406,9 @@ describe("Encarte Semanal - Regras de Negócio e Testes Obrigatórios", () => {
     // 1. Limpeza de descrição para produto principal
     expect(cleanPrincipalDescription("ALVEJANTE Q BOA FLORAL - 12X1 LT")).toBe("ALVEJANTE Q BOA");
     expect(cleanPrincipalDescription("DESENGORDURANTE Q BOA COZINHA - 1X500 ML")).toBe("DESENGORDURANTE Q BOA");
-    expect(cleanPrincipalDescription("LIMPADOR SANITARIO Q BOA FLORAL - 12X1 LT")).toBe("LIMPADOR SANITARIO Q BOA");
+    expect(cleanPrincipalDescription("LIMPADOR SANITARIO Q BOA FLORAL - 12X1 LT")).toBe("LIMPADOR SANITÁRIO Q BOA");
     expect(cleanPrincipalDescription("CLORO GEL Q BOA - 12X1 LT")).toBe("CLORO GEL Q BOA");
-    expect(cleanPrincipalDescription("BEBIDA DE AMENDOAS ALMOND BREEZE 1L BAUNILHA")).toBe("BEBIDA DE AMENDOAS ALMOND BREEZE");
+    expect(cleanPrincipalDescription("BEBIDA DE AMENDOAS ALMOND BREEZE 1L BAUNILHA")).toBe("BEBIDA DE AMÊNDOAS ALMOND BREEZE");
 
     // 2. Importação de planilha com coluna Principal (como no anexo do usuário)
     const rows = [
@@ -431,7 +431,7 @@ describe("Encarte Semanal - Regras de Negócio e Testes Obrigatórios", () => {
     const principalProd = result.products[1];
     expect(principalProd.isPrincipal).toBe(true);
     expect(principalProd.code).toBe(""); // Fica sem código na arte!
-    expect(principalProd.description).toBe("LIMPADOR SANITARIO Q BOA 1L"); // Limpo de fragrância e 12x1 lt!
+    expect(principalProd.description).toBe("LIMPADOR SANITÁRIO Q BOA 1L"); // Limpo de fragrância e 12x1 lt!
   });
 
   // =========================================================================
@@ -1071,7 +1071,7 @@ describe("Encarte Semanal - Regras de Negócio e Testes Obrigatórios", () => {
     const pedra = res.products[1];
     expect(pedra.isPrincipal).toBe(true);
     expect(pedra.code).toBe("");
-    expect(pedra.description).toBe("PEDRA SANITARIA TRIEX 25G");
+    expect(pedra.description).toBe("PEDRA SANITÁRIA TRIEX 25G");
   });
 
   it("Teste 34: lê CSV real com título na linha 1, coluna Obs (Principal e Limite 1.000 cx), une Q BOA 1L/2L e MONANGE 200ML/400ML e separa Alimentos vs Não-Alimentos", async () => {

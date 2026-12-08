@@ -19,6 +19,7 @@ import {
 import { computeSemanalTwoPhotoLayout } from "./encarte-semanal-editing";
 import { trimEmptyMarginsSafe } from "./encarte-semanal-photos";
 import { buildPhotoCraftFilter } from "./photocraft-styles";
+import { correctPortugueseSpelling } from "./pt-br-spellcheck";
 import { computeSemanalGroupLayout, semanalGroupCodeLines, semanalGroupCodes, semanalSizeAmount } from "./encarte-semanal-groups";
 import { removeWhiteBackground } from "./colecoes-image-processor";
 
@@ -447,7 +448,7 @@ export async function renderEncarteSemanalPageToCanvas(
       : product.secondaryCode
       ? `${product.code || ""} / ${product.secondaryCode}`.trim()
       : (product.code ? product.code.trim() : "");
-    const desc = product.description ? product.description.trim().toUpperCase() : "";
+    const desc = product.description ? correctPortugueseSpelling(product.description.trim().toUpperCase()) : "";
 
     let textStartX = barX + 8;
     let availableDescWidth = barW - 16;

@@ -11,6 +11,7 @@ import type {
   EncarteSemanalImportResult,
 } from "@/types/encarte-semanal";
 import { normalizeHeader } from "./spreadsheet-parser";
+import { correctPortugueseSpelling } from "./pt-br-spellcheck";
 import { getActiveSnapshot } from "./painel-validade-storage";
 import {
   buildPrincipalDescriptionWithVolumes,
@@ -402,7 +403,7 @@ export async function parseEncarteSemanalSpreadsheet(
     rawParsed.push({
       id: `semanal_${originalCode}_${index}`,
       code,
-      description,
+      description: correctPortugueseSpelling(description),
       isPrincipal: false,
       duplicatePhoto: true,
       limit,

@@ -9,6 +9,7 @@ import { resolveSemanalCellPhotos } from "@/lib/encarte-semanal-layout";
 import { trimEmptyMarginsSafe } from "@/lib/encarte-semanal-photos";
 import { computeSemanalTwoPhotoLayout } from "@/lib/encarte-semanal-editing";
 import { buildPhotoCraftFilter } from "@/lib/photocraft-styles";
+import { correctPortugueseSpelling } from "@/lib/pt-br-spellcheck";
 import { semanalGroupCodeLines, semanalGroupCodes } from "@/lib/encarte-semanal-groups";
 import { SemanalGroupPhotos } from "./SemanalGroupPhotos";
 
@@ -800,7 +801,7 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
             data-testid="semanal-cell-desc"
             title={product.description}
           >
-            {product.description}
+            {correctPortugueseSpelling(product.description)}
             {isGroupBox && product.boxKind === "familia" && product.sizesLabel && (
               <span className="block normal-case text-[11px] font-extrabold" data-testid="semanal-cell-sizes">
                 {product.sizesLabel}

@@ -1,5 +1,6 @@
 import { parse, HTMLElement } from "node-html-parser";
 import type { EncarteProduct, PackagingType, MeasureUnit } from "@/types/encarte";
+import { correctPortugueseSpelling } from "./pt-br-spellcheck";
 
 const decode = (s: string) =>
   s
@@ -361,7 +362,12 @@ export function parseProductHtml(html: string, baseUrl: string) {
     /* ignore */
   }
 
-  return { name: name.slice(0, 200), description: description.slice(0, 600), price, imageUrl };
+  return {
+    name: correctPortugueseSpelling(name).slice(0, 200),
+    description: description.slice(0, 600),
+    price,
+    imageUrl,
+  };
 }
 
 /**
@@ -506,7 +512,7 @@ export function parseCategoryHtml(html: string, baseUrl: string): EncarteProduct
     productUrl?: string;
   }) => {
     if (!raw.name || raw.name.length < 2) return;
-    const name = decode(raw.name).toUpperCase().slice(0, 120);
+    const name = correctPortugueseSpelling(decode(raw.name).toUpperCase()).slice(0, 120);
 
     let code = (raw.code || "").trim().replace(/[^\w-]/g, "");
     if (!code) {
@@ -675,7 +681,7 @@ export function parseCategoryHtml(html: string, baseUrl: string): EncarteProduct
         .find((img) => !isBadgeOrBanner(img, card) && img.getAttribute("alt"));
       if (imgWithAlt) rawName = imgWithAlt.getAttribute("alt") || "";
     }
-    const name = decode(rawName).toUpperCase().slice(0, 120);
+    const name = correctPortugueseSpelling(decode(rawName).toUpperCase()).slice(0, 120);
     if (!name || name.length < 2) continue;
 
     // Link do produto

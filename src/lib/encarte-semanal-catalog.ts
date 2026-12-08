@@ -10,6 +10,7 @@
  */
 
 import { getActiveSnapshot } from "./painel-validade-storage";
+import { correctPortugueseSpelling } from "./pt-br-spellcheck";
 import { findKnownPhotoForCode } from "./encarte-semanal-photos";
 import { extractGenericBaseName } from "./colecoes-similarity";
 import type { EncarteSemanalProduct } from "@/types/encarte-semanal";
@@ -315,7 +316,7 @@ export async function fetchCescomProductOnline(code: string): Promise<ProductSug
         if (data.ok && data.product && data.product.description) {
           const prod: ProductSuggestion = {
             code: cleanCode,
-            description: data.product.description.toUpperCase(),
+            description: correctPortugueseSpelling(data.product.description.toUpperCase()),
             image: data.product.image || findKnownPhotoForCode(cleanCode),
             source: "cescom",
           };
@@ -377,7 +378,7 @@ export async function searchCescomProductsOnline(
             .slice(0, limit)
             .map((item: { code: string; description: string; image?: string }) => ({
               code: String(item.code).trim(),
-              description: String(item.description || "").toUpperCase(),
+              description: correctPortugueseSpelling(String(item.description || "").toUpperCase()),
               image: findKnownPhotoForCode(String(item.code).trim()) || item.image || "",
               source: "cescom" as const,
             }));
@@ -468,7 +469,7 @@ export function createSemanalProductFromSuggestion(
   return {
     id: existingProduct?.id || `semanal-prod-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     code: suggestion.code,
-    description: suggestion.description,
+    description: correctPortugueseSpelling(suggestion.description),
     image,
     duplicatePhoto: existingProduct ? existingProduct.duplicatePhoto : true,
     limit: existingProduct?.limit,
@@ -529,7 +530,7 @@ export function cleanPrincipalDescription(raw: string): string {
     .replace(/\s+/g, " ")
     .trim();
 
-  return s.toUpperCase();
+  return correctPortugueseSpelling(s.toUpperCase());
 }
 
 /**
