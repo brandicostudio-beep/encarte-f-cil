@@ -524,7 +524,11 @@ export async function parseEncarteSemanalSpreadsheet(
 
   // Para itens Principais que ainda não têm 2ª foto de variação, busca automaticamente em 2º plano no site Cescom
   const principalsMissingVar = products.filter(
-    (p) => p.isPrincipal && !p.secondaryImage && (p.originalDescription || p.description)
+    (p) =>
+      p.isPrincipal &&
+      !p.secondaryImage &&
+      !p.secondaryCode &&
+      (p.originalDescription || p.description)
   );
   if (principalsMissingVar.length > 0) {
     try {

@@ -9,6 +9,7 @@ import {
   searchCescomProductsOnline,
   syncFullCescomCatalog,
   importCescomCatalogFromText,
+  saveItemsToPersistedCescomCatalog,
   getLastCescomSearchStatus,
   extractProductGramatura,
   extractSingleUnitVolumeLabel,
@@ -199,13 +200,45 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    const text = await file.text();
-    const count = importCescomCatalogFromText(text);
+    let count = 0;
+    if (/\.(xlsx|xls)$/i.test(file.name)) {
+      const XLSX = await import("xlsx");
+      const buffer = await file.arrayBuffer();
+      const wb = XLSX.read(buffer, { type: "array" });
+      const importedItems: ProductSuggestion[] = [];
+      for (const sheetName of wb.SheetNames) {
+        const sheet = wb.Sheets[sheetName];
+        const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: "" });
+        for (const row of rows) {
+          const keys = Object.keys(row);
+          if (keys.length < 2) continue;
+          const codeKey = keys.find((k) => /^cod/i.test(k)) || keys[0];
+          const descKey = keys.find((k) => k !== codeKey && /prod|desc|nome/i.test(k)) || keys[1];
+          const packKey = keys.find((k) => k !== codeKey && k !== descKey && /emb|unid|pack/i.test(k)) || keys[2];
+          const code = String(row[codeKey] ?? "").replace(/\.0+$/, "").trim();
+          const description = String(row[descKey] ?? "").replace(/\s+/g, " ").trim().toUpperCase();
+          const packaging = packKey ? String(row[packKey] ?? "").replace(/\s+/g, " ").trim() : "";
+          if (!code || !description) continue;
+          importedItems.push({
+            code,
+            description,
+            packaging: packaging || undefined,
+            source: "planilha",
+          });
+        }
+      }
+      if (importedItems.length > 0) {
+        count = saveItemsToPersistedCescomCatalog(importedItems);
+      }
+    } else {
+      const text = await file.text();
+      count = importCescomCatalogFromText(text);
+    }
     setCatalogVersion((v) => v + 1);
     setCatalogSyncMsg(
       count > 0
         ? `Catálogo atualizado: ${count} produtos disponíveis para busca.`
-        : "Nenhum produto reconhecido no arquivo (aceita HTML do site Cescom, JSON ou CSV código;descrição)."
+        : "Nenhum produto reconhecido no arquivo (aceita Excel .xlsx/.xls, CSV, HTML Cescom ou JSON)."
     );
     if (codeQuery.trim()) {
       setSuggestions(searchProductSuggestions(codeQuery.trim(), 25));
@@ -1426,7 +1459,7 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
         <input
           ref={catalogFileInputRef}
           type="file"
-          accept=".html,.htm,.json,.csv,.txt"
+          accept=".xlsx,.xls,.csv,.html,.htm,.json,.txt"
           className="hidden"
           onChange={handleImportCatalogFile}
         />
@@ -1542,13 +1575,13 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="font-mono font-black text-amber-300 text-xs">{item.code}</span>
-                    {extractProductGramatura(item.description) && (
+                    {(item.packaging || extractProductGramatura(item.description)) && (
                       <span className="text-[9px] font-black px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                        {extractProductGramatura(item.description)}
+                        {item.packaging || extractProductGramatura(item.description)}
                       </span>
                     )}
                     <span className="text-[9px] font-semibold px-1 rounded bg-neutral-800 text-neutral-400 uppercase">
-                      {item.source === "winthor" ? "Winthor" : "Cescom"}
+                      {item.source === "winthor" || item.source === "planilha" ? "Winthor" : "Cescom"}
                     </span>
                   </div>
                   <div className="text-[11px] text-neutral-200 truncate uppercase font-semibold group-hover:text-amber-200">

@@ -24,6 +24,7 @@ import {
   sortProductsByValidityAsc,
 } from "@/lib/encarte-helpers";
 import { formatPrice, deriveSaleUnit, evaluateStockExpression, syncStockUnitWithSaleUnit, parsePackaging } from "@/lib/parse-product";
+import { lookupMasterPackaging } from "@/lib/cescom-master-catalog";
 import { DESIGN_TOKENS } from "@/lib/design-tokens";
 import { autoTrimImageWhitespace } from "@/lib/image-normalizer";
 import {
@@ -968,6 +969,14 @@ function EncarteApp() {
       const workers = Array.from({ length: Math.min(4, uniqueCodes.length) }, async () => {
         while (cursor < uniqueCodes.length && !cancelled) {
           const code = uniqueCodes[cursor++];
+          const masterPack = lookupMasterPackaging(code);
+          if (masterPack) {
+            const parsedMaster = parsePackaging(masterPack);
+            if (parsedMaster) {
+              results.set(code, parsedMaster);
+              continue;
+            }
+          }
           try {
             const res = await fetch(`/api/cescom-product?code=${encodeURIComponent(code)}`, {
               signal: AbortSignal.timeout(8000),

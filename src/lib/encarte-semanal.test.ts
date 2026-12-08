@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import * as XLSX from "xlsx";
+import { lookupMasterProduct, lookupMasterPackaging } from "./cescom-master-catalog";
 import {
   parseEncarteSemanalSpreadsheet,
 } from "./encarte-semanal-parser";
@@ -1208,5 +1209,23 @@ describe("Encarte Semanal - Regras de Negócio e Testes Obrigatórios", () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  it("38. Busca no catálogo mestre Winthor por código, embalagem e abreviações (AMACIANTE <-> AMAC)", async () => {
+    const { searchProductSuggestions } = await import("./encarte-semanal-catalog");
+    const product26380 = lookupMasterProduct("26380");
+    expect(product26380).toBeDefined();
+    expect(product26380?.description).toContain("BATATA PALHA");
+    expect(lookupMasterPackaging("26380")).toBe("1X90 GR");
+
+    const amacDirect = searchProductSuggestions("AMAC", 15);
+    expect(amacDirect.some((item) => item.description.includes("AMAC."))).toBe(true);
+
+    const amacianteExpanded = searchProductSuggestions("AMACIANTE", 15);
+    expect(amacianteExpanded.some((item) => item.description.includes("AMAC."))).toBe(true);
+
+    const byCode = searchProductSuggestions("26380", 5);
+    expect(byCode[0]?.code).toBe("26380");
+    expect(byCode[0]?.packaging).toBe("1X90 GR");
   });
 });

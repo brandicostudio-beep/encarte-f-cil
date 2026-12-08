@@ -13,11 +13,13 @@ import { getActiveSnapshot, loadSnapshotsList } from "./painel-validade-storage"
 import { correctPortugueseSpelling } from "./pt-br-spellcheck";
 import { findKnownPhotoForCode } from "./encarte-semanal-photos";
 import { extractGenericBaseName } from "./colecoes-similarity";
+import { expandWinthorSearchAliases, getMasterCatalogEntries } from "./cescom-master-catalog";
 import type { EncarteSemanalProduct } from "@/types/encarte-semanal";
 
 export interface ProductSuggestion {
   code: string;
   description: string;
+  packaging?: string;
   image?: string;
   source: "winthor" | "catalogo" | "encarte" | "custom" | "planilha" | "cescom";
 }
@@ -257,6 +259,21 @@ export function getAllKnownProducts(): ProductSuggestion[] {
     }
   }
 
+  // Inclui catálogo mestre da planilha Winthor (CODPROD, PRODUTOS, EMBALAGEM)
+  for (const entry of getMasterCatalogEntries()) {
+    const existing = map.get(entry.code);
+    if (!existing) {
+      map.set(entry.code, {
+        code: entry.code,
+        description: entry.description.toUpperCase(),
+        packaging: entry.packaging || undefined,
+        source: "planilha",
+      });
+    } else if (!existing.packaging && entry.packaging) {
+      existing.packaging = entry.packaging;
+    }
+  }
+
   const result = Array.from(map.values());
   knownProductsCache = { items: result, timestamp: now };
   return result;
@@ -286,6 +303,7 @@ export function searchProductSuggestions(query: string, limit = 8): ProductSugge
   const rawQuery = query.trim();
   const normQuery = normalizeForSearch(rawQuery);
   const tokens = normQuery.split(/\s+/).filter(Boolean);
+  const tokenGroups = expandWinthorSearchAliases(tokens);
   const isNumeric = /^\d+$/.test(rawQuery);
   const all = getAllKnownProducts();
 
@@ -309,7 +327,10 @@ export function searchProductSuggestions(query: string, limit = 8): ProductSugge
       startsWithDescMatches.push(item);
     } else if (itemDescNorm.includes(normQuery)) {
       descPhraseMatches.push(item);
-    } else if (tokens.length > 1 && tokens.every((t) => itemDescNorm.includes(t) || itemCode.includes(t))) {
+    } else if (
+      tokenGroups.length > 0 &&
+      tokenGroups.every((aliases) => aliases.some((a) => itemDescNorm.includes(a) || itemCode.includes(a)))
+    ) {
       tokenDescMatches.push(item);
     }
   }
@@ -945,13 +966,15 @@ export async function findBestPrincipalVariationOnline(
       ? onlineSelf.description
       : origDesc;
 
+  const prefilteredCatalog = searchProductSuggestions(shortQuery || cleanDesc, 60).map((p) => ({
+    code: p.code,
+    description: p.description,
+    image: p.image,
+  }));
+
   const candidates = findSemanalVariations(effectiveDesc, origCode, [
     ...extraCatalog,
-    ...getAllKnownProducts().map((p) => ({
-      code: p.code,
-      description: p.description,
-      image: p.image,
-    })),
+    ...prefilteredCatalog,
     ...onlineLists.flat(),
   ]).filter((c) => c.code.trim() && c.code.trim() !== origCode.trim());
 
