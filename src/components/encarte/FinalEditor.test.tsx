@@ -706,11 +706,11 @@ describe("Correções de Edição Visual e Recursos Novos (Figma/Canva/Illustrat
       })
     );
 
-    // Exibe o percentual atual de zoom, botão Centralizar e estilos PhotoCraft (ajustes manuais são feitos direto com o mouse)
+    // Exibe o percentual atual de zoom e botão Centralizar; Estilos PhotoCraft ficam apenas no Semanal
     expect(html).toContain("145");
     expect(html).toContain("Enquadramento");
     expect(html).toContain("Centralizar");
-    expect(html).toContain("Estilos &amp; Ajustes PhotoCraft");
+    expect(html).not.toContain("Estilos &amp; Ajustes PhotoCraft");
   });
 
   // 3. Aplicação em massa com 4 escopos distintos

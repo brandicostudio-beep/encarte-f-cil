@@ -39,10 +39,8 @@ import {
   ArrowDownToLine,
   ChevronUp,
   ChevronDown,
-  Contrast,
 } from "lucide-react";
 import { EncarteProduct, ProductCustomStyle, CampaignGlobalStyle } from "@/types/encarte";
-import { PHOTOCRAFT_AUTO_HIGHLIGHT } from "@/lib/photocraft-styles";
 import {
   removePhotoBackgroundViaApi,
 } from "@/lib/encarte-semanal-photos";
@@ -755,91 +753,6 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                   </div>
                 </div>
               </details>
-
-              {/* Estilos & Ajustes Rápidos PhotoCraft (Sombra, Contorno, Brilho/Contraste/Saturação) */}
-              <div className="space-y-2 bg-muted/20 p-2.5 rounded-lg border border-border">
-                <div className="flex items-center justify-between">
-                  <Label className="text-[11px] font-bold text-foreground flex items-center gap-1">
-                    <Contrast className="w-3.5 h-3.5 text-primary" />
-                    Estilos & Ajustes PhotoCraft
-                  </Label>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdateStyle({
-                        photoDropShadow: false,
-                        photoOuterGlow: false,
-                        photoStrokeWidth: 0,
-                        photoBrightness: 100,
-                        photoContrast: 100,
-                        photoSaturate: 100,
-                      })
-                    }
-                    className="text-[10px] text-muted-foreground hover:text-foreground underline cursor-pointer"
-                  >
-                    Resetar
-                  </button>
-                </div>
-
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  className="w-full h-7 text-[10px] font-bold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40"
-                  onClick={() => onUpdateStyle({ ...PHOTOCRAFT_AUTO_HIGHLIGHT })}
-                >
-                  <Sparkles className="w-3 h-3 mr-1" />
-                  Auto-Destaque PhotoCraft (Sombra + Realce)
-                </Button>
-
-                <Button
-                  type="button"
-                  variant={customStyle.photoDropShadow ? "default" : "outline"}
-                  size="sm"
-                  className="w-full h-7 text-[10px] font-semibold px-1.5"
-                  onClick={() =>
-                    onUpdateStyle({ photoDropShadow: !customStyle.photoDropShadow })
-                  }
-                >
-                  Sombra
-                </Button>
-
-                <div className="space-y-1.5 pt-1">
-                  <div className="flex justify-between text-[10px]">
-                    <span className="text-muted-foreground">Brilho</span>
-                    <span className="font-mono font-bold">{customStyle.photoBrightness ?? 100}%</span>
-                  </div>
-                  <Slider
-                    value={[customStyle.photoBrightness ?? 100]}
-                    min={50}
-                    max={150}
-                    step={5}
-                    onValueChange={([v]) => onUpdateStyle({ photoBrightness: v })}
-                  />
-                  <div className="flex justify-between text-[10px]">
-                    <span className="text-muted-foreground">Contraste</span>
-                    <span className="font-mono font-bold">{customStyle.photoContrast ?? 100}%</span>
-                  </div>
-                  <Slider
-                    value={[customStyle.photoContrast ?? 100]}
-                    min={50}
-                    max={150}
-                    step={5}
-                    onValueChange={([v]) => onUpdateStyle({ photoContrast: v })}
-                  />
-                  <div className="flex justify-between text-[10px]">
-                    <span className="text-muted-foreground">Saturação</span>
-                    <span className="font-mono font-bold">{customStyle.photoSaturate ?? 100}%</span>
-                  </div>
-                  <Slider
-                    value={[customStyle.photoSaturate ?? 100]}
-                    min={0}
-                    max={200}
-                    step={5}
-                    onValueChange={([v]) => onUpdateStyle({ photoSaturate: v })}
-                  />
-                </div>
-              </div>
 
               {/* Botão Remover Fundo (API PhotoRoom / remove.bg configurada nas Configurações) */}
               <div className="pt-2 border-t border-border space-y-2">
