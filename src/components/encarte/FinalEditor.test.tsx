@@ -706,14 +706,11 @@ describe("Correções de Edição Visual e Recursos Novos (Figma/Canva/Illustrat
       })
     );
 
-    // Deve exibir o controle deslizante de tamanho e porcentagem
-    expect(html).toContain("Tamanho da Foto");
+    // Exibe o percentual atual de zoom, botão Centralizar e estilos PhotoCraft (ajustes manuais são feitos direto com o mouse)
     expect(html).toContain("145");
-    expect(html).toContain('value="145"');
     expect(html).toContain("Enquadramento");
-    expect(html).toContain("Horizontal (X)");
-    expect(html).toContain("Vertical (Y)");
     expect(html).toContain("Centralizar");
+    expect(html).toContain("Estilos &amp; Ajustes PhotoCraft");
   });
 
   // 3. Aplicação em massa com 4 escopos distintos

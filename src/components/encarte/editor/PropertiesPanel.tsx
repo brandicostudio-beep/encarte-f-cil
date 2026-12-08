@@ -657,135 +657,29 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
           {/* 1. PROPRIEDADES DA FOTO (RESTAURA SLIDER + NÃO ALTERA O BOX) */}
           {/* ============================================================== */}
           {activeElement === "image" && (
-            <div className="space-y-3.5">
-              {/* Slider de Escala / Tamanho da Foto */}
-              <div className="space-y-1.5 bg-muted/20 p-2.5 rounded-lg border border-border">
-                <div className="flex items-center justify-between">
-                  <Label className="text-[11px] font-bold text-foreground">
-                    Tamanho da Foto (Zoom / Escala)
-                  </Label>
-                  <span className="text-xs font-mono font-bold text-primary">
-                    {currentPhotoScalePct}%
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    className="h-7 w-7 text-xs shrink-0"
-                    onClick={() => {
-                      const newScale = Math.max(0.4, Number((currentPhotoScale - 0.05).toFixed(2)));
-                      onUpdateStyle({ imageScale: newScale, photoScale: newScale });
-                    }}
-                    title="Diminuir tamanho da foto"
-                  >
-                    <Minus className="w-3.5 h-3.5" />
-                  </Button>
-
-                  <Slider
-                    value={[currentPhotoScalePct]}
-                    min={40}
-                    max={250}
-                    step={5}
-                    onValueChange={([val]) => {
-                      const newScale = val / 100;
-                      onUpdateStyle({ imageScale: newScale, photoScale: newScale });
-                    }}
-                    className="flex-1"
-                  />
-
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    className="h-7 w-7 text-xs shrink-0"
-                    onClick={() => {
-                      const newScale = Math.min(2.5, Number((currentPhotoScale + 0.05).toFixed(2)));
-                      onUpdateStyle({ imageScale: newScale, photoScale: newScale });
-                    }}
-                    title="Aumentar tamanho da foto"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                  </Button>
-
-                  <div className="flex items-center shrink-0 w-16">
-                    <Input
-                      type="number"
-                      min={40}
-                      max={250}
-                      value={currentPhotoScalePct}
-                      onChange={(e) => {
-                        const val = parseInt(e.target.value, 10);
-                        if (!isNaN(val)) {
-                          const clamped = Math.max(0.4, Math.min(2.5, val / 100));
-                          onUpdateStyle({ imageScale: clamped, photoScale: clamped });
-                        }
-                      }}
-                      className="h-7 text-xs text-center px-1 font-mono"
-                    />
-                    <span className="text-[10px] text-muted-foreground ml-1">%</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Ajuste de Posição / Centralização da Foto (Pan X / Pan Y) */}
-              <div className="space-y-2 bg-muted/20 p-2.5 rounded-lg border border-border">
-                <div className="flex items-center justify-between">
-                  <Label className="text-[11px] font-bold text-foreground">
-                    Posição da Foto no Box
-                  </Label>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-5 px-1.5 text-[10px] text-muted-foreground hover:text-foreground"
-                    onClick={() =>
-                      onUpdateStyle({
-                        photoOffsetX: 0,
-                        imageOffsetX: 0,
-                        photoOffsetY: 0,
-                        imageOffsetY: 0,
-                      })
-                    }
-                    title="Centralizar foto perfeitamente"
-                  >
-                    <Crosshair className="w-3 h-3 mr-1" />
-                    Centralizar
-                  </Button>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-[10px] text-muted-foreground">
-                      <span>Horizontal (X)</span>
-                      <span className="font-mono">{currentPhotoOffsetX}px</span>
-                    </div>
-                    <Slider
-                      value={[currentPhotoOffsetX]}
-                      min={-80}
-                      max={80}
-                      step={2}
-                      onValueChange={([val]) =>
-                        onUpdateStyle({ photoOffsetX: val, imageOffsetX: val })
-                      }
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-[10px] text-muted-foreground">
-                      <span>Vertical (Y)</span>
-                      <span className="font-mono">{currentPhotoOffsetY}px</span>
-                    </div>
-                    <Slider
-                      value={[currentPhotoOffsetY]}
-                      min={-80}
-                      max={80}
-                      step={2}
-                      onValueChange={([val]) =>
-                        onUpdateStyle({ photoOffsetY: val, imageOffsetY: val })
-                      }
-                    />
-                  </div>
-                </div>
+            <div className="space-y-3">
+              {/* Ação rápida de centralização (zoom e posição são feitos direto com o mouse no canvas) */}
+              <div className="flex items-center justify-between bg-muted/20 px-2.5 py-1.5 rounded-lg border border-border">
+                <span className="text-[11px] font-mono text-muted-foreground">
+                  Zoom: <b className="text-foreground">{currentPhotoScalePct}%</b>
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 px-2 text-[10px] text-muted-foreground hover:text-foreground"
+                  onClick={() =>
+                    onUpdateStyle({
+                      photoOffsetX: 0,
+                      imageOffsetX: 0,
+                      photoOffsetY: 0,
+                      imageOffsetY: 0,
+                    })
+                  }
+                  title="Centralizar foto perfeitamente"
+                >
+                  <Crosshair className="w-3 h-3 mr-1" />
+                  Centralizar
+                </Button>
               </div>
 
               {/* Ajustes avançados colapsáveis (Enquadramento, Rotação & Opacidade) */}
