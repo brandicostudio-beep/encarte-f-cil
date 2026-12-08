@@ -46,6 +46,12 @@ export interface EncarteSemanalProduct {
   offsetX?: number;              // Ajuste horizontal em px
   offsetY?: number;              // Ajuste vertical em px
   overlapY?: number;              // Sobreposição sobre a barra inferior em px
+  photoDropShadow?: boolean;     // Sombra projetada estilo PhotoCraft
+  photoStrokeWidth?: number;     // Contorno na foto recortada (0-8 px)
+  photoStrokeColor?: string;     // Cor do contorno (padrão #FFFFFF)
+  photoBrightness?: number;      // Brilho % (padrão 100)
+  photoContrast?: number;        // Contraste % (padrão 100)
+  photoSaturate?: number;        // Saturação % (padrão 100)
   included?: boolean;            // Se está ativo no encarte
   pageIndex?: number;            // Índice da página em que está posicionado (1, 2, 3...)
   pageSlotIndex?: number;        // Posição local dentro da página (0..N-1), independente de outras páginas

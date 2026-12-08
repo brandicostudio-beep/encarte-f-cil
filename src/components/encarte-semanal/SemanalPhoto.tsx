@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { EncarteSemanalProduct } from "@/types/encarte-semanal";
 import { semanalPhotoBounds } from "@/lib/encarte-semanal-editing";
+import { buildPhotoCraftFilter } from "@/lib/photocraft-styles";
 import { Button } from "@/components/ui/button";
 
 export function SemanalPhoto({ product, src, index, count, width, height, interactive, selected, onChange }: {
@@ -11,6 +12,14 @@ export function SemanalPhoto({ product, src, index, count, width, height, intera
   const [draft, setDraft] = useState<EncarteSemanalProduct | null>(null);
   const gesture = useRef<{ x: number; y: number; zoom: number; width: number; resize: boolean; original: EncarteSemanalProduct; current: EncarteSemanalProduct } | null>(null);
   const bounds = semanalPhotoBounds(draft || product, index, count, width, height, aspect);
+  const photoFilter = buildPhotoCraftFilter({
+    brightness: product.photoBrightness,
+    contrast: product.photoContrast,
+    saturate: product.photoSaturate,
+    dropShadow: product.photoDropShadow,
+    strokeWidth: product.photoStrokeWidth,
+    strokeColor: product.photoStrokeColor,
+  });
   const start = (event: React.PointerEvent<HTMLElement>, resize: boolean) => {
     if (!interactive || !onChange) return;
     event.preventDefault(); event.stopPropagation();
@@ -42,6 +51,7 @@ export function SemanalPhoto({ product, src, index, count, width, height, intera
     onPointerDown={e => start(e, false)} onPointerMove={move} onPointerUp={() => finish()} onPointerCancel={() => finish(true)}
     onClick={e => { if (selected) e.stopPropagation(); }} data-testid={`semanal-photo-${index}`}>
     <img src={src} alt={`${product.description} — foto ${index + 1}`} draggable={false} className="w-full h-full object-contain pointer-events-none"
+      style={photoFilter ? { filter: photoFilter } : undefined}
       onLoad={e => { const img = e.currentTarget; if (img.naturalHeight) setAspect(img.naturalWidth / img.naturalHeight); }} />
   </div>
     {selected && interactive && <Button variant="outline" size="icon" aria-label={`Redimensionar foto ${index + 1}`} title={`Redimensionar foto ${index + 1}`} className="absolute h-5 w-5 rounded-sm border-ring bg-background pointer-events-auto touch-none cursor-nwse-resize"

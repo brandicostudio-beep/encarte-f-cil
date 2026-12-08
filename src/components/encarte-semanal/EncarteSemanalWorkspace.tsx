@@ -1154,6 +1154,22 @@ export const EncarteSemanalWorkspace: React.FC = () => {
         if (filled.length > 0) setSelectedSlotIndex(filled[0]);
         return;
       }
+      if (mod && e.shiftKey && key === "i") {
+        e.preventDefault();
+        const currentSet = new Set(
+          selectedSlotIndices.length > 0
+            ? selectedSlotIndices
+            : selectedSlotIndex !== null
+            ? [selectedSlotIndex]
+            : []
+        );
+        const inverted = gridCells
+          .map((_, i) => i)
+          .filter((i) => Boolean(getProductAtSlot(i)) && !currentSet.has(i));
+        setSelectedSlotIndices(inverted);
+        setSelectedSlotIndex(inverted[0] ?? null);
+        return;
+      }
       if ((mod && key === "d") || e.key === "Escape") {
         setSelectedSlotIndex(null);
         setSelectedSlotIndices([]);

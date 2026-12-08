@@ -340,31 +340,94 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
     [scope, selectedProductId, products, campaign, activePage, pageProducts, recordChange]
   );
 
-  // Duplicate product
+  // Duplicate product(s)
   const handleDuplicateProduct = useCallback(
     (productId?: string) => {
-      const targetId = productId || selectedProductId;
-      if (!targetId) return;
-      const target = products.find((p) => p.id === targetId);
-      if (!target) return;
+      const targetIds = productId
+        ? [productId]
+        : selectedTargets.length > 1
+        ? Array.from(new Set(selectedTargets.map((t) => t.productId)))
+        : selectedProductId
+        ? [selectedProductId]
+        : [];
+      if (targetIds.length === 0) return;
 
-      const duplicated: EncarteProduct = {
-        ...target,
-        id: `prod_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        name: `${target.name} (Cópia)`,
-        customStyle: target.customStyle ? { ...target.customStyle } : undefined,
-      };
-
-      const targetIdx = products.findIndex((p) => p.id === targetId);
       const updated = [...products];
-      updated.splice(targetIdx + 1, 0, duplicated);
+      const newIds: string[] = [];
+      let offset = 0;
+      for (const tid of targetIds) {
+        const idx = updated.findIndex((p) => p.id === tid);
+        if (idx === -1) continue;
+        const target = updated[idx];
+        const duplicated: EncarteProduct = {
+          ...target,
+          id: `prod_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          name: `${target.name} (Cópia)`,
+          customStyle: target.customStyle ? { ...target.customStyle } : undefined,
+        };
+        updated.splice(idx + 1 + offset, 0, duplicated);
+        newIds.push(duplicated.id);
+        offset += 1;
+      }
 
+      if (newIds.length === 0) return;
       recordChange(updated, campaign);
-      setSelectedProductId(duplicated.id);
+      setSelectedProductId(newIds[0]);
+      setSelectedTargets(newIds.map((id) => ({ productId: id, element: "box" })));
       setSelectedElement("box");
     },
-    [products, campaign, selectedProductId, recordChange]
+    [products, campaign, selectedProductId, selectedTargets, recordChange]
   );
+
+  // Arrange Z-order (PhotoCraft: layer.arrange.*)
+  const handleArrangeLayer = useCallback(
+    (action: "bringToFront" | "bringForward" | "sendBackward" | "sendToBack") => {
+      const targetIds =
+        selectedTargets.length > 0
+          ? Array.from(new Set(selectedTargets.map((t) => t.productId)))
+          : selectedProductId
+          ? [selectedProductId]
+          : [];
+      if (targetIds.length === 0) return;
+
+      const allZ = pageProducts.map((p) => p.customStyle?.zIndex ?? 0);
+      const maxZ = Math.max(0, ...allZ);
+      const minZ = Math.min(0, ...allZ);
+      const targetSet = new Set(targetIds);
+
+      const updated = products.map((p) => {
+        if (!targetSet.has(p.id)) return p;
+        const curZ = p.customStyle?.zIndex ?? 0;
+        let nextZ = curZ;
+        if (action === "bringToFront") nextZ = maxZ + 1;
+        else if (action === "bringForward") nextZ = curZ + 1;
+        else if (action === "sendBackward") nextZ = curZ - 1;
+        else if (action === "sendToBack") nextZ = minZ - 1;
+        return {
+          ...p,
+          customStyle: {
+            ...(p.customStyle || {}),
+            zIndex: nextZ,
+            isCustomized: true,
+          },
+        };
+      });
+      recordChange(updated, campaign);
+    },
+    [products, pageProducts, campaign, selectedProductId, selectedTargets, recordChange]
+  );
+
+  // Invert selection on current page (PhotoCraft: select.inverse)
+  const handleInvertSelection = useCallback(() => {
+    const selectedSet = new Set(selectedTargets.map((t) => t.productId));
+    if (selectedProductId && selectedSet.size === 0) selectedSet.add(selectedProductId);
+    const inverted: SelectedTarget[] = pageProducts
+      .filter((p) => !selectedSet.has(p.id))
+      .map((p) => ({ productId: p.id, element: "box" }));
+    setSelectedTargets(inverted);
+    setSelectedProductId(inverted[0]?.productId || null);
+    setSelectedElement(inverted.length > 0 ? "box" : null);
+  }, [pageProducts, selectedTargets, selectedProductId]);
 
   // Delete product(s)
   const handleDeleteProduct = useCallback(
@@ -914,6 +977,15 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
           element: "box",
         }));
         setSelectedTargets(allTargets);
+        if (allTargets.length > 0) {
+          setSelectedProductId(allTargets[0].productId);
+          setSelectedElement("box");
+        }
+      }
+      // Invert selection: Ctrl+Shift+I (PhotoCraft select.inverse)
+      else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "i") {
+        e.preventDefault();
+        handleInvertSelection();
       }
       // Duplicate: Ctrl+D
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
@@ -1016,6 +1088,7 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
     handleDeleteProduct,
     handleCopyProduct,
     handlePasteProduct,
+    handleInvertSelection,
   ]);
 
   // Mouse wheel zoom centered on cursor
@@ -1964,6 +2037,8 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
             onDuplicateProduct={handleDuplicateProduct}
             onDeleteProduct={handleDeleteProduct}
             onCopyProduct={handleCopyProduct}
+            onArrangeLayer={handleArrangeLayer}
+            onInvertSelection={handleInvertSelection}
             onAlignElements={(type) => {
               const uniqueMultiIds = Array.from(new Set(selectedTargets.map((t) => t.productId)));
               if (uniqueMultiIds.length > 1 && typeof document !== "undefined") {

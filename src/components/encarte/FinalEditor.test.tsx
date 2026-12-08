@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import React from "react";
 import { renderToString } from "react-dom/server";
+import { buildPhotoCraftFilter } from "@/lib/photocraft-styles";
 import { TransformBoundingBox } from "./editor/TransformBoundingBox";
 import { PreflightModalContent } from "./editor/PreflightModal";
 import { PropertiesPanel } from "./editor/PropertiesPanel";
@@ -904,5 +905,50 @@ describe("Correções de Edição Visual e Recursos Novos (Figma/Canva/Illustrat
     );
 
     expect(html).toContain("translate(12px, -8px) scale(1.35)");
+  });
+
+  it("PhotoCraft Estilos & Ordem Z: buildPhotoCraftFilter e zIndex são aplicados no card", () => {
+    const filter = buildPhotoCraftFilter({
+      brightness: 115,
+      contrast: 120,
+      saturate: 110,
+      dropShadow: true,
+      strokeWidth: 3,
+      strokeColor: "#FFFFFF",
+    });
+    expect(filter).toContain("brightness(115%)");
+    expect(filter).toContain("contrast(120%)");
+    expect(filter).toContain("saturate(110%)");
+    expect(filter).toContain("drop-shadow(3px 0 0 #FFFFFF)");
+    expect(filter).toContain("drop-shadow(0 6px 12px rgba(0, 0, 0, 0.42))");
+
+    const prod: EncarteProduct = {
+      id: "photocraft-style-1",
+      code: "888",
+      name: "PRODUTO PHOTOCRAFT",
+      packaging: "500G",
+      validity: "01/02/2027",
+      price: "19,90",
+      unit: "UND",
+      badge: "oferta",
+      image: "https://example.com/item.png",
+      included: true,
+      customStyle: {
+        zIndex: 5,
+        photoDropShadow: true,
+        photoBrightness: 115,
+      },
+    };
+
+    const html = renderToString(
+      React.createElement(ProductCard916, {
+        product: prod,
+        index: 0,
+        store: DEFAULT_STORE,
+        perPage: 10,
+      })
+    );
+    expect(html).toContain("z-index:5");
+    expect(html).toContain("brightness(115%)");
   });
 });

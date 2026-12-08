@@ -10,6 +10,7 @@ import { isDateExpired } from "@/lib/encarte-helpers";
 import { BADGE_LABELS } from "@/types/encarte";
 import { deriveSaleUnit } from "@/lib/parse-product";
 import { Sparkles } from "lucide-react";
+import { buildPhotoCraftFilter } from "@/lib/photocraft-styles";
 import type { TargetElementType } from "@/types/editor";
 
 interface ProductCard916Props {
@@ -242,6 +243,15 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
           boxScale !== 1 ? ` scale(${boxScale})` : ""
         }`.trim()
       : undefined;
+  const photoFilter = buildPhotoCraftFilter({
+    brightness: cs.photoBrightness,
+    contrast: cs.photoContrast,
+    saturate: cs.photoSaturate,
+    dropShadow: cs.photoDropShadow,
+    strokeWidth: cs.photoStrokeWidth,
+    strokeColor: cs.photoStrokeColor,
+  });
+  const cardZIndex = cs.zIndex !== undefined ? cs.zIndex + (isSelected ? 20 : 0) : undefined;
 
   const isCustomized = Boolean(cs.isCustomized || Object.keys(cs).length > 0);
 
@@ -274,6 +284,7 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
           fontFamily: effectiveFontFamily,
           transform: boxTransform,
           transformOrigin: boxScale !== 1 ? "center center" : undefined,
+          zIndex: cardZIndex,
         }}
       >
         {/* Indicador de Personalizado */}
@@ -344,6 +355,7 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
                   transform: `scale(${safePhotoScale}) translate(${photoOffsetX}px, ${photoOffsetY}px)${cs.photoRotation ? ` rotate(${cs.photoRotation}deg)` : ""}`,
                   transformOrigin: "center center",
                   opacity: cs.photoOpacity ?? 1,
+                  filter: photoFilter,
                   objectFit: (cs.photoFit as any) || (cs.imageFit as any) || "contain",
                 }}
                 className="w-[85%] h-[85%] max-w-[85%] max-h-[85%] object-contain block select-none pointer-events-none"
@@ -448,6 +460,7 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
         fontFamily: effectiveFontFamily,
         transform: boxTransform,
         transformOrigin: boxScale !== 1 ? "center center" : undefined,
+        zIndex: cardZIndex,
       }}
     >
       {/* Indicador de Personalizado */}
@@ -543,6 +556,7 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
                 transform: `scale(${safePhotoScale}) translate(${photoOffsetX}px, ${photoOffsetY}px)${cs.photoRotation ? ` rotate(${cs.photoRotation}deg)` : ""}`,
                 transformOrigin: "center center",
                 opacity: cs.photoOpacity ?? 1,
+                filter: photoFilter,
                 objectFit: (cs.photoFit as any) || (cs.imageFit as any) || "contain",
               }}
               className="w-[85%] h-[85%] max-w-[85%] max-h-[85%] object-contain block select-none pointer-events-none"

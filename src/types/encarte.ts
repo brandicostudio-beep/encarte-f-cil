@@ -98,6 +98,7 @@ export interface ProductCustomStyle {
   boxOffsetX?: number;        // Deslocamento fino dentro do box (-40 a 40 px)
   boxOffsetY?: number;
   boxScale?: number;          // Escala proporcional do card inteiro (0.4 a 2.5)
+  zIndex?: number;            // Ordem de camada (Trazer para frente / Enviar para trás)
 
   // Bloqueio de elemento contra edição/movimento acidental
   isLocked?: boolean;
@@ -114,6 +115,12 @@ export interface ProductCustomStyle {
   photoFit?: "contain" | "cover" | "center";
   photoRotation?: number;
   photoOpacity?: number;
+  photoDropShadow?: boolean;
+  photoStrokeColor?: string;
+  photoStrokeWidth?: number;
+  photoBrightness?: number;
+  photoContrast?: number;
+  photoSaturate?: number;
   pillBg?: string;
   pillText?: string;
   pillRadius?: number;

@@ -35,6 +35,11 @@ import {
   Crosshair,
   Loader2,
   Upload,
+  ArrowUpToLine,
+  ArrowDownToLine,
+  ChevronUp,
+  ChevronDown,
+  Contrast,
 } from "lucide-react";
 import { EncarteProduct, ProductCustomStyle, CampaignGlobalStyle } from "@/types/encarte";
 import {
@@ -72,6 +77,8 @@ interface PropertiesPanelProps {
   onCopyProduct?: (productId: string) => void;
   onAlignElements?: (type: "left" | "center" | "right" | "top" | "middle" | "bottom") => void;
   onDistributeElements?: (type: "horizontal" | "vertical") => void;
+  onArrangeLayer?: (action: "bringToFront" | "bringForward" | "sendBackward" | "sendToBack") => void;
+  onInvertSelection?: () => void;
 }
 
 const TEMPLATE_COLORS = [
@@ -172,6 +179,8 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
   onCopyProduct,
   onAlignElements,
   onDistributeElements,
+  onArrangeLayer,
+  onInvertSelection,
 }) => {
   const [activeTab, setActiveTab] = useState<"style" | "data">("style");
   const [newPresetName, setNewPresetName] = useState("");
@@ -468,6 +477,57 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
             >
               Copiar
             </Button>
+          )}
+          {onInvertSelection && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onInvertSelection}
+              className="h-6 px-1.5 text-[10px]"
+              title="Inverter seleção na página (Ctrl+Shift+I)"
+            >
+              Inverter
+            </Button>
+          )}
+          {onArrangeLayer && (
+            <div className="flex items-center gap-0.5 border-l border-border pl-1 ml-0.5">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => onArrangeLayer("bringToFront")}
+                className="h-6 w-5 p-0"
+                title="Trazer para a frente"
+              >
+                <ArrowUpToLine className="w-3 h-3" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => onArrangeLayer("bringForward")}
+                className="h-6 w-5 p-0"
+                title="Avançar uma camada"
+              >
+                <ChevronUp className="w-3 h-3" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => onArrangeLayer("sendBackward")}
+                className="h-6 w-5 p-0"
+                title="Recuar uma camada"
+              >
+                <ChevronDown className="w-3 h-3" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => onArrangeLayer("sendToBack")}
+                className="h-6 w-5 p-0"
+                title="Enviar para trás"
+              >
+                <ArrowDownToLine className="w-3 h-3" />
+              </Button>
+            </div>
           )}
         </div>
 
@@ -800,6 +860,129 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                   </div>
                 </div>
               </details>
+
+              {/* Estilos & Ajustes Rápidos PhotoCraft (Sombra, Contorno, Brilho/Contraste/Saturação) */}
+              <div className="space-y-2 bg-muted/20 p-2.5 rounded-lg border border-border">
+                <div className="flex items-center justify-between">
+                  <Label className="text-[11px] font-bold text-foreground flex items-center gap-1">
+                    <Contrast className="w-3.5 h-3.5 text-primary" />
+                    Estilos & Ajustes PhotoCraft
+                  </Label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateStyle({
+                        photoDropShadow: false,
+                        photoStrokeWidth: 0,
+                        photoBrightness: 100,
+                        photoContrast: 100,
+                        photoSaturate: 100,
+                      })
+                    }
+                    className="text-[10px] text-muted-foreground hover:text-foreground underline cursor-pointer"
+                  >
+                    Resetar
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <Button
+                    type="button"
+                    variant={customStyle.photoDropShadow ? "default" : "outline"}
+                    size="sm"
+                    className="h-7 text-[10px] font-semibold"
+                    onClick={() =>
+                      onUpdateStyle({ photoDropShadow: !customStyle.photoDropShadow })
+                    }
+                  >
+                    Sombra Projetada
+                  </Button>
+                  <Button
+                    type="button"
+                    variant={(customStyle.photoStrokeWidth ?? 0) > 0 ? "default" : "outline"}
+                    size="sm"
+                    className="h-7 text-[10px] font-semibold"
+                    onClick={() =>
+                      onUpdateStyle({
+                        photoStrokeWidth: (customStyle.photoStrokeWidth ?? 0) > 0 ? 0 : 3,
+                        photoStrokeColor: customStyle.photoStrokeColor || "#FFFFFF",
+                      })
+                    }
+                  >
+                    Contorno {(customStyle.photoStrokeWidth ?? 0) > 0 ? "ON" : "OFF"}
+                  </Button>
+                </div>
+
+                {(customStyle.photoStrokeWidth ?? 0) > 0 && (
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <Label className="text-[10px] text-muted-foreground">Cor / Espessura</Label>
+                    <div className="flex items-center gap-1.5">
+                      {["#FFFFFF", "#FFE600", "#000000", "#E30613"].map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => onUpdateStyle({ photoStrokeColor: c })}
+                          className={`w-4 h-4 rounded-full border ${
+                            (customStyle.photoStrokeColor || "#FFFFFF") === c
+                              ? "ring-2 ring-primary border-white"
+                              : "border-border"
+                          }`}
+                          style={{ backgroundColor: c }}
+                        />
+                      ))}
+                      <Input
+                        type="number"
+                        min={1}
+                        max={8}
+                        value={customStyle.photoStrokeWidth ?? 3}
+                        onChange={(e) => {
+                          const v = parseInt(e.target.value, 10);
+                          if (!isNaN(v)) {
+                            onUpdateStyle({ photoStrokeWidth: Math.max(1, Math.min(8, v)) });
+                          }
+                        }}
+                        className="h-6 w-12 text-[10px] text-center px-1"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-1.5 pt-1">
+                  <div className="flex justify-between text-[10px]">
+                    <span className="text-muted-foreground">Brilho</span>
+                    <span className="font-mono font-bold">{customStyle.photoBrightness ?? 100}%</span>
+                  </div>
+                  <Slider
+                    value={[customStyle.photoBrightness ?? 100]}
+                    min={50}
+                    max={150}
+                    step={5}
+                    onValueChange={([v]) => onUpdateStyle({ photoBrightness: v })}
+                  />
+                  <div className="flex justify-between text-[10px]">
+                    <span className="text-muted-foreground">Contraste</span>
+                    <span className="font-mono font-bold">{customStyle.photoContrast ?? 100}%</span>
+                  </div>
+                  <Slider
+                    value={[customStyle.photoContrast ?? 100]}
+                    min={50}
+                    max={150}
+                    step={5}
+                    onValueChange={([v]) => onUpdateStyle({ photoContrast: v })}
+                  />
+                  <div className="flex justify-between text-[10px]">
+                    <span className="text-muted-foreground">Saturação</span>
+                    <span className="font-mono font-bold">{customStyle.photoSaturate ?? 100}%</span>
+                  </div>
+                  <Slider
+                    value={[customStyle.photoSaturate ?? 100]}
+                    min={0}
+                    max={200}
+                    step={5}
+                    onValueChange={([v]) => onUpdateStyle({ photoSaturate: v })}
+                  />
+                </div>
+              </div>
 
               {/* Botão Remover Fundo (API PhotoRoom / remove.bg configurada nas Configurações) */}
               <div className="pt-2 border-t border-border space-y-2">

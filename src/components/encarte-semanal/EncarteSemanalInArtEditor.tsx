@@ -1995,6 +1995,112 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
           </div>
         </div>
 
+        {/* Estilos & Ajustes Rápidos PhotoCraft na Foto (Sombra, Contorno, Brilho/Contraste) */}
+        {product && (
+          <div className="bg-black/40 border border-neutral-800 rounded-md p-2 space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-bold text-neutral-300">
+                Estilos & Ajustes PhotoCraft
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  onSaveProduct({
+                    ...product,
+                    photoDropShadow: false,
+                    photoStrokeWidth: 0,
+                    photoBrightness: 100,
+                    photoContrast: 100,
+                    photoSaturate: 100,
+                  })
+                }
+                className="text-[9px] text-neutral-400 hover:text-white underline cursor-pointer"
+              >
+                Resetar
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  onSaveProduct({
+                    ...product,
+                    photoDropShadow: !product.photoDropShadow,
+                  })
+                }
+                className={`py-1 px-2 rounded text-[10px] font-semibold border cursor-pointer ${
+                  product.photoDropShadow
+                    ? "bg-blue-600/30 border-blue-400 text-blue-200"
+                    : "bg-neutral-900 border-neutral-700 text-neutral-300 hover:bg-neutral-800"
+                }`}
+              >
+                Sombra Projetada
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onSaveProduct({
+                    ...product,
+                    photoStrokeWidth: (product.photoStrokeWidth ?? 0) > 0 ? 0 : 3,
+                    photoStrokeColor: product.photoStrokeColor || "#FFFFFF",
+                  })
+                }
+                className={`py-1 px-2 rounded text-[10px] font-semibold border cursor-pointer ${
+                  (product.photoStrokeWidth ?? 0) > 0
+                    ? "bg-blue-600/30 border-blue-400 text-blue-200"
+                    : "bg-neutral-900 border-neutral-700 text-neutral-300 hover:bg-neutral-800"
+                }`}
+              >
+                Contorno {(product.photoStrokeWidth ?? 0) > 0 ? "ON" : "OFF"}
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5 pt-0.5 text-[9px] text-neutral-400">
+              <label className="flex flex-col gap-0.5">
+                <span>Brilho ({product.photoBrightness ?? 100}%)</span>
+                <input
+                  type="range"
+                  min={50}
+                  max={150}
+                  step={5}
+                  value={product.photoBrightness ?? 100}
+                  onChange={(e) =>
+                    onSaveProduct({ ...product, photoBrightness: Number(e.target.value) })
+                  }
+                  className="accent-blue-500 h-1.5"
+                />
+              </label>
+              <label className="flex flex-col gap-0.5">
+                <span>Contraste ({product.photoContrast ?? 100}%)</span>
+                <input
+                  type="range"
+                  min={50}
+                  max={150}
+                  step={5}
+                  value={product.photoContrast ?? 100}
+                  onChange={(e) =>
+                    onSaveProduct({ ...product, photoContrast: Number(e.target.value) })
+                  }
+                  className="accent-blue-500 h-1.5"
+                />
+              </label>
+              <label className="flex flex-col gap-0.5">
+                <span>Saturação ({product.photoSaturate ?? 100}%)</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={200}
+                  step={5}
+                  value={product.photoSaturate ?? 100}
+                  onChange={(e) =>
+                    onSaveProduct({ ...product, photoSaturate: Number(e.target.value) })
+                  }
+                  className="accent-blue-500 h-1.5"
+                />
+              </label>
+            </div>
+          </div>
+        )}
+
         {/* Sugestões de Variações Inteligentes para Foto 2 */}
         {variations.length > 0 && (
           <div className="bg-black/50 border border-amber-500/30 rounded-md p-2 space-y-1.5">
