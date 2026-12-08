@@ -653,16 +653,24 @@ export const EncarteSemanalWorkspace: React.FC = () => {
       if (draft.footerText && draft.footerText !== footerText && !footerText) {
         setFooterText(draft.footerText);
       }
+      if (
+        draft.templateImage &&
+        draft.templateImage !== templateImage &&
+        templateImage === DEFAULT_ENCARTE_SEMANAL_CONFIG.templateImage
+      ) {
+        setTemplateImage(draft.templateImage);
+      }
     });
     return () => {
       active = false;
     };
   }, []);
 
-  // Auto-save contínuo após cada alteração de box, foto, descrição, rodapé ou grade
+  // Auto-save contínuo após cada alteração de box, foto, descrição, rodapé, fundo ou grade
   useEffect(() => {
     if (typeof window === "undefined") return;
-    if (products.length === 0 && storedCatalog.length === 0) return;
+    const hasCustomTemplate = templateImage !== DEFAULT_ENCARTE_SEMANAL_CONFIG.templateImage;
+    if (products.length === 0 && storedCatalog.length === 0 && !hasCustomTemplate) return;
 
     const timer = setTimeout(() => {
       saveEncarteSemanalProducts(products);
