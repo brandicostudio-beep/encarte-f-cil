@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import type { EncarteSemanalProduct } from "@/types/encarte-semanal";
 import { computeSemanalGroupLayout, semanalSizeAmount } from "@/lib/encarte-semanal-groups";
+import { buildPhotoCraftFilter } from "@/lib/photocraft-styles";
 
 interface Props {
   product: EncarteSemanalProduct;
@@ -14,6 +15,16 @@ interface Props {
 /** Fotos do Box Família/Marca: lado a lado, alinhadas pela base, cada uma arrastável. */
 export const SemanalGroupPhotos: React.FC<Props> = ({ product, width, photoAreaHeight, interactive, previewZoom, onUpdateProduct }) => {
   const items = product.groupItems || [];
+  const photoFilter = buildPhotoCraftFilter({
+    brightness: product.photoBrightness,
+    contrast: product.photoContrast,
+    saturate: product.photoSaturate,
+    dropShadow: product.photoDropShadow,
+    outerGlow: product.photoOuterGlow,
+    outerGlowColor: product.photoOuterGlowColor,
+    strokeWidth: product.photoStrokeWidth,
+    strokeColor: product.photoStrokeColor,
+  });
   const [aspects, setAspects] = useState<number[]>(() => items.map(() => 0.6));
   const [live, setLive] = useState<{ index: number; x: number; y: number } | null>(null);
   const drag = useRef<{ index: number; cx: number; cy: number; x: number; y: number } | null>(null);
@@ -79,6 +90,7 @@ export const SemanalGroupPhotos: React.FC<Props> = ({ product, width, photoAreaH
                 src={item.image}
                 alt={item.description}
                 draggable={false}
+                style={photoFilter ? { filter: photoFilter } : undefined}
                 className="w-full h-full object-contain pointer-events-none"
                 onLoad={(e) => {
                   const img = e.currentTarget;

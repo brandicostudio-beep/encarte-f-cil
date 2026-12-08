@@ -7,6 +7,7 @@ import type {
 import { Edit2, ImageOff, Plus, Move, Maximize2 } from "lucide-react";
 import { resolveSemanalCellPhotos } from "@/lib/encarte-semanal-layout";
 import { computeSemanalTwoPhotoLayout } from "@/lib/encarte-semanal-editing";
+import { buildPhotoCraftFilter } from "@/lib/photocraft-styles";
 import { semanalGroupCodeLines, semanalGroupCodes } from "@/lib/encarte-semanal-groups";
 import { SemanalGroupPhotos } from "./SemanalGroupPhotos";
 
@@ -43,6 +44,18 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
   const effectiveBarColor = product?.barColor || gridConfig?.barColor || "#F6E0A6";
   const effectiveBarTextColor = product?.barTextColor || gridConfig?.barTextColor || "#7A0D12";
   const effectiveFontFamily = gridConfig?.barFontFamily;
+  const photoFilter = product
+    ? buildPhotoCraftFilter({
+        brightness: product.photoBrightness,
+        contrast: product.photoContrast,
+        saturate: product.photoSaturate,
+        dropShadow: product.photoDropShadow,
+        outerGlow: product.photoOuterGlow,
+        outerGlowColor: product.photoOuterGlowColor,
+        strokeWidth: product.photoStrokeWidth,
+        strokeColor: product.photoStrokeColor,
+      })
+    : undefined;
   const cellRef = useRef<HTMLDivElement>(null);
 
   const [cleanPhoto1, setCleanPhoto1] = useState<string>("");
@@ -581,8 +594,11 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
                     }}
                     style={{
                       transform: product.flipHorizontal ? "scaleX(-1)" : undefined,
+                      filter: photoFilter,
                     }}
-                    className="w-full h-full object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.50)] pointer-events-none"
+                    className={`w-full h-full object-contain pointer-events-none ${
+                      photoFilter ? "" : "drop-shadow-[0_4px_10px_rgba(0,0,0,0.50)]"
+                    }`}
                   />
                 </div>
 
@@ -621,8 +637,11 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
                     }}
                     style={{
                       transform: product.flipHorizontal2 ? "scaleX(-1)" : undefined,
+                      filter: photoFilter,
                     }}
-                    className="w-full h-full object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.55)] pointer-events-none"
+                    className={`w-full h-full object-contain pointer-events-none ${
+                      photoFilter ? "" : "drop-shadow-[0_6px_12px_rgba(0,0,0,0.55)]"
+                    }`}
                   />
                 </div>
               </div>
@@ -643,13 +662,16 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
               src={cleanPhoto1}
               alt={product.description}
               draggable={false}
-              className="object-contain drop-shadow-[0_5px_12px_rgba(0,0,0,0.50)] pointer-events-none"
+              className={`object-contain pointer-events-none ${
+                photoFilter ? "" : "drop-shadow-[0_5px_12px_rgba(0,0,0,0.50)]"
+              }`}
               style={{
                 maxWidth: `${(width - 24) * 0.88 * scale1}px`,
                 maxHeight: `${(photoAreaHeight - 16) * scale1}px`,
                 transform: `translate(${curOffsetX1}px, ${curOffsetY1}px) ${
                   product.flipHorizontal ? "scaleX(-1)" : ""
                 }`,
+                filter: photoFilter,
                 zIndex: 11,
               }}
             />
