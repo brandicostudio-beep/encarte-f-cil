@@ -252,8 +252,8 @@ export function parsePackaging(raw: string | undefined | null): ParsedPackaging 
   let quantidade = "";
   let gramatura = "";
 
-  // Padrão multiplicador: ex.: 1X24 UNID, 1X320 GR, 18X320 GR, 9X24 UNID, 1X10 GR
-  const multMatch = s.match(/(\d+\s*X\s*[\d.,]+)\s*(UNID(?:ADE)?|UN|GR?|KG|ML|L|LT)?\b/i);
+  // Padrão multiplicador: ex.: 1X24 UNID, 1X320 GR, 18X320 GR, 10X5X180 GR
+  const multMatch = s.match(/(\d+\s*X\s*\d+\s*X\s*[\d.,]+|\d+\s*X\s*[\d.,]+)\s*(UNID(?:ADE)?|UN|GR?|KG|ML|L|LT)?\b/i);
 
   // Padrão simples: ex.: 1,01 KG, 320 GR, 500 G, 24 UNID
   const singleMatch = s.match(/([\d.,]+)\s*(UNID(?:ADE)?|UN|GR?|KG|ML|L|LT)\b/i);

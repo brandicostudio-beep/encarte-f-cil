@@ -236,6 +236,30 @@ export default defineConfig({
                     }
                   }
 
+                  const productHref = matchedCard?.querySelector?.("a[href]")?.getAttribute?.("href") || "";
+                  let packaging = "";
+                  if (productHref && /^https?:\/\//i.test(productHref)) {
+                    try {
+                      const detailRes = await fetch(productHref, {
+                        headers: {
+                          "User-Agent":
+                            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+                        },
+                        signal: AbortSignal.timeout(4500),
+                      });
+                      if (detailRes.ok) {
+                        const detailHtml = await detailRes.text();
+                        const detailRoot = parse(detailHtml);
+                        const featEl = detailRoot.querySelector(".product__features--embalagem-nome");
+                        if (featEl) {
+                          packaging = featEl.text.replace(/embalagem\s*:\s*/i, "").replace(/\s+/g, " ").trim();
+                        }
+                      }
+                    } catch {
+                      /* ignora timeout/erro na página de detalhe */
+                    }
+                  }
+
                   res.statusCode = 200;
                   res.end(JSON.stringify({
                     ok: true,
@@ -243,6 +267,7 @@ export default defineConfig({
                       code: matchedCode || code,
                       description: foundName.toUpperCase(),
                       image: resolvedImage,
+                      packaging,
                       source: "cescom.com.br",
                     },
                   }));

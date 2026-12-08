@@ -187,6 +187,7 @@ describe("Item 2 - Embalagem, unidade, pacote e gramatura", () => {
     expect(parsePackaging("(DISPLAY 1) 1X30 UNID")?.label).toBe("DISPLAY 1X30 UNID");
     expect(parsePackaging("(DISPLAY 1) 1X30 UNID")?.tipo).toBe("DISPLAY");
     expect(parsePackaging("(CAIXA 18) 18X320 GR - R$ 115,00")?.label).toBe("CAIXA 18X320 GR");
+    expect(parsePackaging("(CAIXA 1) 10X5X180 GR")?.label).toBe("CAIXA 10X5X180 GR");
     expect(parsePackaging("(FARDO 9) 9X24 UNID - R$ 209,34")?.label).toBe("FARDO 9X24 UNID");
     expect(parsePackaging("1X10 GR")?.label).toBe("1X10 GR");
     expect(parsePackaging("1,01 KG")?.label).toBe("1,01 KG");

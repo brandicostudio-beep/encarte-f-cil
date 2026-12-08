@@ -43,7 +43,7 @@ async function toDataUrl(url: string): Promise<string | null> {
 
 async function fetchProductDetails(url: string): Promise<{ packaging: string } | null> {
   try {
-    const res = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(4000) });
+    const res = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(8000) });
     if (!res.ok) return null;
     const html = await res.text();
     const root = parse(html);
@@ -276,7 +276,7 @@ export const extractCategoryProducts = createServerFn({ method: "POST" })
           packaging: finalPackaging,
         };
       },
-      12,
+      6,
     );
 
     return {

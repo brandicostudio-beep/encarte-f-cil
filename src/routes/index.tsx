@@ -23,7 +23,7 @@ import {
   getValidityTimestamp,
   sortProductsByValidityAsc,
 } from "@/lib/encarte-helpers";
-import { formatPrice, deriveSaleUnit, evaluateStockExpression, syncStockUnitWithSaleUnit } from "@/lib/parse-product";
+import { formatPrice, deriveSaleUnit, evaluateStockExpression, syncStockUnitWithSaleUnit, parsePackaging } from "@/lib/parse-product";
 import { DESIGN_TOKENS } from "@/lib/design-tokens";
 import { autoTrimImageWhitespace } from "@/lib/image-normalizer";
 import {
@@ -944,6 +944,91 @@ function EncarteApp() {
       return { ok: false, error: e?.message || "Erro ao consultar o site." };
     }
   };
+
+  const packagingEnrichedCodesRef = useRef<Set<string>>(new Set());
+
+  // Completa automaticamente a embalagem (e unidade se ainda não confirmada) consultando o site Cescom para códigos sem embalagem
+  useEffect(() => {
+    if (typeof window === "undefined" || products.length === 0) return;
+    const missing = products.filter((p) => {
+      const cleanCode = String(p.code || "").split("-")[0].trim();
+      return (
+        cleanCode.length >= 2 &&
+        (!p.packaging || !p.packaging.trim()) &&
+        !packagingEnrichedCodesRef.current.has(cleanCode)
+      );
+    });
+    if (missing.length === 0) return;
+
+    const uniqueCodes = Array.from(
+      new Set(missing.map((p) => String(p.code || "").split("-")[0].trim()))
+    );
+    uniqueCodes.forEach((c) => packagingEnrichedCodesRef.current.add(c));
+
+    let cancelled = false;
+    void (async () => {
+      const results = new Map<string, ReturnType<typeof parsePackaging>>();
+      let cursor = 0;
+      const workers = Array.from({ length: Math.min(4, uniqueCodes.length) }, async () => {
+        while (cursor < uniqueCodes.length && !cancelled) {
+          const code = uniqueCodes[cursor++];
+          try {
+            const res = await fetch(`/api/cescom-product?code=${encodeURIComponent(code)}`, {
+              signal: AbortSignal.timeout(8000),
+            });
+            const data = await res.json().catch(() => null);
+            const rawPack = data?.ok ? String(data?.product?.packaging || "").trim() : "";
+            if (rawPack) {
+              const parsed = parsePackaging(rawPack);
+              if (parsed) results.set(code, parsed);
+            }
+          } catch {
+            /* ignora erro momentâneo */
+          }
+        }
+      });
+      await Promise.all(workers);
+      if (cancelled || results.size === 0) return;
+
+      setProducts((prev) => {
+        let changed = false;
+        const next = prev.map((p) => {
+          if (p.packaging && p.packaging.trim()) return p;
+          const cleanCode = String(p.code || "").split("-")[0].trim();
+          const parsed = results.get(cleanCode);
+          if (!parsed) return p;
+          changed = true;
+          const derived = deriveSaleUnit(parsed.label, undefined, p.name);
+          const nextUnit = p.unitConfirmed ? p.unit : derived.unit;
+          const nextStock =
+            !p.unitConfirmed && p.stock
+              ? syncStockUnitWithSaleUnit(p.stock, derived.unit)
+              : p.stock;
+          return {
+            ...p,
+            packaging: parsed.label,
+            packagingType: parsed.tipo,
+            packagingQuantity: parsed.quantidade,
+            packagingUnit: parsed.unidadeMedida,
+            packagingWeight: parsed.gramatura,
+            unit: nextUnit,
+            stock: nextStock,
+          };
+        });
+        if (!changed) return prev;
+        try {
+          localStorage.setItem("encarte-products-v2", JSON.stringify(next));
+        } catch {
+          /* ignore */
+        }
+        return next;
+      });
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [products]);
 
   const loadFixedValiditySite = async () => {
     if (isAutoLoadingSite) return;
