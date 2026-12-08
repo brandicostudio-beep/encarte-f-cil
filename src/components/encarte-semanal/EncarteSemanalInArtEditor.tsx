@@ -1228,8 +1228,8 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
               };
               onSaveProduct(baseUpdated);
 
-              // Se ainda não houver uma 2ª foto distinta, busca automaticamente a variação do produto em 2º plano
-              if (!secondaryImage && cleanDesc.length >= 3) {
+              // Se ainda não houver uma 2ª foto distinta e a descrição for real (não placeholder "PRODUTO XXXX"), busca variação em 2º plano
+              if (!secondaryImage && cleanDesc.length >= 3 && !/^PRODUTO(?:\s+\d+)?$/i.test(origDesc.trim())) {
                 setIsSearchingSecCescom(true);
                 try {
                   const bestVar = await findBestPrincipalVariationOnline(origDesc, origCode, allProducts || []);

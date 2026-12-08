@@ -646,10 +646,21 @@ export async function findBestPrincipalVariationOnline(
   origCode = "",
   extraCatalog: Array<{ code?: string; description?: string; image?: string }> = []
 ): Promise<{ code: string; description: string; image?: string; commonDescription?: string } | null> {
-  const cleanDesc = cleanPrincipalDescription(origDesc);
-  if (!cleanDesc || cleanDesc.length < 3) return null;
+  const trimmedOrig = (origDesc || "").trim();
+  if (!trimmedOrig || /^PRODUTO(?:\s+\d+)?$/i.test(trimmedOrig)) {
+    return null;
+  }
 
-  const words = cleanDesc.split(/\s+/).filter((w) => w.length >= 2 && !/^\d+$/.test(w));
+  const cleanDesc = cleanPrincipalDescription(origDesc);
+  if (!cleanDesc || cleanDesc.length < 3 || /^PRODUTO(?:\s+\d+)?$/i.test(cleanDesc)) {
+    return null;
+  }
+
+  const stopWords = new Set(["PRODUTO", "ITEM", "PARA", "COM", "SEM", "TIPO"]);
+  const words = cleanDesc
+    .split(/\s+/)
+    .filter((w) => w.length >= 2 && !/^\d+$/.test(w) && !stopWords.has(w.toUpperCase()));
+  if (words.length === 0) return null;
   const shortQuery = words.slice(0, 2).join(" ");
   const lastTwoQuery = words.length >= 2 ? words.slice(-2).join(" ") : "";
   const lastWord = words.length >= 1 && words[words.length - 1].length >= 5 ? words[words.length - 1] : "";
@@ -698,10 +709,13 @@ export async function findBestPrincipalVariationOnline(
   const best = sorted[0];
   if (!best) return null;
 
-  // Extrai apenas as palavras em comum entre o item original e a variação encontrada (remove fragrância automaticamente)
+  // Garante que a variação encontrada realmente compartilha ao menos 1 palavra relevante (evita produtos nada a ver)
   const normWord = (w: string) => w.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
   const varWords = new Set(cleanPrincipalDescription(best.description).split(/\s+/).map(normWord));
-  const commonWords = cleanDesc.split(/\s+/).filter((w) => varWords.has(normWord(w)));
+  const commonWords = cleanDesc
+    .split(/\s+/)
+    .filter((w) => !stopWords.has(normWord(w)) && varWords.has(normWord(w)));
+  if (commonWords.length === 0) return null;
   const commonDescription = commonWords.length >= 2 ? commonWords.join(" ") : undefined;
 
   return {
