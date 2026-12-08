@@ -551,6 +551,21 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
         className="absolute left-0 right-0 top-0"
         style={{ height: `${photoAreaHeight}px`, zIndex: 10 }}
       >
+        {/* Base sombreada suave no chão do produto quando Sombra / Auto-Destaque está ativo */}
+        {product.photoDropShadow && (cleanPhoto1 || isGroupBox) && (
+          <div
+            data-testid="semanal-ground-shadow"
+            className="absolute left-1/2 -translate-x-1/2 pointer-events-none select-none"
+            style={{
+              bottom: "-4px",
+              width: hasTwoPhotos || isGroupBox ? "82%" : "68%",
+              height: "22px",
+              background:
+                "radial-gradient(ellipse at center, rgba(0,0,0,0.68) 0%, rgba(0,0,0,0.34) 48%, rgba(0,0,0,0) 78%)",
+              zIndex: 9,
+            }}
+          />
+        )}
         {isGroupBox ? (
           <SemanalGroupPhotos
             product={product}

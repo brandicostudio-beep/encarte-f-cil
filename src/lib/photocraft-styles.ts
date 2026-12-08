@@ -45,7 +45,11 @@ export function buildPhotoCraftFilter(opts?: PhotoCraftFilterOptions): string | 
   }
 
   if (opts.dropShadow) {
-    parts.push("drop-shadow(0 6px 12px rgba(0, 0, 0, 0.45))");
+    parts.push(
+      "drop-shadow(0 6px 12px rgba(0, 0, 0, 0.45))",
+      "drop-shadow(0 12px 22px rgba(0, 0, 0, 0.75))",
+      "drop-shadow(-4px 4px 10px rgba(0, 0, 0, 0.55))"
+    );
   }
 
   return parts.length > 0 ? parts.join(" ") : undefined;

@@ -237,6 +237,26 @@ export async function renderEncarteSemanalPageToCanvas(
       strokeWidth: product.photoStrokeWidth,
       strokeColor: product.photoStrokeColor,
     });
+
+    // Base sombreada suave na parte inferior do produto (quando Sombra / Auto-Destaque está ativo)
+    if (product.photoDropShadow && (photo1 || isGroupBox)) {
+      const shadowW = (hasTwoPhotos || isGroupBox ? 0.82 : 0.68) * cell.width;
+      const shadowH = 22;
+      const cx = cell.x + cell.width / 2;
+      const cy = barY - 2;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(shadowW / 2, shadowH / 2);
+      const rad = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      rad.addColorStop(0, "rgba(0, 0, 0, 0.68)");
+      rad.addColorStop(0.48, "rgba(0, 0, 0, 0.34)");
+      rad.addColorStop(0.78, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = rad;
+      ctx.beginPath();
+      ctx.arc(0, 0, 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
     const scale = (product.scale || 1.0) > 10 ? (product.scale || 100) / 100 : product.scale || 1.0;
     const overlapY = product.overlapY ?? 2;
     const offsetX = product.offsetX || 0;
