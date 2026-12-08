@@ -639,6 +639,7 @@ interface LayersPanelProps {
   onToggleLockSlot?: (idx: number) => void;
   gridConfig?: EncarteSemanalGridConfig;
   onUpdateBackdrop?: (patch: Partial<EncarteSemanalGridConfig>) => void;
+  onOpenChangeBackground?: () => void;
   onClose: () => void;
 }
 
@@ -653,6 +654,7 @@ export const SemanalPhotoCraftLayersPanel: React.FC<LayersPanelProps> = ({
   onToggleLockSlot,
   gridConfig,
   onUpdateBackdrop,
+  onOpenChangeBackground,
   onClose,
 }) => {
   return (
@@ -941,9 +943,21 @@ export const SemanalPhotoCraftLayersPanel: React.FC<LayersPanelProps> = ({
           );
         })}
 
-        <div className="flex items-center gap-2 px-2 py-1.5 rounded bg-neutral-900/70 border border-neutral-800 text-neutral-400">
-          <Eye className="h-3 w-3 text-neutral-500" />
-          <span className="truncate font-semibold">Arte de Fundo (KV)</span>
+        <div className="flex items-center justify-between gap-2 px-2 py-1.5 rounded bg-neutral-900/70 border border-neutral-800 text-neutral-400">
+          <div className="flex items-center gap-2 min-w-0">
+            <Eye className="h-3 w-3 text-neutral-500 shrink-0" />
+            <span className="truncate font-semibold">Arte de Fundo (KV)</span>
+          </div>
+          {onOpenChangeBackground && (
+            <button
+              type="button"
+              onClick={onOpenChangeBackground}
+              className="px-1.5 py-0.5 rounded bg-neutral-800 hover:bg-neutral-700 text-[9.5px] font-bold text-amber-300 shrink-0 cursor-pointer"
+              title="Trocar imagem de fundo (KV)"
+            >
+              Trocar
+            </button>
+          )}
         </div>
       </div>
     </div>

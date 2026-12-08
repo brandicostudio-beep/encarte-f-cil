@@ -17,6 +17,7 @@ import {
   resolveSemanalCellPhotos,
 } from "./encarte-semanal-layout";
 import { computeSemanalTwoPhotoLayout } from "./encarte-semanal-editing";
+import { buildPhotoCraftFilter } from "./photocraft-styles";
 import { computeSemanalGroupLayout, semanalGroupCodeLines, semanalGroupCodes, semanalSizeAmount } from "./encarte-semanal-groups";
 import { removeWhiteBackground } from "./colecoes-image-processor";
 
@@ -223,6 +224,16 @@ export async function renderEncarteSemanalPageToCanvas(
 
     // A. DESENHAR FOTO(S) (mantendo 100% da proporção original e sem deformar embalagens)
     const { photo1, photo2, hasTwoPhotos } = resolveSemanalCellPhotos(product);
+    const photoFilter = buildPhotoCraftFilter({
+      brightness: product.photoBrightness,
+      contrast: product.photoContrast,
+      saturate: product.photoSaturate,
+      dropShadow: product.photoDropShadow,
+      outerGlow: product.photoOuterGlow,
+      outerGlowColor: product.photoOuterGlowColor,
+      strokeWidth: product.photoStrokeWidth,
+      strokeColor: product.photoStrokeColor,
+    });
     const scale = (product.scale || 1.0) > 10 ? (product.scale || 100) / 100 : product.scale || 1.0;
     const overlapY = product.overlapY ?? 2;
     const offsetX = product.offsetX || 0;
@@ -251,6 +262,7 @@ export async function renderEncarteSemanalPageToCanvas(
         const r = rects[k];
         if (!im || !r) return;
         ctx.save();
+        if (photoFilter) ctx.filter = photoFilter;
         ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
         ctx.shadowBlur = 10;
         ctx.shadowOffsetY = 4;
@@ -294,6 +306,7 @@ export async function renderEncarteSemanalPageToCanvas(
 
         // Foto 1 (Esquerda / Trás)
         ctx.save();
+        if (photoFilter) ctx.filter = photoFilter;
         ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
         ctx.shadowBlur = 10;
         ctx.shadowOffsetY = 4;
@@ -308,6 +321,7 @@ export async function renderEncarteSemanalPageToCanvas(
 
         // Foto 2 (Direita / Frente)
         ctx.save();
+        if (photoFilter) ctx.filter = photoFilter;
         ctx.shadowColor = "rgba(0, 0, 0, 0.50)";
         ctx.shadowBlur = 12;
         ctx.shadowOffsetY = 5;
@@ -341,6 +355,7 @@ export async function renderEncarteSemanalPageToCanvas(
         const drawY = cell.y + (cell.photoAreaHeight - drawH) / 2 + offsetY;
 
         ctx.save();
+        if (photoFilter) ctx.filter = photoFilter;
         ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
         ctx.shadowBlur = 12;
         ctx.shadowOffsetY = 5;

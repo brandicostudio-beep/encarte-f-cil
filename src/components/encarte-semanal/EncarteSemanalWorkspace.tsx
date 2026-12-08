@@ -83,6 +83,7 @@ import { EncarteSemanalCell } from "./EncarteSemanalCell";
 import { EncarteSemanalProductModal } from "./EncarteSemanalProductModal";
 import { SemanalBrandBoxSuggestions } from "./SemanalBrandBoxSuggestions";
 import { buildSemanalBrandFields } from "@/lib/encarte-semanal-groups";
+import { PHOTOCRAFT_AUTO_HIGHLIGHT } from "@/lib/photocraft-styles";
 import { EncarteSemanalGridConfigModal } from "./EncarteSemanalGridConfigModal";
 import { EncarteSemanalSourceModal } from "./EncarteSemanalSourceModal";
 import { EncarteSemanalInArtEditor } from "./EncarteSemanalInArtEditor";
@@ -1198,6 +1199,26 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     };
     setGridConfig(updated);
     saveEncarteSemanalGridConfig(updated);
+  };
+
+  // Aplica estilos PhotoCraft (Auto-Destaque, Sombra, Brilho Ext., Contorno) no(s) box(es) selecionado(s)
+  const handleApplySemanalPhotoCraftStyle = (patch: Partial<EncarteSemanalProduct>) => {
+    const targets =
+      selectedSlotIndices.length > 0
+        ? selectedSlotIndices
+        : selectedSlotIndex !== null
+        ? [selectedSlotIndex]
+        : [];
+    const targetIds = new Set(
+      targets
+        .map((slotIdx) => getProductAtSlot(slotIdx)?.id)
+        .filter((id): id is string => Boolean(id))
+    );
+    if (targetIds.size === 0) return;
+    const updated = products.map((p) => (targetIds.has(p.id) ? { ...p, ...patch } : p));
+    setProducts(updated);
+    saveEncarteSemanalProducts(updated);
+    pushHistoryState(updated);
   };
 
   // Atalhos internos estilo PhotoCraft (Ctrl+Z/Y/A/D/+/−/0, V/W/B/E/Z, Shift/Ctrl/Alt, Delete, Setas)
@@ -2422,6 +2443,98 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                     </span>
                   </div>
 
+                  {/* Barra rápida Estilos & Ajustes PhotoCraft visível imediatamente ao selecionar qualquer box */}
+                  {selectedSlotIndex !== null && (() => {
+                    const activeProd = getProductAtSlot(selectedSlotIndex);
+                    if (!activeProd) return null;
+                    return (
+                      <div className="p-2.5 border-b border-neutral-800 bg-neutral-900/60 space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-white flex items-center gap-1">
+                            <Sparkles className="h-3.5 w-3.5 text-amber-400" />
+                            Estilos & Ajustes PhotoCraft
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleApplySemanalPhotoCraftStyle({
+                                photoDropShadow: false,
+                                photoOuterGlow: false,
+                                photoStrokeWidth: 0,
+                                photoBrightness: 100,
+                                photoContrast: 100,
+                                photoSaturate: 100,
+                              })
+                            }
+                            className="text-[10px] text-neutral-400 hover:text-white underline cursor-pointer"
+                          >
+                            Resetar
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleApplySemanalPhotoCraftStyle({ ...PHOTOCRAFT_AUTO_HIGHLIGHT })
+                          }
+                          className="w-full py-1.5 px-2 rounded text-[10.5px] font-bold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <Sparkles className="h-3 w-3" />
+                          Auto-Destaque PhotoCraft (Sombra + Brilho + Realce)
+                        </button>
+                        <div className="grid grid-cols-3 gap-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleApplySemanalPhotoCraftStyle({
+                                photoDropShadow: !activeProd.photoDropShadow,
+                              })
+                            }
+                            className={`py-1 px-1.5 rounded text-[10px] font-semibold border cursor-pointer ${
+                              activeProd.photoDropShadow
+                                ? "bg-blue-600/30 border-blue-400 text-blue-200"
+                                : "bg-neutral-900 border-neutral-700 text-neutral-300 hover:bg-neutral-800"
+                            }`}
+                          >
+                            Sombra
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleApplySemanalPhotoCraftStyle({
+                                photoOuterGlow: !activeProd.photoOuterGlow,
+                                photoOuterGlowColor:
+                                  activeProd.photoOuterGlowColor || "rgba(255, 255, 255, 0.78)",
+                              })
+                            }
+                            className={`py-1 px-1.5 rounded text-[10px] font-semibold border cursor-pointer ${
+                              activeProd.photoOuterGlow
+                                ? "bg-blue-600/30 border-blue-400 text-blue-200"
+                                : "bg-neutral-900 border-neutral-700 text-neutral-300 hover:bg-neutral-800"
+                            }`}
+                          >
+                            Brilho Ext.
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleApplySemanalPhotoCraftStyle({
+                                photoStrokeWidth: (activeProd.photoStrokeWidth ?? 0) > 0 ? 0 : 3,
+                                photoStrokeColor: activeProd.photoStrokeColor || "#FFFFFF",
+                              })
+                            }
+                            className={`py-1 px-1.5 rounded text-[10px] font-semibold border cursor-pointer ${
+                              (activeProd.photoStrokeWidth ?? 0) > 0
+                                ? "bg-blue-600/30 border-blue-400 text-blue-200"
+                                : "bg-neutral-900 border-neutral-700 text-neutral-300 hover:bg-neutral-800"
+                            }`}
+                          >
+                            Contorno {(activeProd.photoStrokeWidth ?? 0) > 0 ? "ON" : "OFF"}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   {inspectorOpen && selectedSlotIndex !== null && gridCells[selectedSlotIndex] ? (
                     <div className="max-h-[520px] overflow-y-auto">
                       <EncarteSemanalInArtEditor
@@ -2491,6 +2604,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                     onToggleLockSlot={handleToggleSemanalLock}
                     gridConfig={currentPageGridConfig}
                     onUpdateBackdrop={handleUpdateSemanalBackdrop}
+                    onOpenChangeBackground={() => setConfigModalOpen(true)}
                     onClose={() => setShowLayersPanel(false)}
                   />
                 )}
