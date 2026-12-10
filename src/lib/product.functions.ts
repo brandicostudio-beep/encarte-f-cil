@@ -6,6 +6,7 @@ import {
   parseCategoryHtml,
   getThumbnailFallbackUrl,
   parsePackaging,
+  deriveSaleUnit,
 } from "./parse-product";
 import {
   parseGoogleDriveUrl,
@@ -261,12 +262,23 @@ export const extractCategoryProducts = createServerFn({ method: "POST" })
           }
         }
 
-        // 3. Embalagem: se não identificada no card, tentar enriquecer a partir da página do produto
+        // 3. Embalagem: se não identificada ou sem tipo explícito (PACOTE/CAIXA/FARDO/DISPLAY), enriquecer da página do produto
         let finalPackaging = prod.packaging;
-        if (!finalPackaging && prod.productUrl) {
+        let finalUnit = prod.unit;
+        let finalPackType = prod.packagingType;
+        const hasExplicitType = Boolean(
+          finalPackaging && /\b(UNIDADE|PACOTE|CAIXA|FARDO|DISPLAY)\b/i.test(finalPackaging)
+        );
+        if ((!finalPackaging || !hasExplicitType) && prod.productUrl) {
           const details = await fetchProductDetails(prod.productUrl);
           if (details?.packaging) {
             finalPackaging = details.packaging;
+            const parsedDetails = parsePackaging(finalPackaging);
+            if (parsedDetails?.tipo) {
+              finalPackType = parsedDetails.tipo;
+            }
+            const derived = deriveSaleUnit(finalPackaging, prod.unit, prod.name);
+            finalUnit = derived.unit;
           }
         }
 
@@ -274,6 +286,8 @@ export const extractCategoryProducts = createServerFn({ method: "POST" })
           ...prod,
           image: finalImage,
           packaging: finalPackaging,
+          packagingType: finalPackType,
+          unit: finalUnit,
         };
       },
       6,

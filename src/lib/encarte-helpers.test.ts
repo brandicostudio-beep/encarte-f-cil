@@ -169,13 +169,17 @@ describe("mergeValiditySiteRefresh", () => {
     expect(mapAfter["19444"]?.price).toBe("6,99");
   });
 
-  it("reconhece '(PACOTE 1) 1X900 GR' do site como PACOTE e deriva unidade PCT", () => {
-    const parsed = parsePackaging("(PACOTE 1) 1X900 GR");
-    expect(parsed).not.toBeNull();
-    expect(parsed?.tipo).toBe("PACOTE");
-    expect(parsed?.label).toBe("PACOTE 1X900 GR");
+  it("reconhece '(PACOTE 1) 1X900 GR' como PCT e '(DISPLAY 1) 1X30 UNID' como DISP", () => {
+    const parsedPacote = parsePackaging("(PACOTE 1) 1X900 GR");
+    expect(parsedPacote).not.toBeNull();
+    expect(parsedPacote?.tipo).toBe("PACOTE");
+    expect(parsedPacote?.label).toBe("PACOTE 1X900 GR");
+    expect(deriveSaleUnit(parsedPacote?.label, undefined, "MARIOLA CRISTALIZADA FARDIN").unit).toBe("PCT");
 
-    const derived = deriveSaleUnit(parsed?.label, undefined, "MARIOLA CRISTALIZADA FARDIN");
-    expect(derived.unit).toBe("PCT");
+    const parsedDisplay = parsePackaging("(DISPLAY 1) 1X30 UNID");
+    expect(parsedDisplay).not.toBeNull();
+    expect(parsedDisplay?.tipo).toBe("DISPLAY");
+    expect(parsedDisplay?.label).toBe("DISPLAY 1X30 UNID");
+    expect(deriveSaleUnit(parsedDisplay?.label, undefined, "PIRULITO CORACAO").unit).toBe("DISP");
   });
 });
