@@ -1004,14 +1004,49 @@ function EncarteApp() {
       for (const code of uniqueCodes) {
         const masterPack = lookupMasterPackaging(code);
         const parsedMaster = masterPack ? parsePackaging(masterPack) : null;
-        if (parsedMaster && parsedMaster.tipo) {
+        if (parsedMaster) {
           results.set(code, parsedMaster);
-        } else {
-          if (parsedMaster) {
-            results.set(code, parsedMaster);
-          }
+        }
+        if (!parsedMaster || !parsedMaster.tipo) {
           batchItems.push({ code, productUrl: urlByCode.get(code) });
         }
+      }
+
+      // Aplica imediatamente a gramatura da planilha Winthor em qualquer item sem embalagem (não espera a rede!)
+      if (results.size > 0 && !cancelled) {
+        setProducts((prev) => {
+          let changed = false;
+          const next = prev.map((p) => {
+            if (p.packaging && p.packaging.trim()) return p;
+            const cleanCode = String(p.code || "").split("-")[0].trim();
+            const parsed = results.get(cleanCode);
+            if (!parsed) return p;
+            changed = true;
+            const derived = deriveSaleUnit(parsed.label, undefined, p.name);
+            const nextUnit = !p.unitConfirmed || p.unit === "UND" ? derived.unit : p.unit;
+            const shouldSyncStock =
+              Boolean(p.stock) &&
+              (!p.unitConfirmed || (nextUnit !== "UND" && /\bUND\b/i.test(p.stock || "")));
+            return {
+              ...p,
+              packaging: parsed.label,
+              packagingType: parsed.tipo,
+              packagingQuantity: parsed.quantidade,
+              packagingUnit: parsed.unidadeMedida,
+              packagingWeight: parsed.gramatura,
+              unit: nextUnit,
+              stock: shouldSyncStock ? syncStockUnitWithSaleUnit(p.stock, nextUnit) : p.stock,
+            };
+          });
+          if (!changed) return prev;
+          saveProductsLastValues(next);
+          try {
+            localStorage.setItem("encarte-products-v2", JSON.stringify(next));
+          } catch {
+            /* ignore */
+          }
+          return next;
+        });
       }
 
       if (batchItems.length > 0 && !cancelled) {
@@ -1026,7 +1061,7 @@ function EncarteApp() {
             }
           }
         } catch {
-          /* fallback para /api/cescom-product caso necessário */
+          /* fallback silencioso — gramatura da planilha já foi aplicada */
         }
       }
 

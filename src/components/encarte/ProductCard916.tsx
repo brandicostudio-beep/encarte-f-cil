@@ -9,6 +9,7 @@ import type {
 import { isDateExpired } from "@/lib/encarte-helpers";
 import { BADGE_LABELS } from "@/types/encarte";
 import { deriveSaleUnit, syncStockUnitWithSaleUnit } from "@/lib/parse-product";
+import { lookupMasterPackaging } from "@/lib/cescom-master-catalog";
 import { Sparkles } from "lucide-react";
 import { buildPhotoCraftFilter } from "@/lib/photocraft-styles";
 import { correctPortugueseSpelling } from "@/lib/pt-br-spellcheck";
@@ -148,7 +149,9 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
 
   // 1. Linha de Código e Embalagem ("CÓDIGO - EMBALAGEM")
   const codeText = product?.code ? String(product.code).trim() : "";
-  const packagingText = product?.packaging ? String(product.packaging).trim().toUpperCase() : "";
+  const rawPack = product?.packaging ? String(product.packaging).trim() : "";
+  const fallbackPack = !rawPack && codeText ? lookupMasterPackaging(codeText.split("-")[0].trim()) : "";
+  const packagingText = (rawPack || fallbackPack).toUpperCase();
 
   let headerLine = "";
   if (codeText && packagingText) {

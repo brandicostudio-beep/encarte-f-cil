@@ -5,6 +5,7 @@ import { DESIGN_TOKENS } from "@/lib/design-tokens";
 import { Package } from "lucide-react";
 import { calculateOpticalScale } from "@/lib/image-normalizer";
 import { deriveSaleUnit, syncStockUnitWithSaleUnit } from "@/lib/parse-product";
+import { lookupMasterPackaging } from "@/lib/cescom-master-catalog";
 
 interface ProductCardA4Props {
   product: EncarteProduct;
@@ -41,8 +42,10 @@ export const ProductCardA4: React.FC<ProductCardA4Props> = ({
       : String(product?.stock || "");
 
   // Código e embalagem em texto único (ex: "23396 · PACOTE 1X24 UNID")
-  const codePackagingText = product?.packaging
-    ? `${product?.code || "---"} · ${product.packaging}`
+  const fallbackA4Pack = !product?.packaging && product?.code ? lookupMasterPackaging(String(product.code).split("-")[0].trim()) : "";
+  const effectiveA4Pack = product?.packaging || fallbackA4Pack;
+  const codePackagingText = effectiveA4Pack
+    ? `${product?.code || "---"} · ${effectiveA4Pack}`
     : product?.code || "---";
 
   // Normalização óptica para que garrafas estreitas e pacotes volumosos fiquem proporcionais
