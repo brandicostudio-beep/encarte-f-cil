@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import type {
   EncarteProduct,
   StoreConfig,
@@ -12,6 +12,7 @@ import { deriveSaleUnit } from "@/lib/parse-product";
 import { Sparkles } from "lucide-react";
 import { buildPhotoCraftFilter } from "@/lib/photocraft-styles";
 import { correctPortugueseSpelling } from "@/lib/pt-br-spellcheck";
+import { trimEmptyMarginsSafe } from "@/lib/encarte-semanal-photos";
 import type { TargetElementType } from "@/types/editor";
 
 interface ProductCard916Props {
@@ -57,6 +58,24 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
   index = 0,
 }) => {
   const isExpired = isDateExpired(product?.validity || "");
+  const [trimmedImage, setTrimmedImage] = useState<string>("");
+
+  useEffect(() => {
+    let active = true;
+    const rawSrc = (product?.image || "").trim();
+    if (!rawSrc) {
+      setTrimmedImage("");
+      return;
+    }
+    void trimEmptyMarginsSafe(rawSrc).then((res) => {
+      if (active && res) setTrimmedImage(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, [product?.image]);
+
+  const effectiveImage = trimmedImage || product?.image || "";
 
   // Customizações aplicadas em cascata: Produto > Página > Campanha > Padrão
   const cs = customStyle || product?.customStyle || {};
@@ -150,13 +169,15 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
   }
   const effectiveHeaderFontSize = cs.headerFontSize || ps.headerFontSize || gs.headerFontSize || defaultHeaderFontSize;
 
-  // 2. Nome do Produto (24 a 34 px, até 2 linhas sem reticências)
+  // 2. Nome do Produto (24 a 34 px, sem reticências)
   const nameText = correctPortugueseSpelling((product?.name || "").trim().toUpperCase());
-  let defaultNameFontSize = isCompact ? 26 : 34;
+  let defaultNameFontSize = isCompact ? 27 : 34;
   if (nameText.length > 50) {
     defaultNameFontSize = isCompact ? 24 : 30;
-  } else if (nameText.length > 35) {
-    defaultNameFontSize = isCompact ? 24 : 32;
+  } else if (nameText.length > 34) {
+    defaultNameFontSize = isCompact ? 25 : 29;
+  } else if (nameText.length > 26) {
+    defaultNameFontSize = isCompact ? 26 : 31;
   }
   const effectiveNameFontSize = cs.nameFontSize || ps.nameFontSize || gs.nameFontSize || defaultNameFontSize;
 
@@ -186,7 +207,7 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
   // ITEM 1: Redução de 10% a 15% no tamanho do preço, deixando mais leve, sem ocupar a pílula inteira
   // Peso padrão: bold (700) ao invés de extra-bold/black (900)
   // R$ e UND proporcionais e equilibrados, nunca cortando valores como R$ 1.249,90
-  let defaultPriceFontSize = isCompact ? 42 : 48;
+  let defaultPriceFontSize = isCompact ? 46 : 54;
   let rsFontSize = isCompact ? 22 : 25;
   let unitFontSize = isCompact ? 16 : 18;
 
@@ -195,7 +216,7 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
     rsFontSize = isCompact ? 20 : 23;
     unitFontSize = isCompact ? 15 : 17;
   } else if (formattedPrice.length >= 6) {
-    defaultPriceFontSize = isCompact ? 39 : 45;
+    defaultPriceFontSize = isCompact ? 41 : 48;
     rsFontSize = isCompact ? 21 : 24;
     unitFontSize = isCompact ? 16 : 18;
   }
@@ -261,10 +282,15 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
 
   const isCustomized = Boolean(cs.isCustomized || Object.keys(cs).length > 0);
 
-  // Dimensões dinâmicas do bloco da foto e altura mínima do nome (respiro visual confortável sem encostar nas bordas)
-  const photoSizePx = isCompact ? 110 : 140;
-  const nameBoxHeight = isCompact ? "min-h-[38px]" : "min-h-[50px]";
-  const pricePillHeight = isCompact ? "h-[42px]" : "h-[52px]";
+  // Dimensões dinâmicas do bloco da foto e altura mínima do nome (prioriza destaque máximo para foto sem cortar nem sobrepor texto)
+  const photoWidthPx = isCompact ? 148 : 182;
+  const photoMinHeightPx = isCompact ? 132 : 166;
+  const nameBoxHeight = isCompact
+    ? "min-h-[32px]"
+    : nameText.length <= 24
+    ? "min-h-[32px]"
+    : "min-h-[44px]";
+  const pricePillHeight = isCompact ? "h-[48px]" : "h-[60px]";
 
   // =========================================================================
   // MODO HERO: 1 Produto sozinho na última página (centralizado e ampliado)
@@ -347,25 +373,32 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
 
         {/* Corpo: Duas Colunas (Foto à Esquerda e Preço/Validade/Estoque à Direita) */}
         <div className="w-full flex-1 flex items-center justify-between gap-8 pt-2">
-          {/* Foto à Esquerda em área quadrada fixa ampliada */}
+          {/* Foto à Esquerda em área quadrada fixa ampliada (tamanho máximo sem cortar nem sobrepor texto) */}
           <div
             data-element-type="image"
             onClick={(e) => handleSubElementClick("image", e)}
-            className={`w-[380px] min-w-[380px] max-w-[380px] h-[380px] bg-transparent flex items-center justify-center p-0 shrink-0 overflow-hidden relative ${getSubElementActiveClasses("image")}`}
+            className={`w-[400px] min-w-[400px] max-w-[400px] h-[400px] bg-transparent flex items-center justify-center p-1 shrink-0 overflow-hidden relative ${getSubElementActiveClasses("image")}`}
           >
-            {product.image ? (
+            {effectiveImage ? (
               <img
-                src={product.image}
+                src={effectiveImage}
                 alt={product.name}
                 style={{
-                  transform: `scale(${safePhotoScale}) translate(${photoOffsetX}px, ${photoOffsetY}px)${cs.photoRotation ? ` rotate(${cs.photoRotation}deg)` : ""}`,
+                  transform:
+                    safePhotoScale !== 1 || photoOffsetX !== 0 || photoOffsetY !== 0 || cs.photoRotation
+                      ? `scale(${safePhotoScale}) translate(${photoOffsetX}px, ${photoOffsetY}px)${cs.photoRotation ? ` rotate(${cs.photoRotation}deg)` : ""}`
+                      : undefined,
                   transformOrigin: "center center",
                   opacity: cs.photoOpacity ?? 1,
                   filter: photoFilter,
                   mixBlendMode: effectiveBoxBg.toUpperCase() === "#FFFFFF" ? "multiply" : undefined,
                   objectFit: (cs.photoFit as any) || (cs.imageFit as any) || "contain",
+                  width: "100%",
+                  height: "100%",
+                  maxWidth: "100%",
+                  maxHeight: "100%",
                 }}
-                className="w-[85%] h-[85%] max-w-[85%] max-h-[85%] object-contain block select-none pointer-events-none"
+                className="w-full h-full max-w-full max-h-full object-contain block select-none pointer-events-none"
                 crossOrigin="anonymous"
                 loading="eager"
               />
@@ -458,11 +491,11 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
       style={{
         boxSizing: "border-box",
         backgroundColor: effectiveBoxBg,
-        borderColor: cs.borderColor || "#D5D9E0",
+        borderColor: cs.borderColor || "#E5E7EB",
         borderWidth: cs.borderWidth !== undefined ? `${cs.borderWidth}px` : "1px",
         borderStyle: cs.borderWidth === 0 ? "none" : "solid",
-        borderRadius: cs.boxRadius !== undefined ? `${cs.boxRadius}px` : "16px",
-        boxShadow: isSelected ? undefined : "0 6px 16px rgba(15, 23, 42, 0.08), 0 2px 5px rgba(15, 23, 42, 0.05)",
+        borderRadius: cs.boxRadius !== undefined ? `${cs.boxRadius}px` : "10px",
+        boxShadow: isSelected ? undefined : "none",
         fontFamily: effectiveFontFamily,
         transform: boxTransform,
         transformOrigin: boxScale !== 1 ? "center center" : undefined,
@@ -486,7 +519,7 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
         </div>
       )}
 
-      {/* 1. CABEÇALHO DO PRODUTO: Código e Embalagem */}
+      {/* 1. CABEÇALHO DO PRODUTO: Código e Embalagem em tarja leve */}
       <div
         data-element-type="header"
         onClick={(e) => handleSubElementClick("header", e)}
@@ -495,22 +528,22 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
         {showCode && headerLine ? (
           <div
             style={{
-              fontSize: `${effectiveHeaderFontSize}px`,
+              fontSize: `${Math.max(11, effectiveHeaderFontSize - 3)}px`,
               fontWeight: getWeightNumber(headerWeight),
               color: effectiveHeaderColor,
             }}
-            className={`font-sans font-black text-black uppercase tracking-wide leading-tight truncate px-0.5 flex items-center ${getAlignClass(headerAlign)}`}
+            className={`font-sans font-bold uppercase tracking-wide leading-tight truncate px-2 py-0.5 rounded-[6px] bg-[#F3F4F6] border border-[#E5E7EB] flex items-center ${getAlignClass(headerAlign)}`}
             title={headerLine}
           >
             {headerLine}
           </div>
         ) : (
-          <div className="h-[28px]" />
+          <div className="h-[26px]" />
         )}
       </div>
 
-      {/* Fio fino separador entre código e nome */}
-      <div className={`w-full ${isCompact ? "my-1" : "my-1.5"} flex items-center justify-center shrink-0`}>
+      {/* Fio fino separador entre cabeçalho e nome */}
+      <div className="w-full my-0.5 flex items-center justify-center shrink-0">
         <div className="w-full h-[1px]" style={{ backgroundColor: effectiveBoxBorder }} />
       </div>
 
@@ -518,7 +551,7 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
       <div
         data-element-type="name"
         onClick={(e) => handleSubElementClick("name", e)}
-        className={`w-full ${nameBoxHeight} flex items-center px-0.5 shrink-0 relative z-10 ${getAlignClass(nameAlign)} ${getSubElementActiveClasses("name")}`}
+        className={`w-full ${nameBoxHeight} flex items-center px-0.5 pt-1 shrink-0 relative z-10 ${getAlignClass(nameAlign)} ${getSubElementActiveClasses("name")}`}
       >
         {showName && (
           <h3
@@ -530,7 +563,7 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
               letterSpacing: cs.letterSpacing === "tighter" ? "-0.05em" : cs.letterSpacing === "wide" ? "0.05em" : undefined,
               textTransform: cs.textTransform || "uppercase",
             }}
-            className={`font-sans uppercase tracking-tight line-clamp-2 overflow-hidden w-full ${
+            className={`font-sans uppercase tracking-tight overflow-hidden w-full ${
               nameAlign === "left" ? "text-left" : nameAlign === "right" ? "text-right" : "text-center"
             }`}
             title={nameText}
@@ -547,26 +580,33 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
           data-element-type="image"
           onClick={(e) => handleSubElementClick("image", e)}
           style={{
-            width: `${photoSizePx}px`,
-            minWidth: `${photoSizePx}px`,
-            maxWidth: `${photoSizePx}px`,
-            height: `${photoSizePx}px`,
+            width: `${photoWidthPx}px`,
+            minWidth: `${photoWidthPx}px`,
+            maxWidth: `${photoWidthPx}px`,
+            minHeight: `${photoMinHeightPx}px`,
           }}
-          className={`bg-transparent flex items-center justify-center p-0 shrink-0 overflow-hidden relative ${getSubElementActiveClasses("image")}`}
+          className={`self-stretch bg-transparent flex items-center justify-center p-0.5 shrink-0 overflow-hidden relative ${getSubElementActiveClasses("image")}`}
         >
-          {product.image ? (
+          {effectiveImage ? (
             <img
-              src={product.image}
+              src={effectiveImage}
               alt={product.name}
               style={{
-                transform: `scale(${safePhotoScale}) translate(${photoOffsetX}px, ${photoOffsetY}px)${cs.photoRotation ? ` rotate(${cs.photoRotation}deg)` : ""}`,
+                transform:
+                  safePhotoScale !== 1 || photoOffsetX !== 0 || photoOffsetY !== 0 || cs.photoRotation
+                    ? `scale(${safePhotoScale}) translate(${photoOffsetX}px, ${photoOffsetY}px)${cs.photoRotation ? ` rotate(${cs.photoRotation}deg)` : ""}`
+                    : undefined,
                 transformOrigin: "center center",
                 opacity: cs.photoOpacity ?? 1,
                 filter: photoFilter,
                 mixBlendMode: effectiveBoxBg.toUpperCase() === "#FFFFFF" ? "multiply" : undefined,
                 objectFit: (cs.photoFit as any) || (cs.imageFit as any) || "contain",
+                width: "100%",
+                height: "100%",
+                maxWidth: "100%",
+                maxHeight: "100%",
               }}
-              className="w-[85%] h-[85%] max-w-[85%] max-h-[85%] object-contain block select-none pointer-events-none"
+              className="w-full h-full max-w-full max-h-full object-contain block select-none pointer-events-none"
               crossOrigin="anonymous"
               loading="eager"
             />
@@ -578,47 +618,75 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
         </div>
 
         {/* Coluna Direita: Preço, Validade e Estoque */}
-        <div className="flex-1 min-w-0 flex flex-col justify-center space-y-1.5">
-          {/* Faixa de Preço (Pílula) */}
+        <div className="flex-1 min-w-0 flex flex-col justify-center space-y-2">
+          {/* Faixa de Preço (Pílula com hierarquia R$ / Inteiro / Centavos) */}
           {rawPrice ? (
             <div
               data-element-type="price"
               onClick={(e) => handleSubElementClick("price", e)}
+              title={`R$ ${formattedPrice} ${unitLabel}`}
               style={{
                 backgroundColor: effectivePillBg,
                 borderRadius: cs.pillRadius !== undefined ? `${cs.pillRadius}px` : undefined,
                 paddingLeft: cs.pillPadding !== undefined ? `${cs.pillPadding}px` : undefined,
                 paddingRight: cs.pillPadding !== undefined ? `${cs.pillPadding}px` : undefined,
+                boxShadow: "0 4px 10px rgba(227, 6, 19, 0.26)",
               }}
-              className={`w-full ${pricePillHeight} bg-[#E30613] rounded-full px-3 flex items-center justify-between gap-1 shadow-xs ${getSubElementActiveClasses("price")}`}
+              className={`w-fit max-w-full min-w-[72%] mx-auto ${pricePillHeight} bg-[#E30613] rounded-full px-5 flex items-center justify-center gap-3 ${getSubElementActiveClasses("price")}`}
             >
-              <div className="flex items-baseline min-w-0">
+              <div className="flex items-start min-w-0">
                 <span
                   style={{
                     fontSize: `${cs.priceCurrencySize || rsFontSize}px`,
                     fontWeight: getWeightNumber(cs.priceCurrencyFontWeight || priceWeight),
-                    color: effectivePillText,
+                    color: cs.pillTextColor ? effectivePillText : "#FFFFFF",
                   }}
-                  className="mr-1 leading-none shrink-0 font-bold"
+                  className="mr-1.5 mt-1 leading-none shrink-0 font-bold"
                 >
                   R$
                 </span>
-                <span
-                  style={{
-                    fontSize: `${effectivePriceFontSize}px`,
-                    fontWeight: getWeightNumber(priceWeight),
-                    color: effectivePillText,
-                  }}
-                  className="font-display leading-none tracking-tight whitespace-nowrap font-bold"
-                >
-                  {formattedPrice}
-                </span>
+                {(() => {
+                  const commaIdx = formattedPrice.indexOf(",");
+                  if (commaIdx > 0) {
+                    const intPart = formattedPrice.slice(0, commaIdx);
+                    const decPart = formattedPrice.slice(commaIdx);
+                    return (
+                      <span
+                        style={{
+                          fontSize: `${effectivePriceFontSize}px`,
+                          fontWeight: getWeightNumber(priceWeight),
+                          color: cs.pillTextColor ? effectivePillText : "#FFF000",
+                          textShadow: "0 2px 0 rgba(0, 0, 0, 0.45), 0 4px 10px rgba(0, 0, 0, 0.35)",
+                        }}
+                        className="font-display leading-none tracking-wide whitespace-nowrap font-bold flex items-start"
+                      >
+                        <span>{intPart}</span>
+                        <span className="text-[0.64em] leading-none mt-[0.1em] ml-1 font-extrabold">
+                          {decPart}
+                        </span>
+                      </span>
+                    );
+                  }
+                  return (
+                    <span
+                      style={{
+                        fontSize: `${effectivePriceFontSize}px`,
+                        fontWeight: getWeightNumber(priceWeight),
+                        color: cs.pillTextColor ? effectivePillText : "#FFE600",
+                        textShadow: "0 2px 4px rgba(0, 0, 0, 0.35)",
+                      }}
+                      className="font-display leading-none tracking-normal whitespace-nowrap font-bold"
+                    >
+                      {formattedPrice}
+                    </span>
+                  );
+                })()}
               </div>
               <span
                 style={{
                   fontSize: `${cs.priceUnitSize || unitFontSize}px`,
                   fontWeight: getWeightNumber(cs.priceUnitFontWeight || "bold"),
-                  color: cs.pillTextColor ? effectivePillText : undefined,
+                  color: cs.pillTextColor ? effectivePillText : "#FFFFFF",
                 }}
                 className="text-white uppercase leading-none pl-1 shrink-0 font-bold"
               >
@@ -631,20 +699,22 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
             </div>
           )}
 
-          {/* Faixa de Validade */}
+          {/* Faixa de Validade (destaque diferenciado do estoque) */}
           {showValidity && validityText && (
             <div
               data-element-type="validity"
               onClick={(e) => handleSubElementClick("validity", e)}
               style={{
-                backgroundColor: effectiveValidityBg,
-                color: effectiveValidityText,
+                backgroundColor:
+                  cs.validityBgColor || ps.validityBgColor || gs.validityBgColor || "#7A0D12",
+                color:
+                  cs.validityTextColor || ps.validityTextColor || gs.validityTextColor || "#FFF5DB",
                 height: cs.validityHeight ? `${cs.validityHeight}px` : undefined,
                 borderRadius: cs.validityBorderRadius !== undefined ? `${cs.validityBorderRadius}px` : undefined,
                 fontWeight: cs.validityFontWeight ? getWeightNumber(cs.validityFontWeight) : 700,
               }}
-              className={`w-full h-[23px] min-h-[23px] px-2 rounded-[6px] flex items-center justify-center text-center font-bold ${
-                isCompact ? "text-[14px]" : "text-[15px]"
+              className={`w-fit min-w-[72%] max-w-full mx-auto h-[22px] min-h-[22px] px-3.5 rounded-[6px] flex items-center justify-center text-center font-bold ${
+                isCompact ? "text-[12.5px]" : "text-[13.5px]"
               } leading-tight tracking-wide uppercase whitespace-nowrap ${
                 isExpired ? "animate-pulse" : ""
               } ${getSubElementActiveClasses("validity")}`}
@@ -654,20 +724,26 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
             </div>
           )}
 
-          {/* Faixa de Estoque */}
+          {/* Faixa de Estoque (visual secundário equilibrado) */}
           {showStock && stockText && (
             <div
               data-element-type="stock"
               onClick={(e) => handleSubElementClick("stock", e)}
               style={{
-                backgroundColor: effectiveStockBg,
-                color: effectiveStockText,
+                backgroundColor:
+                  cs.stockBgColor || ps.stockBgColor || gs.stockBgColor || "#1E293B",
+                color:
+                  cs.stockTextColor || ps.stockTextColor || gs.stockTextColor || "#F8FAFC",
+                border:
+                  cs.stockBgColor || ps.stockBgColor || gs.stockBgColor
+                    ? undefined
+                    : "none",
                 height: cs.stockHeight ? `${cs.stockHeight}px` : undefined,
                 borderRadius: cs.stockBorderRadius !== undefined ? `${cs.stockBorderRadius}px` : undefined,
                 fontWeight: cs.stockFontWeight ? getWeightNumber(cs.stockFontWeight) : 700,
               }}
-              className={`w-full h-[23px] min-h-[23px] px-2 rounded-[6px] flex items-center justify-center text-center font-bold ${
-                isCompact ? "text-[14px]" : "text-[15px]"
+              className={`w-fit min-w-[72%] max-w-full mx-auto h-[21px] min-h-[21px] px-3.5 rounded-[6px] flex items-center justify-center text-center font-bold ${
+                isCompact ? "text-[12px]" : "text-[12.5px]"
               } leading-tight tracking-wide uppercase whitespace-nowrap ${getSubElementActiveClasses("stock")}`}
               title={stockText}
             >

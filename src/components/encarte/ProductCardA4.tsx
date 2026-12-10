@@ -94,7 +94,7 @@ export const ProductCardA4: React.FC<ProductCardA4Props> = ({
         </h2>
 
         {/* Bloco Central da Foto Ampliada */}
-        <div className="relative flex flex-1 w-full items-center justify-center p-4 overflow-hidden bg-white max-h-[360px]">
+        <div className="relative flex flex-1 w-full items-center justify-center p-2 overflow-hidden bg-white max-h-[400px]">
           {product.image ? (
             <img
               src={product.image}
@@ -194,7 +194,7 @@ export const ProductCardA4: React.FC<ProductCardA4Props> = ({
         )}
 
         {/* Bloco Superior da Imagem (~45% da altura) */}
-        <div className="relative flex h-[46%] w-full shrink-0 items-center justify-center p-1 overflow-hidden bg-white">
+        <div className="relative flex h-[52%] w-full shrink-0 items-center justify-center p-0.5 overflow-hidden bg-white">
           {product.image ? (
             <img
               src={product.image}
@@ -316,7 +316,7 @@ export const ProductCardA4: React.FC<ProductCardA4Props> = ({
       )}
 
       {/* BLOCO DA IMAGEM (~40% da largura) */}
-      <div className="relative flex h-full w-[40%] shrink-0 items-center justify-center p-1 overflow-hidden bg-white">
+      <div className="relative flex h-full w-[45%] shrink-0 items-center justify-center p-0.5 overflow-hidden bg-white">
         {product.image ? (
           <img
             src={product.image}
