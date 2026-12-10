@@ -300,6 +300,92 @@ export const extractCategoryProducts = createServerFn({ method: "POST" })
     };
   });
 
+export const resolveProductsPackagingBatch = createServerFn({ method: "POST" })
+  .validator(
+    (d: { items: Array<{ code: string; productUrl?: string }> }) =>
+      z
+        .object({
+          items: z
+            .array(
+              z.object({
+                code: z.string().min(1).max(60),
+                productUrl: z.string().optional(),
+              })
+            )
+            .max(100),
+        })
+        .parse(d)
+  )
+  .handler(async ({ data }) => {
+    const packagings: Record<string, string> = {};
+
+    await runWithConcurrency(
+      data.items,
+      async (item) => {
+        const cleanCode = item.code.trim();
+        if (!cleanCode) return;
+
+        // 1. Se já temos a URL da página do produto, lê direto
+        if (item.productUrl && /^https?:\/\/(www\.)?cescom\.com\.br\//i.test(item.productUrl)) {
+          const det = await fetchProductDetails(item.productUrl);
+          if (det?.packaging) {
+            packagings[cleanCode] = det.packaging;
+            return;
+          }
+        }
+
+        // 2. Caso contrário, busca por código no site da Cescom e lê a página de detalhe
+        try {
+          const searchRes = await fetch(
+            `https://www.cescom.com.br/busca?s=${encodeURIComponent(cleanCode)}`,
+            {
+              headers: { "User-Agent": BROWSER_UA },
+              signal: AbortSignal.timeout(10000),
+            }
+          );
+          if (!searchRes.ok) return;
+          const html = await searchRes.text();
+          const root = parse(html);
+          const matches = root.querySelectorAll(
+            `[data-codigo-produto="${cleanCode}"], [data-id-produto="${cleanCode}"]`
+          );
+          let href = "";
+          for (const el of matches) {
+            const card = el.closest(".product-card") || el.parentNode;
+            href =
+              card?.getAttribute?.("href") ||
+              card?.querySelector?.("a[href]")?.getAttribute?.("href") ||
+              "";
+            if (href && /^https?:\/\//i.test(href)) break;
+          }
+          if (!href) {
+            const cards = root.querySelectorAll(".product-card");
+            for (const card of cards) {
+              if (card.text.includes(cleanCode)) {
+                href =
+                  card.getAttribute("href") ||
+                  card.querySelector("a[href]")?.getAttribute("href") ||
+                  "";
+                if (href && /^https?:\/\//i.test(href)) break;
+              }
+            }
+          }
+          if (href && /^https?:\/\//i.test(href)) {
+            const det = await fetchProductDetails(href);
+            if (det?.packaging) {
+              packagings[cleanCode] = det.packaging;
+            }
+          }
+        } catch {
+          /* ignora erro individual */
+        }
+      },
+      4
+    );
+
+    return { ok: true as const, packagings };
+  });
+
 export const fetchImage = createServerFn({ method: "POST" })
   .validator((d: { url: string }) => z.object({ url: z.string().url().max(2000) }).parse(d))
   .handler(async ({ data }) => ({ image: await toDataUrl(data.url) }));

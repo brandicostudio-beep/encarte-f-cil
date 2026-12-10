@@ -2,7 +2,11 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { getClientSession, clearClientSession } from "@/lib/auth-constants";
 import { useEffect, useState, useMemo, useRef } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { extractCategoryProducts, extractProduct } from "@/lib/product.functions";
+import {
+  extractCategoryProducts,
+  extractProduct,
+  resolveProductsPackagingBatch,
+} from "@/lib/product.functions";
 import type {
   EncarteProduct,
   StoreConfig,
@@ -159,6 +163,7 @@ type SortOption = "validity-asc" | "validity-desc" | "code-asc" | "code-desc" | 
 function EncarteApp() {
   const navigate = useNavigate();
   const extractCategory = useServerFn(extractCategoryProducts);
+  const resolvePackagingBatch = useServerFn(resolveProductsPackagingBatch);
 
   // Verificação de Acesso Restrito Interno
   const [isAuthVerified, setIsAuthVerified] = useState<boolean>(false);
@@ -968,7 +973,8 @@ function EncarteApp() {
     const toEnrich = products.filter((p) => {
       const cleanCode = String(p.code || "").split("-")[0].trim();
       const missingPack = !p.packaging || !p.packaging.trim();
-      const missingType = !hasExplicitPackType(p.packaging) && !p.unitConfirmed;
+      const missingType =
+        !hasExplicitPackType(p.packaging) && (!p.unitConfirmed || p.unit === "UND");
       return (
         cleanCode.length >= 2 &&
         (missingPack || missingType) &&
@@ -993,40 +999,37 @@ function EncarteApp() {
     void (async () => {
       await preloadMasterCatalog();
       const results = new Map<string, ReturnType<typeof parsePackaging>>();
-      let cursor = 0;
-      const workers = Array.from({ length: Math.min(3, uniqueCodes.length) }, async () => {
-        while (cursor < uniqueCodes.length && !cancelled) {
-          const code = uniqueCodes[cursor++];
-          const masterPack = lookupMasterPackaging(code);
-          const parsedMaster = masterPack ? parsePackaging(masterPack) : null;
-          if (parsedMaster && parsedMaster.tipo) {
-            results.set(code, parsedMaster);
-            continue;
-          }
-          try {
-            const directUrl = urlByCode.get(code);
-            const endpoint = `/api/cescom-product?code=${encodeURIComponent(code)}&onlyPackaging=1${
-              directUrl ? `&url=${encodeURIComponent(directUrl)}` : ""
-            }`;
-            const res = await fetch(endpoint, {
-              signal: AbortSignal.timeout(15000),
-            });
-            const data = await res.json().catch(() => null);
-            const rawPack = data?.ok ? String(data?.product?.packaging || "").trim() : "";
-            const parsedOnline = rawPack ? parsePackaging(rawPack) : null;
-            if (parsedOnline) {
-              results.set(code, parsedOnline);
-              continue;
-            }
-          } catch {
-            /* ignora erro momentâneo */
-          }
+      const batchItems: Array<{ code: string; productUrl?: string }> = [];
+
+      for (const code of uniqueCodes) {
+        const masterPack = lookupMasterPackaging(code);
+        const parsedMaster = masterPack ? parsePackaging(masterPack) : null;
+        if (parsedMaster && parsedMaster.tipo) {
+          results.set(code, parsedMaster);
+        } else {
           if (parsedMaster) {
             results.set(code, parsedMaster);
           }
+          batchItems.push({ code, productUrl: urlByCode.get(code) });
         }
-      });
-      await Promise.all(workers);
+      }
+
+      if (batchItems.length > 0 && !cancelled) {
+        try {
+          const res = await resolvePackagingBatch({ data: { items: batchItems } });
+          if (res?.ok && res.packagings) {
+            for (const [code, rawPack] of Object.entries(res.packagings)) {
+              const parsedOnline = parsePackaging(rawPack);
+              if (parsedOnline) {
+                results.set(code, parsedOnline);
+              }
+            }
+          }
+        } catch {
+          /* fallback para /api/cescom-product caso necessário */
+        }
+      }
+
       if (cancelled || results.size === 0) return;
 
       setProducts((prev) => {
@@ -1041,7 +1044,7 @@ function EncarteApp() {
 
           changed = true;
           const derived = deriveSaleUnit(parsed.label, undefined, p.name);
-          const nextUnit = p.unitConfirmed ? p.unit : derived.unit;
+          const nextUnit = !p.unitConfirmed || p.unit === "UND" ? derived.unit : p.unit;
           const shouldSyncStock =
             Boolean(p.stock) &&
             (!p.unitConfirmed || (nextUnit !== "UND" && /\bUND\b/i.test(p.stock || "")));
