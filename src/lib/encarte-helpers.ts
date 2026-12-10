@@ -575,3 +575,146 @@ export function getSampleProducts(): EncarteProduct[] {
     },
   ];
 }
+
+export interface ValiditySiteMergeResult {
+  merged: EncarteProduct[];
+  keptCount: number;
+  addedCount: number;
+  removedCount: number;
+  addedCodes: string[];
+}
+
+function hasFilledPrice(price?: string): boolean {
+  if (!price) return false;
+  const clean = price.trim().replace(/\./g, "").replace(",", ".");
+  const num = parseFloat(clean);
+  return !Number.isNaN(num) && num > 0;
+}
+
+function normalizeValidityMatchCode(code?: string): string {
+  return String(code || "").split("-")[0].trim().toLowerCase();
+}
+
+/**
+ * Mescla a lista atualizada do site de Validade Próxima com os produtos já editados:
+ * - Produtos que continuam no site mantêm preço, estoque, unidade, marcação, foto e histórico já preenchidos.
+ * - Produtos que saíram do site (esgotaram ou venceram) são removidos.
+ * - Produtos novos que entraram no site são adicionados pendentes de preenchimento.
+ */
+export function mergeValiditySiteRefresh(
+  existingProducts: EncarteProduct[],
+  incomingProducts: EncarteProduct[]
+): ValiditySiteMergeResult {
+  if (existingProducts.length === 0) {
+    return {
+      merged: incomingProducts,
+      keptCount: 0,
+      addedCount: incomingProducts.length,
+      removedCount: 0,
+      addedCodes: incomingProducts.map((p) => p.code).filter(Boolean),
+    };
+  }
+
+  const usedExistingIds = new Set<string>();
+  const byCodeAndValidity = new Map<string, EncarteProduct[]>();
+  const byCode = new Map<string, EncarteProduct[]>();
+  const byName = new Map<string, EncarteProduct[]>();
+
+  for (const existing of existingProducts) {
+    const codeKey = normalizeValidityMatchCode(existing.code);
+    const valKey = String(existing.validity || "").trim();
+    const nameKey = String(existing.name || "").trim().toLowerCase();
+
+    if (codeKey) {
+      const cvKey = `${codeKey}|${valKey}`;
+      const listCv = byCodeAndValidity.get(cvKey) || [];
+      listCv.push(existing);
+      byCodeAndValidity.set(cvKey, listCv);
+
+      const listC = byCode.get(codeKey) || [];
+      listC.push(existing);
+      byCode.set(codeKey, listC);
+    } else if (nameKey) {
+      const listN = byName.get(nameKey) || [];
+      listN.push(existing);
+      byName.set(nameKey, listN);
+    }
+  }
+
+  const takeUnused = (candidates?: EncarteProduct[]): EncarteProduct | undefined => {
+    if (!candidates) return undefined;
+    for (const item of candidates) {
+      if (!usedExistingIds.has(item.id)) {
+        usedExistingIds.add(item.id);
+        return item;
+      }
+    }
+    return undefined;
+  };
+
+  let keptCount = 0;
+  let addedCount = 0;
+  const addedCodes: string[] = [];
+
+  const merged = incomingProducts.map((incoming) => {
+    const codeKey = normalizeValidityMatchCode(incoming.code);
+    const valKey = String(incoming.validity || "").trim();
+    const nameKey = String(incoming.name || "").trim().toLowerCase();
+
+    const matched =
+      (codeKey ? takeUnused(byCodeAndValidity.get(`${codeKey}|${valKey}`)) : undefined) ||
+      (codeKey ? takeUnused(byCode.get(codeKey)) : undefined) ||
+      (!codeKey && nameKey ? takeUnused(byName.get(nameKey)) : undefined);
+
+    if (!matched) {
+      addedCount++;
+      if (incoming.code) addedCodes.push(incoming.code);
+      return incoming;
+    }
+
+    keptCount++;
+    const keepPrice = hasFilledPrice(matched.price) ? matched.price : incoming.price;
+    const keepStock = matched.stock && matched.stock.trim() ? matched.stock : incoming.stock;
+    const hasUserUnit = Boolean(
+      matched.unitConfirmed || hasFilledPrice(matched.price) || (matched.stock && matched.stock.trim())
+    );
+    const keepPackaging = matched.packaging && matched.packaging.trim() ? matched.packaging : incoming.packaging;
+
+    return {
+      ...incoming,
+      id: matched.id,
+      name: matched.name && matched.name.trim() ? matched.name : incoming.name,
+      validity: incoming.validity && incoming.validity.trim() ? incoming.validity : matched.validity,
+      price: keepPrice,
+      stock: keepStock,
+      unit: hasUserUnit ? matched.unit : incoming.unit,
+      unitConfirmed: matched.unitConfirmed,
+      packaging: keepPackaging,
+      packagingType: keepPackaging === matched.packaging ? matched.packagingType : incoming.packagingType,
+      packagingQuantity: keepPackaging === matched.packaging ? matched.packagingQuantity : incoming.packagingQuantity,
+      packagingUnit: keepPackaging === matched.packaging ? matched.packagingUnit : incoming.packagingUnit,
+      packagingWeight: keepPackaging === matched.packaging ? matched.packagingWeight : incoming.packagingWeight,
+      image: matched.image && matched.image.trim() ? matched.image : incoming.image,
+      originalImage: matched.originalImage || incoming.originalImage,
+      badge: matched.badge,
+      included: matched.included,
+      registeredAt: matched.registeredAt || incoming.registeredAt,
+      initialStockQuantity:
+        matched.initialStockQuantity !== undefined ? matched.initialStockQuantity : incoming.initialStockQuantity,
+      currentStockQuantity:
+        matched.currentStockQuantity !== undefined ? matched.currentStockQuantity : incoming.currentStockQuantity,
+      lastStockUpdate: matched.lastStockUpdate || incoming.lastStockUpdate,
+      stockHistory: matched.stockHistory || incoming.stockHistory,
+    };
+  });
+
+  const removedCount = Math.max(0, existingProducts.length - usedExistingIds.size);
+
+  return {
+    merged,
+    keptCount,
+    addedCount,
+    removedCount,
+    addedCodes,
+  };
+}

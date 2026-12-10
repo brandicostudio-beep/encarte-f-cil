@@ -22,6 +22,7 @@ import {
   isDateExpired,
   getValidityTimestamp,
   sortProductsByValidityAsc,
+  mergeValiditySiteRefresh,
 } from "@/lib/encarte-helpers";
 import { formatPrice, deriveSaleUnit, evaluateStockExpression, syncStockUnitWithSaleUnit, parsePackaging } from "@/lib/parse-product";
 import { lookupMasterPackaging, preloadMasterCatalog } from "@/lib/cescom-master-catalog";
@@ -1095,8 +1096,16 @@ function EncarteApp() {
 
     const result = await handleExtractCategoryUrl(VALIDADE_CATEGORY_URL);
     if (result.ok && result.products) {
-      handleDataLoaded(result.products, []);
-      setSavedNotice(`${result.products.length} produtos atualizados do site`);
+      const hadExisting = products.length > 0;
+      const mergeInfo = mergeValiditySiteRefresh(products, result.products);
+      handleDataLoaded(mergeInfo.merged, []);
+      if (hadExisting) {
+        setSavedNotice(
+          `Site atualizado: ${mergeInfo.keptCount} mantidos (preços/estoques preservados), ${mergeInfo.addedCount} novos, ${mergeInfo.removedCount} removidos.`
+        );
+      } else {
+        setSavedNotice(`${mergeInfo.merged.length} produtos atualizados do site`);
+      }
     } else {
       setAutoSiteError(
         result.error || "Não foi possível carregar a Validade Próxima do site.",
