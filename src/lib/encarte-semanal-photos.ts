@@ -63,7 +63,7 @@ export interface EncarteSemanalPhotoSourceSettings {
 export const DEFAULT_SEMANAL_PHOTO_SETTINGS: EncarteSemanalPhotoSourceSettings = {
   driveFolderUrl: OFFICIAL_PALM_CESCOM_DRIVE_FOLDER_URL,
   allowBackgroundDriveFallback: true,
-  allowBackgroundCescomFallback: true,
+  allowBackgroundCescomFallback: false,
 };
 
 export function getSemanalPhotoSettings(): EncarteSemanalPhotoSourceSettings {
@@ -86,7 +86,7 @@ export function getSemanalPhotoSettings(): EncarteSemanalPhotoSourceSettings {
       allowBackgroundCescomFallback:
         typeof parsed.allowBackgroundCescomFallback === "boolean"
           ? parsed.allowBackgroundCescomFallback
-          : true,
+          : false,
     };
   } catch {
     return { ...DEFAULT_SEMANAL_PHOTO_SETTINGS };
@@ -465,28 +465,32 @@ export async function syncSemanalPhotosFromLocalPalmEndpoint(
   }
 
   try {
-    const res = await fetch("/api/local-palm-batch", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ codes: cleanCodes }),
-    });
-    if (!res.ok) return photoByCode;
-    const json = (await res.json()) as { ok?: boolean; found?: Record<string, string> };
-    if (json?.ok && json.found) {
-      for (const [code, dataUrl] of Object.entries(json.found)) {
-        if (dataUrl && dataUrl.startsWith("data:image/")) {
-          photoByCode.set(code.trim().toLowerCase(), dataUrl);
-          try {
-            setCachedPhoto({
-              code: code.trim(),
-              fileId: `local_palm_${code.trim()}`,
-              modifiedTime: "",
-              filename: `${code.trim()}.png`,
-              dataUrl,
-              cachedAt: Date.now(),
-            });
-          } catch {
-            /* ignore */
+    const CHUNK_SIZE = 20;
+    for (let i = 0; i < cleanCodes.length; i += CHUNK_SIZE) {
+      const chunk = cleanCodes.slice(i, i + CHUNK_SIZE);
+      const res = await fetch("/api/local-palm-batch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ codes: chunk }),
+      });
+      if (!res.ok) continue;
+      const json = (await res.json()) as { ok?: boolean; found?: Record<string, string> };
+      if (json?.ok && json.found) {
+        for (const [code, dataUrl] of Object.entries(json.found)) {
+          if (dataUrl && dataUrl.startsWith("data:image/")) {
+            photoByCode.set(code.trim().toLowerCase(), dataUrl);
+            try {
+              setCachedPhoto({
+                code: code.trim(),
+                fileId: `local_palm_${code.trim()}`,
+                modifiedTime: "",
+                filename: `${code.trim()}.png`,
+                dataUrl,
+                cachedAt: Date.now(),
+              });
+            } catch {
+              /* ignore */
+            }
           }
         }
       }

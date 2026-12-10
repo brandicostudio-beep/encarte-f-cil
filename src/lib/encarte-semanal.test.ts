@@ -350,12 +350,21 @@ describe("Encarte Semanal - Regras de Negócio e Testes Obrigatórios", () => {
   // =========================================================================
   // Teste 10: Puxa fotos usando o mesmo sistema do Acompanhamento de Validade
   // =========================================================================
-  it("Teste 10: Puxa fotos automaticamente usando o mesmo sistema do Acompanhamento de Validade", async () => {
-    const { findKnownPhotoForCode, autoResolvePhotosForSemanalProducts } = await import(
-      "./encarte-semanal-photos"
-    );
+  it("Teste 10: Puxa fotos automaticamente usando o mesmo sistema do Acompanhamento de Validade (com AgileCDN desligado por padrão)", async () => {
+    const {
+      findKnownPhotoForCode,
+      autoResolvePhotosForSemanalProducts,
+      saveSemanalPhotoSettings,
+    } = await import("./encarte-semanal-photos");
+    const { saveGlobalStudioSettings } = await import("./unified-photo-resolver");
 
-    // 1. Código 23396 deve resolver automaticamente via AgileCDN / Validade Interno
+    // Por padrão, AgileCDN fica desligado (usa apenas Servidor/Pasta Local -> Drive)
+    expect(findKnownPhotoForCode("23396")).toBeUndefined();
+
+    // Quando habilitado explicitamente nas configurações, resolve via AgileCDN em lote
+    saveSemanalPhotoSettings({ allowBackgroundCescomFallback: true });
+    saveGlobalStudioSettings({ enableCdnFallback: true });
+
     const photoUrl = findKnownPhotoForCode("23396");
     expect(photoUrl).toBeDefined();
     expect(photoUrl).toContain("23396");
@@ -371,6 +380,9 @@ describe("Encarte Semanal - Regras de Negócio e Testes Obrigatórios", () => {
     expect(result.resolvedCount).toBe(2);
     expect(result.updatedProducts[0].image).toContain("23396");
     expect(result.updatedProducts[1].image).toContain("19559");
+
+    saveSemanalPhotoSettings({ allowBackgroundCescomFallback: false });
+    saveGlobalStudioSettings({ enableCdnFallback: false });
   });
 
   // =========================================================================

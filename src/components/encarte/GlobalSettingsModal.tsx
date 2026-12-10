@@ -212,14 +212,35 @@ export const GlobalSettingsModal: React.FC<GlobalSettingsModalProps> = ({
 
           {/* ABA 2: BANCO DE FOTOS UNIFICADO */}
           <TabsContent value="fotos" className="space-y-3 pt-3">
-            {/* Google Drive Palm Cescom */}
-            <div className="rounded-xl bg-neutral-950 border border-neutral-800 p-4 space-y-2.5">
+            {/* Prioridade 1: Servidor da Empresa */}
+            <div className="rounded-xl bg-emerald-950/30 border border-emerald-700/60 p-4 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 shrink-0" />
+                  <p className="text-xs font-bold text-emerald-200">
+                    1. Servidor da Empresa (Prioridade Máxima • Tempo Real)
+                  </p>
+                </div>
+                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                  Ativo
+                </span>
+              </div>
+              <p className="text-[11px] font-mono text-emerald-100/90">
+                \\10.248.22.8\Fotos_Palm
+              </p>
+              <p className="text-[11px] text-neutral-300">
+                As fotos são puxadas automaticamente em tempo real do servidor da empresa. Quando você estiver fora da rede da empresa, o sistema usa o Google Drive como reserva.
+              </p>
+            </div>
+
+            {/* Prioridade 2: Google Drive Palm Cescom (Reserva) */}
+            <div className="rounded-xl bg-neutral-950 border border-neutral-800 p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-blue-400 shrink-0" />
                   <div>
                     <p className="text-xs font-bold text-white">
-                      Google Drive Oficial (FOTOS PALM CESCOM)
+                      2. Google Drive Oficial (Reserva fora da empresa)
                     </p>
                     <p className="text-[11px] text-neutral-400 font-mono">
                       ID: {OFFICIAL_PALM_CESCOM_DRIVE_FOLDER_ID}
@@ -267,7 +288,7 @@ export const GlobalSettingsModal: React.FC<GlobalSettingsModalProps> = ({
               <div className="flex items-center gap-2">
                 <Globe className="h-4 w-4 text-amber-400" />
                 <div>
-                  <p className="text-xs font-bold text-white">CDN Cescom AgileCDN (Fallback Automático)</p>
+                  <p className="text-xs font-bold text-white">3. CDN Cescom AgileCDN (Opcional)</p>
                   <p className="text-[11px] text-neutral-400 font-mono">
                     https://cescom.agilecdn.com.br/&#123;codigo&#125;_thumb_1.jpg
                   </p>

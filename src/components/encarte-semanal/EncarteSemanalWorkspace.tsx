@@ -21,13 +21,16 @@ import {
   saveStoredCatalog,
   loadFillMode,
   saveFillMode,
-  listRecentSemanalFlyers,
+  listRecentSemanalFlyerMetas,
+  getRecentSemanalFlyerById,
+  toRecentSemanalFlyerMeta,
   saveRecentSemanalFlyer,
   deleteRecentSemanalFlyer,
   saveSemanalAutoDraftIdb,
   loadSemanalAutoDraftIdb,
   clearSemanalAutoDraftIdb,
   type RecentSemanalFlyer,
+  type RecentSemanalFlyerMeta,
 } from "@/lib/encarte-semanal-storage";
 import {
   calculateEncarteSemanalGridCells,
@@ -83,7 +86,14 @@ import { EncarteSemanalCell } from "./EncarteSemanalCell";
 import { EncarteSemanalProductModal } from "./EncarteSemanalProductModal";
 import { SemanalBrandBoxSuggestions } from "./SemanalBrandBoxSuggestions";
 import { buildSemanalBrandFields } from "@/lib/encarte-semanal-groups";
-import { PHOTOCRAFT_AUTO_HIGHLIGHT } from "@/lib/photocraft-styles";
+import {
+  PHOTOCRAFT_AUTO_HIGHLIGHT,
+  analyzeKvPaletteFromImage,
+  analyzeKvPaletteOptionsFromImage,
+  computeAdaptiveShadowFactor,
+  sampleImageAreaLuminance,
+  type KvPalettePreset,
+} from "@/lib/photocraft-styles";
 import { ProductContextMenu, launchPhotoCraftSmartObject } from "@/components/encarte/editor/ProductContextMenu";
 import { EncarteSemanalGridConfigModal } from "./EncarteSemanalGridConfigModal";
 import { EncarteSemanalSourceModal } from "./EncarteSemanalSourceModal";
@@ -98,11 +108,11 @@ import {
 } from "./SemanalPhotoCraftStudio";
 import { GlobalSettingsModal } from "@/components/encarte/GlobalSettingsModal";
 import {
-  cleanPrincipalDescription,
+  buildPrincipalDescriptionFromGroup,
   findBestPrincipalVariationOnline,
-  buildPrincipalDescriptionWithVolumes,
   extractSingleUnitVolumeLabel,
 } from "@/lib/encarte-semanal-catalog";
+import { lookupMasterProduct, preloadMasterCatalog } from "@/lib/cescom-master-catalog";
 import { NavigationDrawer } from "@/components/encarte/NavigationDrawer";
 import { useNavigate } from "@tanstack/react-router";
 import { clearClientSession } from "@/lib/auth-constants";
@@ -155,6 +165,20 @@ export const EncarteSemanalWorkspace: React.FC = () => {
 
   // Configurações persistidas
   const [templateImage, setTemplateImage] = useState<string>(() => loadEncarteSemanalTemplate());
+  const [templateLuminance, setTemplateLuminance] = useState<number | null>(null);
+  const [kvPalettePresets, setKvPalettePresets] = useState<KvPalettePreset[]>([]);
+  useEffect(() => {
+    let active = true;
+    void sampleImageAreaLuminance(templateImage).then((lum) => {
+      if (active) setTemplateLuminance(lum);
+    });
+    void analyzeKvPaletteOptionsFromImage(templateImage).then((presets) => {
+      if (active) setKvPalettePresets(presets);
+    });
+    return () => {
+      active = false;
+    };
+  }, [templateImage]);
   const [gridConfig, setGridConfig] = useState<EncarteSemanalGridConfig>(() =>
     loadEncarteSemanalGridConfig()
   );
@@ -545,6 +569,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
   const [qualityModalOpen, setQualityModalOpen] = useState<boolean>(false);
 
   // Histórico de Desfazer / Refazer (Ctrl + Z / Ctrl + Y)
+  const MAX_SEMANAL_HISTORY = 12;
   const [history, setHistory] = useState<EncarteSemanalProduct[][]>(() => [loadEncarteSemanalProducts()]);
   const [historyIndex, setHistoryIndex] = useState<number>(0);
   const isUndoRedoActionRef = useRef<boolean>(false);
@@ -554,10 +579,10 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     setHistory((prev) => {
       const sliced = prev.slice(0, historyIndex + 1);
       const next = [...sliced, newProducts];
-      if (next.length > 25) next.shift();
+      if (next.length > MAX_SEMANAL_HISTORY) next.shift();
+      setHistoryIndex(next.length - 1);
       return next;
     });
-    setHistoryIndex((prev) => Math.min(prev + 1, 24));
   };
 
   const handleUndo = () => {
@@ -625,26 +650,65 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     setTimeout(() => setExportMessage(null), 4000);
   }, []);
 
+  // Pré-carrega catálogo mestre e garante volumetria/gramatura da EMBALAGEM nos itens Principal sem volume explícito
+  useEffect(() => {
+    let active = true;
+    void preloadMasterCatalog().then(() => {
+      if (!active) return;
+      setProducts((prev) => {
+        let changed = false;
+        const next = prev.map((p) => {
+          if (!p.isPrincipal) return p;
+          const desc = (p.description || "").trim();
+          if (!desc || extractSingleUnitVolumeLabel(desc)) return p;
+          const refCode = (p.originalCode || p.code || "").trim();
+          if (!refCode) return p;
+          const pkgVol = extractSingleUnitVolumeLabel(lookupMasterProduct(refCode)?.packaging || "");
+          if (!pkgVol) return p;
+          changed = true;
+          return { ...p, description: `${desc} ${pkgVol}` };
+        });
+        return changed ? next : prev;
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   // Restaura automaticamente o rascunho completo do IndexedDB ao abrir (protege contra limite de 5MB do localStorage)
   useEffect(() => {
     if (typeof window === "undefined") return;
     let active = true;
-    void loadSemanalAutoDraftIdb().then((draft) => {
+    void loadSemanalAutoDraftIdb().then(async (draft) => {
       if (!active) return;
       hasHydratedIdbDraftRef.current = true;
       if (!draft) return;
 
+      await preloadMasterCatalog();
+      if (!active) return;
+
+      const enrichedDraftProducts = (draft.products || []).map((p) => {
+        if (!p.isPrincipal) return p;
+        const desc = (p.description || "").trim();
+        if (!desc || extractSingleUnitVolumeLabel(desc)) return p;
+        const refCode = (p.originalCode || p.code || "").trim();
+        if (!refCode) return p;
+        const pkgVol = extractSingleUnitVolumeLabel(lookupMasterProduct(refCode)?.packaging || "");
+        return pkgVol ? { ...p, description: `${desc} ${pkgVol}` } : p;
+      });
+
       const hasMoreOrRicherProducts =
-        (draft.products?.length || 0) > 0 &&
+        enrichedDraftProducts.length > 0 &&
         (products.length === 0 ||
-          draft.products.some((dp) => {
+          enrichedDraftProducts.some((dp) => {
             const cur = products.find((p) => p.id === dp.id);
             return Boolean(dp.image && (!cur || !cur.image));
           }));
 
       if (hasMoreOrRicherProducts) {
-        setProducts(draft.products);
-        setHistory([draft.products]);
+        setProducts(enrichedDraftProducts);
+        setHistory([enrichedDraftProducts]);
         setHistoryIndex(0);
       }
       if ((draft.storedCatalog?.length || 0) > 0 && storedCatalog.length === 0) {
@@ -653,11 +717,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
       if (draft.footerText && draft.footerText !== footerText && !footerText) {
         setFooterText(draft.footerText);
       }
-      if (
-        draft.templateImage &&
-        draft.templateImage !== templateImage &&
-        templateImage === DEFAULT_ENCARTE_SEMANAL_CONFIG.templateImage
-      ) {
+      if (draft.templateImage && draft.templateImage !== templateImage) {
         setTemplateImage(draft.templateImage);
       }
     });
@@ -697,7 +757,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
             templateImage,
             footerText,
             gridConfig,
-          }).then(setRecentFlyers);
+          }).then((items) => setRecentFlyers(items.map(toRecentSemanalFlyerMeta)));
         }
       });
     }, 300);
@@ -705,25 +765,31 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     return () => clearTimeout(timer);
   }, [products, storedCatalog, footerText, templateImage, gridConfig]);
 
-  // Ao abrir no servidor local, substitui automaticamente fotos antigas com fundo branco (agilecdn) pelos PNGs locais da pasta Palm
+  const serverSyncedCodesRef = useRef<Set<string>>(new Set());
+
+  // Prioridade 1 absoluta: busca em \\10.248.22.8\Fotos_Palm em tempo real (sobrescreve fotos antigas/cache; se não achar no servidor, mantém Drive/cache)
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const allCurrent = [...products, ...storedCatalog];
-    const codesToUpgrade = Array.from(
+    const codesToSync = Array.from(
       new Set(
-        allCurrent.flatMap((p) => {
+        products.flatMap((p) => {
           const list: string[] = [];
           const primary = (p.code || p.originalCode || "").trim();
-          if (primary && (!p.image || p.image.includes("agilecdn.com.br"))) list.push(primary);
+          if (primary && !serverSyncedCodesRef.current.has(primary.toLowerCase())) {
+            list.push(primary);
+          }
           const sec = (p.secondaryCode || "").trim();
-          if (sec && (!p.secondaryImage || p.secondaryImage.includes("agilecdn.com.br"))) list.push(sec);
+          if (sec && !serverSyncedCodesRef.current.has(sec.toLowerCase())) {
+            list.push(sec);
+          }
           return list;
         })
       )
     );
-    if (codesToUpgrade.length === 0) return;
+    if (codesToSync.length === 0) return;
+    codesToSync.forEach((c) => serverSyncedCodesRef.current.add(c.toLowerCase()));
 
-    void syncSemanalPhotosFromLocalPalmEndpoint(codesToUpgrade).then((localMap) => {
+    void syncSemanalPhotosFromLocalPalmEndpoint(codesToSync).then((localMap) => {
       if (localMap.size === 0) return;
       const upgradeList = (list: EncarteSemanalProduct[]) =>
         list.map((p) => {
@@ -757,11 +823,11 @@ export const EncarteSemanalWorkspace: React.FC = () => {
   const [currentFileName, setCurrentFileName] = useState<string | null>(null);
   const [fileHandle, setFileHandle] = useState<any>(null);
   const [isSavingFile, setIsSavingFile] = useState<boolean>(false);
-  const [recentFlyers, setRecentFlyers] = useState<RecentSemanalFlyer[]>([]);
+  const [recentFlyers, setRecentFlyers] = useState<RecentSemanalFlyerMeta[]>([]);
   const [recentMenuOpen, setRecentMenuOpen] = useState<boolean>(false);
 
   useEffect(() => {
-    listRecentSemanalFlyers().then(setRecentFlyers);
+    listRecentSemanalFlyerMetas().then(setRecentFlyers);
   }, []);
 
   const handleNewEncarte = () => {
@@ -828,7 +894,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
       templateImage: project.templateImage || templateImage,
       footerText: typeof project.footerText === "string" ? project.footerText : footerText,
       gridConfig: project.gridConfig || gridConfig,
-    }).then(setRecentFlyers);
+    }).then((items) => setRecentFlyers(items.map(toRecentSemanalFlyerMeta)));
     setExportMessage(`✓ Encarte aberto: ${handle?.name || project.name}`);
     setTimeout(() => setExportMessage(null), 4000);
   };
@@ -884,7 +950,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
           templateImage,
           footerText,
           gridConfig,
-        }).then(setRecentFlyers);
+        }).then((items) => setRecentFlyers(items.map(toRecentSemanalFlyerMeta)));
         setExportMessage(`✓ Encarte salvo com sucesso na pasta do computador (${result.filename})`);
         setTimeout(() => setExportMessage(null), 4000);
       } else if (result.error && !result.error.includes("cancelado")) {
@@ -984,16 +1050,64 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     saveEncarteSemanalFooterText(text);
   };
 
+  // Analisa o KV de fundo e sugere cores de barra, texto e fundo respeitando contraste WCAG
+  const applySuggestedPaletteFromKv = async (
+    imgSrc: string,
+    showToast = true
+  ): Promise<EncarteSemanalGridConfig | null> => {
+    const suggestion = await analyzeKvPaletteFromImage(imgSrc);
+    if (!suggestion) return null;
+    const patch: Partial<EncarteSemanalGridConfig> = {
+      barColor: suggestion.barColor,
+      barTextColor: suggestion.barTextColor,
+      backdropColor: suggestion.backdropColor,
+      barFontFamily: suggestion.barFontFamily,
+    };
+    let nextConfig: EncarteSemanalGridConfig | null = null;
+    setGridConfig((prev) => {
+      const updated: EncarteSemanalGridConfig = { ...prev, ...patch };
+      nextConfig = updated;
+      saveEncarteSemanalGridConfig(updated);
+      return updated;
+    });
+    // Limpa eventuais cores manuais por box para que todos os boxes adotem a nova paleta do KV
+    setProducts((prev) => {
+      const hasOverrides = prev.some((p) => p.barColor || p.barTextColor);
+      if (!hasOverrides) return prev;
+      const cleaned = prev.map((p) =>
+        p.barColor || p.barTextColor ? { ...p, barColor: undefined, barTextColor: undefined } : p
+      );
+      saveEncarteSemanalProducts(cleaned);
+      return cleaned;
+    });
+    if (showToast) {
+      setExportMessage(
+        `🎨 Paleta sugerida do KV aplicada (contraste ${suggestion.contrastRatio}:1)`
+      );
+      setTimeout(() => setExportMessage(null), 4000);
+    }
+    return nextConfig;
+  };
+
   // Trocar modelo de fundo (NÃO apaga a planilha/produtos carregados!)
   const handleTemplateUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = "";
 
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       const dataUrl = reader.result as string;
       setTemplateImage(dataUrl);
       saveEncarteSemanalTemplate(dataUrl);
+      const nextCfg = await applySuggestedPaletteFromKv(dataUrl, true);
+      void saveSemanalAutoDraftIdb({
+        products,
+        storedCatalog,
+        footerText,
+        templateImage: dataUrl,
+        gridConfig: nextCfg || gridConfig,
+      });
     };
     reader.readAsDataURL(file);
   };
@@ -1002,6 +1116,16 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     const defaultTemplate = DEFAULT_ENCARTE_SEMANAL_CONFIG.templateImage;
     setTemplateImage(defaultTemplate);
     saveEncarteSemanalTemplate(defaultTemplate);
+    void (async () => {
+      const nextCfg = await applySuggestedPaletteFromKv(defaultTemplate, false);
+      void saveSemanalAutoDraftIdb({
+        products,
+        storedCatalog,
+        footerText,
+        templateImage: defaultTemplate,
+        gridConfig: nextCfg || gridConfig,
+      });
+    })();
   };
 
   // Layout e paginação:
@@ -1090,6 +1214,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
 
       const productWithSlot: EncarteSemanalProduct = {
         ...updated,
+        ...(updated.photoDropShadow === undefined ? PHOTOCRAFT_AUTO_HIGHLIGHT : {}),
         pageIndex: currentPage,
         pageSlotIndex: slotIdx,
         slotIndex: targetGlobalIndex,
@@ -1326,6 +1451,25 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     pushHistoryState(updated);
   };
 
+  // Aplica a mesma configuração de sombra em TODOS os produtos do encarte de uma vez
+  const handleApplyShadowToAll = (dropShadow: boolean, shadowOpacity?: number) => {
+    if (products.length === 0) return;
+    const updated = products.map((p) => ({
+      ...p,
+      photoDropShadow: dropShadow,
+      ...(shadowOpacity !== undefined ? { photoShadowOpacity: shadowOpacity } : {}),
+    }));
+    setProducts(updated);
+    saveEncarteSemanalProducts(updated);
+    pushHistoryState(updated);
+    setExportMessage(
+      dropShadow
+        ? `✓ Sombra (${shadowOpacity ?? 100}%) aplicada em todos os produtos!`
+        : "✓ Sombra removida de todos os produtos!"
+    );
+    setTimeout(() => setExportMessage(null), 3000);
+  };
+
   // Atalhos internos estilo PhotoCraft (Ctrl+Z/Y/A/D/+/−/0, V/W/B/E/Z, Shift/Ctrl/Alt, Delete, Setas)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -1516,13 +1660,17 @@ export const EncarteSemanalWorkspace: React.FC = () => {
             description: p.originalDescription || p.description,
           };
         }
+        const origCode = p.originalCode || p.code;
+        const origDesc = p.originalDescription || p.description;
         return {
           ...p,
           isPrincipal: true,
-          originalCode: p.originalCode || p.code,
+          originalCode: origCode,
           code: "",
-          originalDescription: p.originalDescription || p.description,
-          description: cleanPrincipalDescription(p.description),
+          originalDescription: origDesc,
+          description: buildPrincipalDescriptionFromGroup(origDesc, origCode, [
+            extractSingleUnitVolumeLabel(origDesc),
+          ]),
         };
       })
     );
@@ -1541,7 +1689,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
         if (!varPhoto) return;
         const trimmedVar = (await trimEmptyMarginsSafe(varPhoto)) || varPhoto;
         const cleanedDescWithVol = bestVar.commonDescription
-          ? buildPrincipalDescriptionWithVolumes(bestVar.commonDescription, [
+          ? buildPrincipalDescriptionFromGroup(bestVar.commonDescription, origCode, [
               extractSingleUnitVolumeLabel(origDesc),
             ])
           : undefined;
@@ -1958,11 +2106,14 @@ export const EncarteSemanalWorkspace: React.FC = () => {
           autoSaveLabel={autoSaveLabel}
           recentFlyers={recentFlyers}
           onOpenRecentFlyer={(id) => {
-            const found = recentFlyers.find((r) => r.id === id);
-            if (found) handleOpenRecentFlyer(found);
+            void getRecentSemanalFlyerById(id).then((found) => {
+              if (found) handleOpenRecentFlyer(found);
+            });
           }}
           onDeleteRecentFlyer={(id) => {
-            void deleteRecentSemanalFlyer(id).then(setRecentFlyers);
+            void deleteRecentSemanalFlyer(id).then((items) =>
+              setRecentFlyers(items.map(toRecentSemanalFlyerMeta))
+            );
           }}
           activeTab={activeTab}
           onChangeActiveTab={setActiveTab}
@@ -2402,8 +2553,18 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                             top: `${backdrop.y}px`,
                             width: `${backdrop.width}px`,
                             height: `${backdrop.height}px`,
-                            backgroundColor: backdrop.color,
-                            opacity: backdrop.opacity,
+                            background:
+                              currentPageGridConfig.backdropStyle === "radial_free"
+                                ? `radial-gradient(ellipse at center, ${backdrop.color} 0%, transparent 72%)`
+                                : undefined,
+                            backgroundColor:
+                              currentPageGridConfig.backdropStyle === "radial_free"
+                                ? undefined
+                                : backdrop.color,
+                            opacity:
+                              currentPageGridConfig.backdropStyle === "radial_free"
+                                ? Math.min(0.65, backdrop.opacity)
+                                : backdrop.opacity,
                             borderRadius: `${backdrop.radius}px`,
                             zIndex: 2,
                           }}
@@ -2521,6 +2682,16 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                           interactive={true}
                           isSelected={isSelected}
                           previewZoom={previewZoom}
+                          defaultShadowOpacity={Math.round(
+                            100 *
+                              computeAdaptiveShadowFactor(
+                                currentPageGridConfig.boxBgColor ||
+                                  (currentPageGridConfig.backdropEnabled
+                                    ? currentPageGridConfig.backdropColor
+                                    : undefined),
+                                templateLuminance
+                              )
+                          )}
                           onUpdateProduct={(updated) => handleSaveSlotProduct(idx, updated)}
                           onClickSlot={() => {
                             setSelectedSlotIndex(idx);
@@ -2550,6 +2721,8 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                   className={`absolute bottom-0 left-0 right-0 flex items-center justify-center px-6 transition-all group ${
                     isEditingFooter
                       ? "ring-2 ring-amber-400 bg-black/95 z-40"
+                      : currentPageGridConfig.footerStyle === "pill"
+                      ? "hover:ring-1 hover:ring-amber-400/80 cursor-pointer z-20"
                       : "hover:ring-1 hover:ring-amber-400/80 cursor-pointer bg-[#0a0204] z-20"
                   }`}
                   style={{
@@ -2587,9 +2760,35 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                       </button>
                     </div>
                   ) : (
-                    <div className="relative w-full flex items-center justify-center">
+                    <div
+                      className={`relative flex items-center justify-center ${
+                        currentPageGridConfig.footerStyle === "pill"
+                          ? "w-full mx-3 px-6 py-2.5 rounded-full shadow-lg"
+                          : "w-full"
+                      }`}
+                      style={
+                        currentPageGridConfig.footerStyle === "pill"
+                          ? {
+                              backgroundColor:
+                                currentPageGridConfig.barColor &&
+                                currentPageGridConfig.barColor !== "transparent"
+                                  ? currentPageGridConfig.barColor
+                                  : "#FFFFFF",
+                            }
+                          : undefined
+                      }
+                    >
                       <div
-                        className="text-center text-white font-black text-[16px] leading-tight tracking-wide drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] whitespace-pre-line uppercase select-none group-hover:text-amber-200 transition-colors"
+                        className={`text-center font-black leading-tight tracking-wide whitespace-pre-line uppercase select-none transition-colors ${
+                          currentPageGridConfig.footerStyle === "pill"
+                            ? "text-[14.5px]"
+                            : "text-white text-[16px] drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] group-hover:text-amber-200"
+                        }`}
+                        style={
+                          currentPageGridConfig.footerStyle === "pill"
+                            ? { color: currentPageGridConfig.barTextColor || "#6E0805" }
+                            : undefined
+                        }
                         data-testid="semanal-rendered-footer"
                       >
                         {footerText ||
@@ -2627,8 +2826,8 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                     </span>
                   </div>
 
-                  {/* Barra rápida Estilos & Ajustes PhotoCraft visível imediatamente ao selecionar qualquer box */}
-                  {selectedSlotIndex !== null && (() => {
+                  {/* Barra rápida Estilos & Ajustes PhotoCraft visível apenas quando o inspetor detalhado está fechado (evita duplicidade) */}
+                  {!inspectorOpen && selectedSlotIndex !== null && (() => {
                     const activeProd = getProductAtSlot(selectedSlotIndex);
                     if (!activeProd) return null;
                     return (
@@ -2669,23 +2868,107 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                           type="button"
                           onClick={() =>
                             handleApplySemanalPhotoCraftStyle({
-                              photoDropShadow: !activeProd.photoDropShadow,
+                              photoDropShadow: !(activeProd.photoDropShadow !== false),
                             })
                           }
                           className={`w-full py-1 px-1.5 rounded text-[10px] font-semibold border cursor-pointer ${
-                            activeProd.photoDropShadow
+                            activeProd.photoDropShadow !== false
                               ? "bg-blue-600/30 border-blue-400 text-blue-200"
                               : "bg-neutral-900 border-neutral-700 text-neutral-300 hover:bg-neutral-800"
                           }`}
                         >
                           Sombra
                         </button>
+                        {activeProd.photoDropShadow !== false && (
+                          <div className="space-y-1.5 pt-1">
+                            <label className="flex flex-col gap-0.5 text-[10px] text-neutral-300">
+                              <div className="flex justify-between">
+                                <span>
+                                  Opacidade da Sombra
+                                  {activeProd.photoShadowOpacity === undefined ? " (Auto)" : ""}
+                                </span>
+                                <span className="font-mono text-amber-300">
+                                  {activeProd.photoShadowOpacity ??
+                                    Math.round(
+                                      100 *
+                                        computeAdaptiveShadowFactor(
+                                          currentPageGridConfig.boxBgColor ||
+                                            (currentPageGridConfig.backdropEnabled
+                                              ? currentPageGridConfig.backdropColor
+                                              : undefined),
+                                          templateLuminance
+                                        )
+                                    )}
+                                  %
+                                </span>
+                              </div>
+                              <input
+                                type="range"
+                                min={0}
+                                max={100}
+                                step={5}
+                                value={
+                                  activeProd.photoShadowOpacity ??
+                                  Math.round(
+                                    100 *
+                                      computeAdaptiveShadowFactor(
+                                        currentPageGridConfig.boxBgColor ||
+                                          (currentPageGridConfig.backdropEnabled
+                                            ? currentPageGridConfig.backdropColor
+                                            : undefined),
+                                        templateLuminance
+                                      )
+                                  )
+                                }
+                                onChange={(e) =>
+                                  handleApplySemanalPhotoCraftStyle({
+                                    photoShadowOpacity: Number(e.target.value),
+                                  })
+                                }
+                                className="w-full accent-amber-400 cursor-pointer h-1.5"
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleApplyShadowToAll(
+                                  true,
+                                  activeProd.photoShadowOpacity ??
+                                    Math.round(
+                                      100 *
+                                        computeAdaptiveShadowFactor(
+                                          currentPageGridConfig.boxBgColor ||
+                                            (currentPageGridConfig.backdropEnabled
+                                              ? currentPageGridConfig.backdropColor
+                                              : undefined),
+                                          templateLuminance
+                                        )
+                                    )
+                                )
+                              }
+                              className="w-full py-1 px-2 rounded text-[10px] font-bold bg-neutral-800 hover:bg-neutral-700 text-amber-300 border border-neutral-600 cursor-pointer"
+                            >
+                              Aplicar Sombra em Todos
+                            </button>
+                          </div>
+                        )}
+                        {activeProd.photoDropShadow === false && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleApplyShadowToAll(false, activeProd.photoShadowOpacity)
+                            }
+                            className="w-full py-1 px-2 rounded text-[10px] font-bold bg-neutral-800 hover:bg-neutral-700 text-neutral-300 border border-neutral-600 cursor-pointer"
+                          >
+                            Remover Sombra de Todos
+                          </button>
+                        )}
                       </div>
                     );
                   })()}
 
                   {inspectorOpen && selectedSlotIndex !== null && gridCells[selectedSlotIndex] ? (
-                    <div className="max-h-[520px] overflow-y-auto">
+                    <div className="max-h-[640px] overflow-y-auto">
                       <EncarteSemanalInArtEditor
                         key={`slot-editor-${currentPage}-${selectedSlotIndex}`}
                         cell={gridCells[selectedSlotIndex]}
@@ -2694,6 +2977,17 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                         totalSlots={gridCells.length}
                         variant="sidebar"
                         allProducts={products}
+                        defaultShadowOpacity={Math.round(
+                          100 *
+                            computeAdaptiveShadowFactor(
+                              currentPageGridConfig.boxBgColor ||
+                                (currentPageGridConfig.backdropEnabled
+                                  ? currentPageGridConfig.backdropColor
+                                  : undefined),
+                              templateLuminance
+                            )
+                        )}
+                        onApplyShadowToAll={handleApplyShadowToAll}
                         focusTrigger={inspectorFocusTick}
                         onSwapSlots={(targetSlotIdx) => handleSwapSlots(selectedSlotIndex, targetSlotIdx)}
                         onArrangeLayer={handleArrangeSemanalLayer}
@@ -2754,6 +3048,27 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                     onToggleLockSlot={handleToggleSemanalLock}
                     gridConfig={currentPageGridConfig}
                     onUpdateBackdrop={handleUpdateSemanalBackdrop}
+                    onSuggestPaletteFromKv={() => void applySuggestedPaletteFromKv(templateImage, true)}
+                    palettePresets={kvPalettePresets}
+                    onApplyPalettePreset={(preset) => {
+                      handleUpdateSemanalBackdrop({
+                        barColor: preset.barColor,
+                        barTextColor: preset.barTextColor,
+                        backdropColor: preset.backdropColor,
+                        barFontFamily: preset.barFontFamily,
+                      });
+                      setProducts((prev) => {
+                        const hasOverrides = prev.some((p) => p.barColor || p.barTextColor);
+                        if (!hasOverrides) return prev;
+                        const cleaned = prev.map((p) =>
+                          p.barColor || p.barTextColor
+                            ? { ...p, barColor: undefined, barTextColor: undefined }
+                            : p
+                        );
+                        saveEncarteSemanalProducts(cleaned);
+                        return cleaned;
+                      });
+                    }}
                     onOpenChangeBackground={() => setConfigModalOpen(true)}
                     onClose={() => setShowLayersPanel(false)}
                   />
@@ -3331,6 +3646,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
         onOpenChange={setGridModalOpen}
         gridConfig={gridConfig}
         currentPage={currentPage}
+        palettePresets={kvPalettePresets}
         onSave={(updated) => setGridConfig(updated)}
       />
 

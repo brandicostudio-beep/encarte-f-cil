@@ -42,7 +42,7 @@ export const DEFAULT_GLOBAL_STUDIO_SETTINGS: GlobalStudioSettings = {
   footerFontFamily: "Inter, sans-serif",
   driveFolderUrl: OFFICIAL_PALM_CESCOM_DRIVE_FOLDER_URL,
   enableDriveFallback: true,
-  enableCdnFallback: true,
+  enableCdnFallback: false,
 };
 
 export function getGlobalStudioSettings(): GlobalStudioSettings {

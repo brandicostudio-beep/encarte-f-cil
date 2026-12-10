@@ -1043,21 +1043,21 @@ function EncarteApp() {
 
   const photoEnrichedCodesRef = useRef<Set<string>>(new Set());
 
-  // Completa fotos faltantes diretamente da pasta \\10.248.22.8\Fotos_Palm via /api/local-palm-batch
+  // Prioridade 1: busca fotos diretamente em \\10.248.22.8\Fotos_Palm via /api/local-palm-batch (atualiza mesmo se houver foto antiga do site/cache)
   useEffect(() => {
     if (typeof window === "undefined" || products.length === 0) return;
-    const missing = products.filter((p) => {
+    const toSync = products.filter((p) => {
       const cleanCode = String(p.code || "").split("-")[0].trim();
       return (
         cleanCode.length >= 2 &&
-        (!p.image || !p.image.trim()) &&
+        p.photoSource !== "upload" &&
         !photoEnrichedCodesRef.current.has(cleanCode)
       );
     });
-    if (missing.length === 0) return;
+    if (toSync.length === 0) return;
 
     const uniqueCodes = Array.from(
-      new Set(missing.map((p) => String(p.code || "").split("-")[0].trim()))
+      new Set(toSync.map((p) => String(p.code || "").split("-")[0].trim()))
     );
     uniqueCodes.forEach((c) => photoEnrichedCodesRef.current.add(c));
 
@@ -1068,12 +1068,12 @@ function EncarteApp() {
       setProducts((prev) => {
         let changed = false;
         const next = prev.map((p) => {
-          if (p.image && p.image.trim()) return p;
+          if (p.photoSource === "upload") return p;
           const cleanCode = String(p.code || "").split("-")[0].trim().toLowerCase();
           const img = palmMap.get(cleanCode);
-          if (!img) return p;
+          if (!img || img === p.image) return p;
           changed = true;
-          return { ...p, image: img };
+          return { ...p, image: img, photoSource: "folder" as const };
         });
         if (!changed) return prev;
         try {
