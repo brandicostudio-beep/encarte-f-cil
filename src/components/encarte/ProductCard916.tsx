@@ -8,7 +8,7 @@ import type {
 } from "@/types/encarte";
 import { isDateExpired } from "@/lib/encarte-helpers";
 import { BADGE_LABELS } from "@/types/encarte";
-import { deriveSaleUnit } from "@/lib/parse-product";
+import { deriveSaleUnit, syncStockUnitWithSaleUnit } from "@/lib/parse-product";
 import { Sparkles } from "lucide-react";
 import { buildPhotoCraftFilter } from "@/lib/photocraft-styles";
 import { correctPortugueseSpelling } from "@/lib/pt-br-spellcheck";
@@ -245,7 +245,10 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
     product.stock !== "null" &&
     product.stock.trim() !== ""
   ) {
-    const rawStock = product.stock.trim().toUpperCase();
+    let rawStock = product.stock.trim().toUpperCase();
+    if (unitLabel && unitLabel !== "UND" && /\bUND\b/i.test(rawStock)) {
+      rawStock = syncStockUnitWithSaleUnit(rawStock, unitLabel).toUpperCase();
+    }
     stockText = rawStock.startsWith("ESTOQUE") ? rawStock : `ESTOQUE: ${rawStock}`;
   }
 

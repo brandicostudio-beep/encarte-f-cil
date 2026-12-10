@@ -4,7 +4,7 @@ import { BADGE_LABELS } from "@/types/encarte";
 import { DESIGN_TOKENS } from "@/lib/design-tokens";
 import { Package } from "lucide-react";
 import { calculateOpticalScale } from "@/lib/image-normalizer";
-import { deriveSaleUnit } from "@/lib/parse-product";
+import { deriveSaleUnit, syncStockUnitWithSaleUnit } from "@/lib/parse-product";
 
 interface ProductCardA4Props {
   product: EncarteProduct;
@@ -35,6 +35,10 @@ export const ProductCardA4: React.FC<ProductCardA4Props> = ({
   // Linhas opcionais
   const hasValidity = Boolean(product?.validity && String(product.validity).trim() !== "");
   const hasStock = Boolean(product?.stock && String(product.stock).trim() !== "");
+  const displayStock =
+    hasStock && saleUnit && saleUnit !== "UND" && /\bUND\b/i.test(String(product.stock))
+      ? syncStockUnitWithSaleUnit(String(product.stock), saleUnit)
+      : String(product?.stock || "");
 
   // Código e embalagem em texto único (ex: "23396 · PACOTE 1X24 UNID")
   const codePackagingText = product?.packaging
@@ -164,7 +168,7 @@ export const ProductCardA4: React.FC<ProductCardA4Props> = ({
           )}
           {hasStock && (
             <div className="text-xs font-black uppercase text-red-600 bg-red-50 border border-red-200 px-3 py-1 rounded-md">
-              ESTOQUE: {product.stock}
+              ESTOQUE: {displayStock}
             </div>
           )}
         </div>
@@ -283,7 +287,7 @@ export const ProductCardA4: React.FC<ProductCardA4Props> = ({
             ) : null}
             {hasStock ? (
               <div className="text-center font-bold text-red-600 truncate flex-1">
-                EST: {product.stock}
+                EST: {displayStock}
               </div>
             ) : null}
           </div>
@@ -409,7 +413,7 @@ export const ProductCardA4: React.FC<ProductCardA4Props> = ({
         {/* NÍVEL 3: Estoque */}
         {hasStock && (
           <div className="text-center text-[8.5pt] font-black uppercase text-red-600 truncate leading-none pt-0.5 shrink-0">
-            ESTOQUE: {product.stock}
+            ESTOQUE: {displayStock}
           </div>
         )}
       </div>

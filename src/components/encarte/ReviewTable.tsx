@@ -581,7 +581,11 @@ export const ReviewTable: React.FC<ReviewTableProps> = ({
                         }}
                         type="text"
                         placeholder="Ex: 50"
-                        value={p.stock || ""}
+                        value={
+                          p.stock && unitCheck.unit !== "UND" && /\bUND\b/i.test(p.stock)
+                            ? syncStockUnitWithSaleUnit(p.stock, unitCheck.unit)
+                            : p.stock || ""
+                        }
                         onChange={(e) => {
                           const val = e.target.value;
                           if (onStockChange) {
