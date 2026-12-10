@@ -6,7 +6,8 @@ import {
   loadSavedLastValuesMap,
   VALIDADE_LAST_VALUES_STORAGE_KEY,
 } from "./encarte-helpers";
-import { parsePackaging, deriveSaleUnit } from "./parse-product";
+import { parsePackaging, deriveSaleUnit, syncStockUnitWithSaleUnit } from "./parse-product";
+import { lookupMasterPackaging, preloadMasterCatalog } from "./cescom-master-catalog";
 import type { EncarteProduct } from "@/types/encarte";
 
 function makeProduct(overrides: Partial<EncarteProduct>): EncarteProduct {
@@ -187,5 +188,18 @@ describe("mergeValiditySiteRefresh", () => {
     expect(parsedFardo?.tipo).toBe("FARDO");
     expect(parsedFardo?.label).toBe("FARDO 20X500 GR");
     expect(deriveSaleUnit(parsedFardo?.label, undefined, "AMENDOIM BRANCO PACHA").unit).toBe("FD");
+  });
+
+  it("garante gramatura no catálogo mestre e sincronização de unidade no estoque para nunca exibir só o código ou UND residual", async () => {
+    await preloadMasterCatalog();
+    const codes = ["25810", "25037", "26534", "26535", "19912", "8828", "21310", "25723", "9801"];
+    for (const code of codes) {
+      expect(lookupMasterPackaging(code).trim().length).toBeGreaterThan(0);
+    }
+
+    expect(syncStockUnitWithSaleUnit("52 UND", "DISP")).toBe("52 DISP");
+    expect(syncStockUnitWithSaleUnit("6 UND", "PCT")).toBe("6 PCT");
+    expect(syncStockUnitWithSaleUnit("4 UND", "FD")).toBe("4 FD");
+    expect(syncStockUnitWithSaleUnit("10 UND", "CX")).toBe("10 CX");
   });
 });
