@@ -229,6 +229,7 @@ export interface EncarteProduct {
   initialStockQuantity?: number | undefined;  // Estoque inicial no momento do cadastro
   currentStockQuantity?: number | undefined;  // Estoque numérico atual apurado
   lastStockUpdate?: string | undefined;       // Data ISO da última atualização de estoque
+  lastPriceUpdate?: string | undefined;       // Data ISO da última atualização de preço
   stockHistory?: {
     date: string;
     quantity: number;

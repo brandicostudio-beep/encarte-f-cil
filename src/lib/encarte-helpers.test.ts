@@ -1,5 +1,11 @@
-import { describe, it, expect } from "vitest";
-import { mergeValiditySiteRefresh } from "./encarte-helpers";
+import { describe, it, expect, beforeEach } from "vitest";
+import {
+  mergeValiditySiteRefresh,
+  saveProductsLastValues,
+  applySavedLastValuesFallback,
+  loadSavedLastValuesMap,
+  VALIDADE_LAST_VALUES_STORAGE_KEY,
+} from "./encarte-helpers";
 import type { EncarteProduct } from "@/types/encarte";
 
 function makeProduct(overrides: Partial<EncarteProduct>): EncarteProduct {
@@ -105,5 +111,60 @@ describe("mergeValiditySiteRefresh", () => {
     expect(result.addedCount).toBe(1);
     expect(result.removedCount).toBe(0);
     expect(result.merged).toEqual(incoming);
+  });
+
+  it("salva o último preço, estoque e unidade por código e restaura automaticamente na semana seguinte até ser alterado", () => {
+    localStorage.removeItem(VALIDADE_LAST_VALUES_STORAGE_KEY);
+
+    const editedWeek1: EncarteProduct[] = [
+      makeProduct({
+        id: "w1-1",
+        code: "19444",
+        price: "7,49",
+        stock: "36 CX",
+        unit: "CX",
+        unitConfirmed: true,
+        badge: "oferta",
+        lastPriceUpdate: "2026-12-10T14:18:00.000Z",
+      }),
+    ];
+
+    saveProductsLastValues(editedWeek1);
+
+    // Simula semana seguinte: lista foi recarregada do site do zero (sem preço/estoque)
+    const incomingWeek2: EncarteProduct[] = [
+      makeProduct({
+        id: "w2-1",
+        code: "19444",
+        price: "0,00",
+        stock: "",
+        unit: "UND",
+        unitConfirmed: false,
+      }),
+      makeProduct({
+        id: "w2-2",
+        code: "99999",
+        price: "0,00",
+        stock: "",
+        unit: "UND",
+      }),
+    ];
+
+    const restored = applySavedLastValuesFallback(incomingWeek2);
+    expect(restored.restoredCount).toBe(1);
+    expect(restored.products[0].price).toBe("7,49");
+    expect(restored.products[0].stock).toBe("36 CX");
+    expect(restored.products[0].unit).toBe("CX");
+    expect(restored.products[0].unitConfirmed).toBe(true);
+    expect(restored.products[0].badge).toBe("oferta");
+    expect(restored.products[0].lastPriceUpdate).toBe("2026-12-10T14:18:00.000Z");
+    expect(restored.products[1].price).toBe("0,00");
+
+    // Quando o usuário altera o preço novamente, o cofre atualiza para o novo valor
+    saveProductsLastValues([
+      { ...restored.products[0], price: "6,99", lastPriceUpdate: "2026-12-17T09:00:00.000Z" },
+    ]);
+    const mapAfter = loadSavedLastValuesMap();
+    expect(mapAfter["19444"]?.price).toBe("6,99");
   });
 });

@@ -704,6 +704,7 @@ export function mergeValiditySiteRefresh(
       currentStockQuantity:
         matched.currentStockQuantity !== undefined ? matched.currentStockQuantity : incoming.currentStockQuantity,
       lastStockUpdate: matched.lastStockUpdate || incoming.lastStockUpdate,
+      lastPriceUpdate: matched.lastPriceUpdate || incoming.lastPriceUpdate,
       stockHistory: matched.stockHistory || incoming.stockHistory,
     };
   });
@@ -717,4 +718,127 @@ export function mergeValiditySiteRefresh(
     removedCount,
     addedCodes,
   };
+}
+
+export const VALIDADE_LAST_VALUES_STORAGE_KEY = "encarte-validade-last-values-v1";
+
+export interface SavedProductLastValues {
+  price?: string;
+  stock?: string;
+  unit?: string;
+  unitConfirmed?: boolean;
+  packaging?: string;
+  badge?: EncarteProduct["badge"];
+  updatedAt: string;
+}
+
+export function loadSavedLastValuesMap(): Record<string, SavedProductLastValues> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(VALIDADE_LAST_VALUES_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Grava no cofre persistente o último preço, estoque, unidade e selo definidos para cada código.
+ * Esse histórico não é apagado em atualizações do site nem em "Novo Encarte", mantendo
+ * o último valor definido disponível até que o usuário altere novamente.
+ */
+export function saveProductsLastValues(products: EncarteProduct[]): void {
+  if (typeof window === "undefined" || !Array.isArray(products) || products.length === 0) return;
+  try {
+    const map = loadSavedLastValuesMap();
+    const nowIso = new Date().toISOString();
+    let changed = false;
+
+    for (const p of products) {
+      const codeKey = normalizeValidityMatchCode(p.code);
+      if (!codeKey) continue;
+
+      const hasPrice = hasFilledPrice(p.price);
+      const hasStock = Boolean(p.stock && p.stock.trim());
+      const hasUnit = Boolean(p.unitConfirmed || hasPrice || hasStock);
+      if (!hasPrice && !hasStock && !p.unitConfirmed) continue;
+
+      const prev = map[codeKey];
+      const nextPrice = hasPrice ? p.price.trim() : prev?.price;
+      const nextStock = hasStock ? p.stock!.trim() : prev?.stock;
+      const nextUnit = hasUnit && p.unit ? p.unit : prev?.unit;
+      const nextUnitConfirmed = Boolean(p.unitConfirmed || prev?.unitConfirmed);
+      const nextPackaging = p.packaging && p.packaging.trim() ? p.packaging.trim() : prev?.packaging;
+      const nextBadge = p.badge && p.badge !== "nenhum" ? p.badge : prev?.badge;
+
+      if (
+        !prev ||
+        prev.price !== nextPrice ||
+        prev.stock !== nextStock ||
+        prev.unit !== nextUnit ||
+        prev.unitConfirmed !== nextUnitConfirmed ||
+        prev.badge !== nextBadge
+      ) {
+        map[codeKey] = {
+          price: nextPrice,
+          stock: nextStock,
+          unit: nextUnit,
+          unitConfirmed: nextUnitConfirmed,
+          packaging: nextPackaging,
+          badge: nextBadge,
+          updatedAt: p.lastPriceUpdate || p.lastStockUpdate || nowIso,
+        };
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      localStorage.setItem(VALIDADE_LAST_VALUES_STORAGE_KEY, JSON.stringify(map));
+    }
+  } catch {
+    /* ignore storage quota errors */
+  }
+}
+
+/**
+ * Aplica o último preço/estoque salvo por código em produtos que chegaram do site
+ * sem preço ou sem estoque preenchido.
+ */
+export function applySavedLastValuesFallback(
+  products: EncarteProduct[],
+  savedMapInput?: Record<string, SavedProductLastValues>
+): { products: EncarteProduct[]; restoredCount: number } {
+  const savedMap = savedMapInput ?? loadSavedLastValuesMap();
+  let restoredCount = 0;
+
+  const updated = products.map((p) => {
+    const codeKey = normalizeValidityMatchCode(p.code);
+    if (!codeKey) return p;
+    const saved = savedMap[codeKey];
+    if (!saved) return p;
+
+    const missingPrice = !hasFilledPrice(p.price) && hasFilledPrice(saved.price);
+    const missingStock = (!p.stock || !p.stock.trim()) && Boolean(saved.stock && saved.stock.trim());
+    const canRestoreUnit = !p.unitConfirmed && Boolean(saved.unit && (saved.unitConfirmed || missingPrice || missingStock));
+
+    if (!missingPrice && !missingStock && !canRestoreUnit) {
+      return p;
+    }
+
+    restoredCount++;
+    return {
+      ...p,
+      price: missingPrice ? saved.price! : p.price,
+      stock: missingStock ? saved.stock! : p.stock,
+      unit: canRestoreUnit && saved.unit ? saved.unit : p.unit,
+      unitConfirmed: saved.unitConfirmed ?? p.unitConfirmed,
+      badge: p.badge === "nenhum" && saved.badge ? saved.badge : p.badge,
+      lastPriceUpdate: missingPrice ? saved.updatedAt : p.lastPriceUpdate,
+      lastStockUpdate: missingStock ? saved.updatedAt : p.lastStockUpdate,
+    };
+  });
+
+  return { products: updated, restoredCount };
 }

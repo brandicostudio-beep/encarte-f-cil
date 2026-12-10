@@ -23,6 +23,8 @@ import {
   getValidityTimestamp,
   sortProductsByValidityAsc,
   mergeValiditySiteRefresh,
+  saveProductsLastValues,
+  applySavedLastValuesFallback,
 } from "@/lib/encarte-helpers";
 import { formatPrice, deriveSaleUnit, evaluateStockExpression, syncStockUnitWithSaleUnit, parsePackaging } from "@/lib/parse-product";
 import { lookupMasterPackaging, preloadMasterCatalog } from "@/lib/cescom-master-catalog";
@@ -489,6 +491,7 @@ function EncarteApp() {
       setUndoStack((prev) => [...prev.slice(-10), products]);
     }
     setProducts(updated);
+    saveProductsLastValues(updated);
 
     // Salvar no localStorage de forma resiliente contra QuotaExceededError
     try {
@@ -1098,13 +1101,20 @@ function EncarteApp() {
     if (result.ok && result.products) {
       const hadExisting = products.length > 0;
       const mergeInfo = mergeValiditySiteRefresh(products, result.products);
-      handleDataLoaded(mergeInfo.merged, []);
+      const restored = applySavedLastValuesFallback(mergeInfo.merged);
+      handleDataLoaded(restored.products, []);
       if (hadExisting) {
+        const restoredNote =
+          restored.restoredCount > 0 ? ` (${restored.restoredCount} restaurados do histórico)` : "";
         setSavedNotice(
-          `Site atualizado: ${mergeInfo.keptCount} mantidos (preços/estoques preservados), ${mergeInfo.addedCount} novos, ${mergeInfo.removedCount} removidos.`
+          `Site atualizado: ${mergeInfo.keptCount} mantidos (preços/estoques preservados), ${mergeInfo.addedCount} novos${restoredNote}, ${mergeInfo.removedCount} removidos.`
+        );
+      } else if (restored.restoredCount > 0) {
+        setSavedNotice(
+          `${restored.products.length} produtos do site (${restored.restoredCount} com último preço/estoque restaurado)`
         );
       } else {
-        setSavedNotice(`${mergeInfo.merged.length} produtos atualizados do site`);
+        setSavedNotice(`${restored.products.length} produtos atualizados do site`);
       }
     } else {
       setAutoSiteError(
@@ -1133,9 +1143,10 @@ function EncarteApp() {
       updates.map((u) => [u.code.toLowerCase().trim(), u.price])
     );
 
+    const nowIso = new Date().toISOString();
     const updated = products.map((p) => {
       const newPrice = priceMap.get(p.code.toLowerCase().trim());
-      if (newPrice) return { ...p, price: newPrice };
+      if (newPrice) return { ...p, price: newPrice, lastPriceUpdate: nowIso };
       return p;
     });
 
@@ -1230,8 +1241,9 @@ function EncarteApp() {
   };
 
   const handlePriceChange = (id: string, newPrice: string) => {
+    const nowIso = new Date().toISOString();
     const updated = products.map((p) =>
-      p.id === id ? { ...p, price: newPrice } : p
+      p.id === id ? { ...p, price: newPrice, lastPriceUpdate: nowIso } : p
     );
     updateProductsState(updated);
   };

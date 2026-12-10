@@ -557,6 +557,11 @@ export const ReviewTable: React.FC<ReviewTableProps> = ({
                         ))}
                       </select>
                     </div>
+                    {hasPrice && p.lastPriceUpdate && (
+                      <div className="mt-0.5 text-[9.5px] text-neutral-500 font-mono truncate">
+                        Salvo: {new Date(p.lastPriceUpdate).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                      </div>
+                    )}
                   </td>
 
                   {/* Edição Rápida de Estoque com Navegação Enter -> Preço da próxima linha */}
