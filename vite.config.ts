@@ -188,9 +188,13 @@ export default defineConfig({
                       const detailHtml = await detailRes.text();
                       const detailRoot = parse(detailHtml);
                       const featEl = detailRoot.querySelector(".product__features--embalagem-nome");
-                      const packaging = featEl
+                      let packaging = featEl
                         ? featEl.text.replace(/embalagem\s*:\s*/i, "").replace(/\s+/g, " ").trim()
                         : "";
+                      if (!packaging) {
+                        const opt = detailRoot.querySelector("select option, .product-card__embalagem-select option, .product__options option");
+                        if (opt) packaging = opt.text.replace(/\s+/g, " ").trim();
+                      }
                       if (packaging) {
                         res.statusCode = 200;
                         res.end(JSON.stringify({
@@ -354,6 +358,9 @@ export default defineConfig({
                         const featEl = detailRoot.querySelector(".product__features--embalagem-nome");
                         if (featEl) {
                           packaging = featEl.text.replace(/embalagem\s*:\s*/i, "").replace(/\s+/g, " ").trim();
+                        } else {
+                          const opt = detailRoot.querySelector("select option, .product-card__embalagem-select option, .product__options option");
+                          if (opt) packaging = opt.text.replace(/\s+/g, " ").trim();
                         }
                       }
                     } catch {
