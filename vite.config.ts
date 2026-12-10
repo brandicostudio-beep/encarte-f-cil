@@ -164,6 +164,8 @@ export default defineConfig({
                 const parsedUrl = new URL(req.url, "http://localhost");
                 const code = parsedUrl.searchParams.get("code")?.trim();
                 const query = parsedUrl.searchParams.get("q")?.trim();
+                const onlyPackaging = parsedUrl.searchParams.get("onlyPackaging") === "1";
+                const directUrl = parsedUrl.searchParams.get("url")?.trim();
                 res.setHeader("Content-Type", "application/json");
                 res.setHeader("Access-Control-Allow-Origin", "*");
                 if (!code && !query) {
@@ -171,15 +173,47 @@ export default defineConfig({
                   res.end(JSON.stringify({ ok: false, error: "Missing code or q" }));
                   return;
                 }
+                const { parse } = await import("node-html-parser");
+
+                if (code && directUrl && /^https?:\/\/(www\.)?cescom\.com\.br\//i.test(directUrl)) {
+                  try {
+                    const detailRes = await fetch(directUrl, {
+                      headers: {
+                        "User-Agent":
+                          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+                      },
+                      signal: AbortSignal.timeout(8000),
+                    });
+                    if (detailRes.ok) {
+                      const detailHtml = await detailRes.text();
+                      const detailRoot = parse(detailHtml);
+                      const featEl = detailRoot.querySelector(".product__features--embalagem-nome");
+                      const packaging = featEl
+                        ? featEl.text.replace(/embalagem\s*:\s*/i, "").replace(/\s+/g, " ").trim()
+                        : "";
+                      if (packaging) {
+                        res.statusCode = 200;
+                        res.end(JSON.stringify({
+                          ok: true,
+                          product: { code, packaging, source: "cescom.com.br" },
+                        }));
+                        return;
+                      }
+                    }
+                  } catch {
+                    /* fallback para /busca?s= */
+                  }
+                }
+
                 const searchTerm = code || query || "";
                 const upstream = await fetch(`https://www.cescom.com.br/busca?s=${encodeURIComponent(searchTerm)}`, {
                   headers: {
                     "User-Agent":
                       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
                   },
+                  signal: AbortSignal.timeout(10000),
                 });
                 const html = await upstream.text();
-                const { parse } = await import("node-html-parser");
                 const root = parse(html);
 
                 if (query && !code) {
@@ -282,18 +316,20 @@ export default defineConfig({
                     )
                   );
                   let resolvedImage = "";
-                  for (const cand of candidates) {
-                    try {
-                      const headRes = await fetch(cand, {
-                        method: "HEAD",
-                        signal: AbortSignal.timeout(2500),
-                      });
-                      if (headRes.ok) {
-                        resolvedImage = cand;
-                        break;
+                  if (!onlyPackaging) {
+                    for (const cand of candidates) {
+                      try {
+                        const headRes = await fetch(cand, {
+                          method: "HEAD",
+                          signal: AbortSignal.timeout(2500),
+                        });
+                        if (headRes.ok) {
+                          resolvedImage = cand;
+                          break;
+                        }
+                      } catch {
+                        /* ignora timeout/erro de rede na verificação */
                       }
-                    } catch {
-                      /* ignora timeout/erro de rede na verificação */
                     }
                   }
 
@@ -310,7 +346,7 @@ export default defineConfig({
                           "User-Agent":
                             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
                         },
-                        signal: AbortSignal.timeout(4500),
+                        signal: AbortSignal.timeout(8000),
                       });
                       if (detailRes.ok) {
                         const detailHtml = await detailRes.text();

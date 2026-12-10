@@ -977,6 +977,13 @@ function EncarteApp() {
     });
     if (toEnrich.length === 0) return;
 
+    const urlByCode = new Map<string, string>();
+    for (const p of toEnrich) {
+      const cleanCode = String(p.code || "").split("-")[0].trim();
+      if (cleanCode && p.productUrl && !urlByCode.has(cleanCode)) {
+        urlByCode.set(cleanCode, p.productUrl);
+      }
+    }
     const uniqueCodes = Array.from(
       new Set(toEnrich.map((p) => String(p.code || "").split("-")[0].trim()))
     );
@@ -987,7 +994,7 @@ function EncarteApp() {
       await preloadMasterCatalog();
       const results = new Map<string, ReturnType<typeof parsePackaging>>();
       let cursor = 0;
-      const workers = Array.from({ length: Math.min(4, uniqueCodes.length) }, async () => {
+      const workers = Array.from({ length: Math.min(3, uniqueCodes.length) }, async () => {
         while (cursor < uniqueCodes.length && !cancelled) {
           const code = uniqueCodes[cursor++];
           const masterPack = lookupMasterPackaging(code);
@@ -997,8 +1004,12 @@ function EncarteApp() {
             continue;
           }
           try {
-            const res = await fetch(`/api/cescom-product?code=${encodeURIComponent(code)}`, {
-              signal: AbortSignal.timeout(8000),
+            const directUrl = urlByCode.get(code);
+            const endpoint = `/api/cescom-product?code=${encodeURIComponent(code)}&onlyPackaging=1${
+              directUrl ? `&url=${encodeURIComponent(directUrl)}` : ""
+            }`;
+            const res = await fetch(endpoint, {
+              signal: AbortSignal.timeout(15000),
             });
             const data = await res.json().catch(() => null);
             const rawPack = data?.ok ? String(data?.product?.packaging || "").trim() : "";
@@ -1049,6 +1060,7 @@ function EncarteApp() {
           };
         });
         if (!changed) return prev;
+        saveProductsLastValues(next);
         try {
           localStorage.setItem("encarte-products-v2", JSON.stringify(next));
         } catch {
@@ -1098,6 +1110,7 @@ function EncarteApp() {
           return { ...p, image: img, photoSource: "folder" as const };
         });
         if (!changed) return prev;
+        saveProductsLastValues(next);
         try {
           localStorage.setItem("encarte-products-v2", JSON.stringify(next));
         } catch {
