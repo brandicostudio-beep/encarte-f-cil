@@ -4,6 +4,7 @@ import {
   searchProductSuggestions,
   lookupProductByCode,
   createSemanalProductFromSuggestion,
+  buildPrincipalDescriptionFromGroup,
   cleanPrincipalDescription,
   fetchCescomProductOnline,
   searchCescomProductsOnline,
@@ -92,6 +93,8 @@ export interface EncarteSemanalInArtEditorProps {
   onArrangeLayer?: (action: "bringToFront" | "bringForward" | "sendBackward" | "sendToBack") => void;
   onSelectPrevSlot?: () => void;
   onSelectNextSlot?: () => void;
+  defaultShadowOpacity?: number;
+  onApplyShadowToAll?: (dropShadow: boolean, shadowOpacity?: number) => void;
   focusTrigger?: number;
 }
 
@@ -111,6 +114,8 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
   onArrangeLayer,
   onSelectPrevSlot,
   onSelectNextSlot,
+  defaultShadowOpacity = 100,
+  onApplyShadowToAll,
   focusTrigger,
 }) => {
   // Se houver secondaryCode, compõe o texto inicial (ex: "14352 / 17585")
@@ -653,16 +658,13 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
     setDescription(suggestion.description);
     setShowSuggestions(false);
 
-    // Puxa a foto priorizando cache local instantâneo > Pasta Local (\\10.248.22.8\Fotos_Palm) > Google Drive > site Cescom
+    // Prioridade 1 absoluta: consulta \\10.248.22.8\Fotos_Palm em tempo real antes do cache antigo/Drive
     setIsLoadingPhoto(true);
+    const localPalmMap = await syncSemanalPhotosFromLocalPalmEndpoint([suggestion.code]);
     let photo =
-      findLocalOrCachedPhotoForCode(suggestion.code) ||
-      (await fetchLocalFolderHandlePhotoForCode(suggestion.code));
-
-    if (!photo) {
-      const localPalmMap = await syncSemanalPhotosFromLocalPalmEndpoint([suggestion.code]);
-      photo = localPalmMap.get(suggestion.code.trim().toLowerCase());
-    }
+      localPalmMap.get(suggestion.code.trim().toLowerCase()) ||
+      (await fetchLocalFolderHandlePhotoForCode(suggestion.code)) ||
+      findLocalOrCachedPhotoForCode(suggestion.code);
 
     if (!photo) {
       photo = await fetchSingleDrivePhotoForCode(suggestion.code);
@@ -716,15 +718,12 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
     setShowSecSuggestions(false);
     setIsLoadingPhoto(true);
 
-    // Puxa a foto priorizando cache local instantâneo > Pasta Local (\\10.248.22.8\Fotos_Palm) > Google Drive > site Cescom
+    // Prioridade 1 absoluta: consulta \\10.248.22.8\Fotos_Palm em tempo real antes do cache antigo/Drive
+    const localPalmMap = await syncSemanalPhotosFromLocalPalmEndpoint([suggestion.code]);
     let photo =
-      findLocalOrCachedPhotoForCode(suggestion.code) ||
-      (await fetchLocalFolderHandlePhotoForCode(suggestion.code));
-
-    if (!photo) {
-      const localPalmMap = await syncSemanalPhotosFromLocalPalmEndpoint([suggestion.code]);
-      photo = localPalmMap.get(suggestion.code.trim().toLowerCase());
-    }
+      localPalmMap.get(suggestion.code.trim().toLowerCase()) ||
+      (await fetchLocalFolderHandlePhotoForCode(suggestion.code)) ||
+      findLocalOrCachedPhotoForCode(suggestion.code);
 
     if (!photo) {
       photo = await fetchSingleDrivePhotoForCode(suggestion.code);
@@ -871,6 +870,7 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
       originalCode: isCodeChanged ? primaryCode : (product?.originalCode || primaryCode),
       originalDescription: isCodeChanged ? newDesc : (product?.originalDescription || newDesc),
       originalImage: isCodeChanged ? photo1 : (product?.originalImage || photo1),
+      ...(!product ? PHOTOCRAFT_AUTO_HIGHLIGHT : {}),
     };
 
     setShowSuggestions(false);
@@ -1314,7 +1314,7 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
               const targetSlot = cellIndex;
               const origCode = (product?.code || product?.originalCode || codeQuery).trim();
               const origDesc = (product?.originalDescription || description || product?.description || "").trim();
-              const cleanDesc = cleanPrincipalDescription(description || origDesc);
+              const cleanDesc = buildPrincipalDescriptionFromGroup(description || origDesc, origCode);
               setCodeQuery("");
               setDescription(cleanDesc);
 
@@ -1325,6 +1325,7 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
                   limit,
                   scale,
                   included: true,
+                  ...PHOTOCRAFT_AUTO_HIGHLIGHT,
                 }),
                 pageSlotIndex: targetSlot,
                 isPrincipal: true,
@@ -2382,22 +2383,109 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
               <Sparkles className="h-3 w-3" />
               Auto-Destaque PhotoCraft (Sombra + Realce)
             </button>
-            <button
-              type="button"
-              onClick={() =>
-                onSaveProduct({
-                  ...product,
-                  photoDropShadow: !product.photoDropShadow,
-                })
-              }
-              className={`w-full py-1 px-1.5 rounded text-[10px] font-semibold border cursor-pointer ${
-                product.photoDropShadow
-                  ? "bg-blue-600/30 border-blue-400 text-blue-200"
-                  : "bg-neutral-900 border-neutral-700 text-neutral-300 hover:bg-neutral-800"
-              }`}
-            >
-              Sombra
-            </button>
+            <div className="grid grid-cols-3 gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  onSaveProduct({
+                    ...product,
+                    photoDropShadow: !(product.photoDropShadow !== false),
+                  })
+                }
+                className={`py-1 px-1.5 rounded text-[10px] font-semibold border cursor-pointer truncate ${
+                  product.photoDropShadow !== false
+                    ? "bg-blue-600/30 border-blue-400 text-blue-200"
+                    : "bg-neutral-900 border-neutral-700 text-neutral-300 hover:bg-neutral-800"
+                }`}
+              >
+                {product.photoDropShadow !== false ? "Sombra: On" : "Sombra: Off"}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onSaveProduct({
+                    ...product,
+                    fanEffect: !product.fanEffect,
+                  })
+                }
+                title="Inclinar e escalonar fotos duplas/grupos em Efeito Leque 3D"
+                className={`py-1 px-1.5 rounded text-[10px] font-bold border cursor-pointer truncate ${
+                  product.fanEffect
+                    ? "bg-purple-600/30 border-purple-400 text-purple-200"
+                    : "bg-neutral-900 border-neutral-700 text-neutral-300 hover:bg-neutral-800"
+                }`}
+              >
+                {product.fanEffect ? "✓ Leque 3D" : "Leque 3D"}
+              </button>
+              {onApplyShadowToAll && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onApplyShadowToAll(
+                      product.photoDropShadow !== false,
+                      product.photoShadowOpacity ?? defaultShadowOpacity
+                    )
+                  }
+                  className="py-1 px-1.5 rounded text-[10px] font-bold bg-neutral-800 hover:bg-neutral-700 text-amber-300 border border-neutral-600 cursor-pointer truncate"
+                  title="Aplicar esta mesma configuração de sombra em todos os produtos"
+                >
+                  Em Todos
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-4 gap-1 pt-0.5">
+              {(
+                [
+                  { id: undefined, label: "Padrão" },
+                  { id: "classic", label: "Clássica" },
+                  { id: "double_pill", label: "Pílula 2x" },
+                  { id: "floating_tag", label: "Flutuante" },
+                ] as const
+              ).map((st) => {
+                const active = product.barStyle === st.id;
+                return (
+                  <button
+                    key={st.label}
+                    type="button"
+                    onClick={() => onSaveProduct({ ...product, barStyle: st.id })}
+                    className={`py-0.5 px-1 rounded border text-[9px] font-bold cursor-pointer truncate ${
+                      active
+                        ? "border-amber-400 bg-amber-500/20 text-amber-200"
+                        : "border-neutral-800 bg-neutral-900 text-neutral-400 hover:text-white"
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                );
+              })}
+            </div>
+            {product.photoDropShadow !== false && (
+              <label className="flex flex-col gap-0.5 text-[9.5px] text-neutral-300 pt-0.5">
+                <div className="flex justify-between">
+                  <span>
+                    Opacidade da Sombra
+                    {product.photoShadowOpacity === undefined ? " (Auto)" : ""}
+                  </span>
+                  <span className="font-mono text-amber-300">
+                    {product.photoShadowOpacity ?? defaultShadowOpacity}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={product.photoShadowOpacity ?? defaultShadowOpacity}
+                  onChange={(e) =>
+                    onSaveProduct({
+                      ...product,
+                      photoShadowOpacity: Number(e.target.value),
+                    })
+                  }
+                  className="w-full accent-amber-400 cursor-pointer h-1.5"
+                />
+              </label>
+            )}
             <div className="grid grid-cols-3 gap-1.5 pt-0.5 text-[9px] text-neutral-400">
               <label className="flex flex-col gap-0.5">
                 <span>Brilho ({product.photoBrightness ?? 100}%)</span>
