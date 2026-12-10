@@ -181,5 +181,11 @@ describe("mergeValiditySiteRefresh", () => {
     expect(parsedDisplay?.tipo).toBe("DISPLAY");
     expect(parsedDisplay?.label).toBe("DISPLAY 1X30 UNID");
     expect(deriveSaleUnit(parsedDisplay?.label, undefined, "PIRULITO CORACAO").unit).toBe("DISP");
+
+    const parsedFardo = parsePackaging("(FARDO 1) 20X500 GR");
+    expect(parsedFardo).not.toBeNull();
+    expect(parsedFardo?.tipo).toBe("FARDO");
+    expect(parsedFardo?.label).toBe("FARDO 20X500 GR");
+    expect(deriveSaleUnit(parsedFardo?.label, undefined, "AMENDOIM BRANCO PACHA").unit).toBe("FD");
   });
 });

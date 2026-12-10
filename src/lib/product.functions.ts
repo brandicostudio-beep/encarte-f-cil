@@ -277,7 +277,7 @@ export const extractCategoryProducts = createServerFn({ method: "POST" })
             if (parsedDetails?.tipo) {
               finalPackType = parsedDetails.tipo;
             }
-            const derived = deriveSaleUnit(finalPackaging, prod.unit, prod.name);
+            const derived = deriveSaleUnit(finalPackaging, undefined, prod.name);
             finalUnit = derived.unit;
           }
         }
