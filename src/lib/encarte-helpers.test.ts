@@ -6,6 +6,7 @@ import {
   loadSavedLastValuesMap,
   VALIDADE_LAST_VALUES_STORAGE_KEY,
 } from "./encarte-helpers";
+import { parsePackaging, deriveSaleUnit } from "./parse-product";
 import type { EncarteProduct } from "@/types/encarte";
 
 function makeProduct(overrides: Partial<EncarteProduct>): EncarteProduct {
@@ -166,5 +167,15 @@ describe("mergeValiditySiteRefresh", () => {
     ]);
     const mapAfter = loadSavedLastValuesMap();
     expect(mapAfter["19444"]?.price).toBe("6,99");
+  });
+
+  it("reconhece '(PACOTE 1) 1X900 GR' do site como PACOTE e deriva unidade PCT", () => {
+    const parsed = parsePackaging("(PACOTE 1) 1X900 GR");
+    expect(parsed).not.toBeNull();
+    expect(parsed?.tipo).toBe("PACOTE");
+    expect(parsed?.label).toBe("PACOTE 1X900 GR");
+
+    const derived = deriveSaleUnit(parsed?.label, undefined, "MARIOLA CRISTALIZADA FARDIN");
+    expect(derived.unit).toBe("PCT");
   });
 });

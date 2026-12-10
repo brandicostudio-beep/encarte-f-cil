@@ -949,21 +949,26 @@ function EncarteApp() {
 
   const packagingEnrichedCodesRef = useRef<Set<string>>(new Set());
 
-  // Completa automaticamente a embalagem (e unidade se ainda não confirmada) consultando o site Cescom para códigos sem embalagem
+  // Completa automaticamente a embalagem (e tipo PACOTE/CAIXA/FARDO/DISPLAY quando vier só "1X...") consultando o site Cescom
   useEffect(() => {
     if (typeof window === "undefined" || products.length === 0) return;
-    const missing = products.filter((p) => {
+    const hasExplicitPackType = (pack?: string) =>
+      Boolean(pack && /\b(UNIDADE|PACOTE|CAIXA|FARDO|DISPLAY)\b/i.test(pack));
+
+    const toEnrich = products.filter((p) => {
       const cleanCode = String(p.code || "").split("-")[0].trim();
+      const missingPack = !p.packaging || !p.packaging.trim();
+      const missingType = !hasExplicitPackType(p.packaging) && !p.unitConfirmed;
       return (
         cleanCode.length >= 2 &&
-        (!p.packaging || !p.packaging.trim()) &&
+        (missingPack || missingType) &&
         !packagingEnrichedCodesRef.current.has(cleanCode)
       );
     });
-    if (missing.length === 0) return;
+    if (toEnrich.length === 0) return;
 
     const uniqueCodes = Array.from(
-      new Set(missing.map((p) => String(p.code || "").split("-")[0].trim()))
+      new Set(toEnrich.map((p) => String(p.code || "").split("-")[0].trim()))
     );
     uniqueCodes.forEach((c) => packagingEnrichedCodesRef.current.add(c));
 
@@ -976,12 +981,10 @@ function EncarteApp() {
         while (cursor < uniqueCodes.length && !cancelled) {
           const code = uniqueCodes[cursor++];
           const masterPack = lookupMasterPackaging(code);
-          if (masterPack) {
-            const parsedMaster = parsePackaging(masterPack);
-            if (parsedMaster) {
-              results.set(code, parsedMaster);
-              continue;
-            }
+          const parsedMaster = masterPack ? parsePackaging(masterPack) : null;
+          if (parsedMaster && parsedMaster.tipo) {
+            results.set(code, parsedMaster);
+            continue;
           }
           try {
             const res = await fetch(`/api/cescom-product?code=${encodeURIComponent(code)}`, {
@@ -989,12 +992,16 @@ function EncarteApp() {
             });
             const data = await res.json().catch(() => null);
             const rawPack = data?.ok ? String(data?.product?.packaging || "").trim() : "";
-            if (rawPack) {
-              const parsed = parsePackaging(rawPack);
-              if (parsed) results.set(code, parsed);
+            const parsedOnline = rawPack ? parsePackaging(rawPack) : null;
+            if (parsedOnline) {
+              results.set(code, parsedOnline);
+              continue;
             }
           } catch {
             /* ignora erro momentâneo */
+          }
+          if (parsedMaster) {
+            results.set(code, parsedMaster);
           }
         }
       });
@@ -1004,10 +1011,13 @@ function EncarteApp() {
       setProducts((prev) => {
         let changed = false;
         const next = prev.map((p) => {
-          if (p.packaging && p.packaging.trim()) return p;
           const cleanCode = String(p.code || "").split("-")[0].trim();
           const parsed = results.get(cleanCode);
           if (!parsed) return p;
+          const missingPack = !p.packaging || !p.packaging.trim();
+          const canUpgradeType = !hasExplicitPackType(p.packaging) && Boolean(parsed.tipo);
+          if (!missingPack && !canUpgradeType) return p;
+
           changed = true;
           const derived = deriveSaleUnit(parsed.label, undefined, p.name);
           const nextUnit = p.unitConfirmed ? p.unit : derived.unit;
