@@ -96,7 +96,10 @@ export const ReviewTable: React.FC<ReviewTableProps> = ({
 
   // Tratar avaliação de estoque (ex: somas como 80+53 ou número simples como 11 -> 11 CX)
   const handleStockBlur = (id: string, rawVal: string, unit?: string) => {
-    const evaluated = formatStockWithUnit(rawVal, unit);
+    let evaluated = formatStockWithUnit(rawVal, unit);
+    if (unit && unit !== "UND" && /\bUND\b/i.test(evaluated)) {
+      evaluated = syncStockUnitWithSaleUnit(evaluated, unit);
+    }
     if (onStockChange) {
       onStockChange(id, evaluated);
     } else {

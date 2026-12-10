@@ -417,35 +417,45 @@ function EncarteApp() {
       if (savedProds) {
         const parsed = JSON.parse(savedProds);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          const sanitized: EncarteProduct[] = parsed.map((p, idx) => ({
-            id: p?.id || `p-${Date.now()}-${idx}`,
-            code: String(p?.code ?? p?.codigo ?? idx + 1),
-            name: String(p?.name ?? p?.nome ?? p?.descricao ?? "PRODUTO SEM NOME"),
-            packaging: String(p?.packaging ?? p?.embalagem ?? ""),
-            packagingType: p?.packagingType || "",
-            packagingQuantity: p?.packagingQuantity || "",
-            packagingUnit: p?.packagingUnit || "",
-            packagingWeight: p?.packagingWeight || "",
-            validity: String(p?.validity ?? p?.validade ?? ""),
-            price:
-              p?.price !== undefined && p?.price !== null
-                ? String(p.price)
-                : p?.preco !== undefined && p?.preco !== null
-                ? String(p.preco)
-                : "",
-            unit: deriveSaleUnit(
+          const sanitized: EncarteProduct[] = parsed.map((p, idx) => {
+            const resolvedUnit = deriveSaleUnit(
               String(p?.packaging ?? p?.embalagem ?? ""),
               p?.unit || p?.unidade,
               String(p?.name ?? p?.nome ?? p?.descricao ?? ""),
               p?.unitConfirmed
-            ).unit,
-            unitConfirmed: Boolean(p?.unitConfirmed),
-            stock: String(p?.stock ?? p?.estoque ?? ""),
-            badge: p?.badge || p?.selo || "nenhum",
-            image: String(p?.image ?? p?.foto ?? p?.imageUrl ?? ""),
-            included: p?.included !== undefined ? Boolean(p.included) : true,
-            productUrl: p?.productUrl || "",
-          }));
+            ).unit;
+            const rawStock = String(p?.stock ?? p?.estoque ?? "");
+            const syncedStock =
+              rawStock && resolvedUnit && resolvedUnit !== "UND" && /\bUND\b/i.test(rawStock)
+                ? syncStockUnitWithSaleUnit(rawStock, resolvedUnit)
+                : rawStock;
+            return {
+              id: p?.id || `p-${Date.now()}-${idx}`,
+              code: String(p?.code ?? p?.codigo ?? idx + 1),
+              name: String(p?.name ?? p?.nome ?? p?.descricao ?? "PRODUTO SEM NOME"),
+              packaging: String(p?.packaging ?? p?.embalagem ?? ""),
+              packagingType: p?.packagingType || "",
+              packagingQuantity: p?.packagingQuantity || "",
+              packagingUnit: p?.packagingUnit || "",
+              packagingWeight: p?.packagingWeight || "",
+              validity: String(p?.validity ?? p?.validade ?? ""),
+              price:
+                p?.price !== undefined && p?.price !== null
+                  ? String(p.price)
+                  : p?.preco !== undefined && p?.preco !== null
+                  ? String(p.preco)
+                  : "",
+              unit: resolvedUnit,
+              unitConfirmed: Boolean(p?.unitConfirmed),
+              stock: syncedStock,
+              badge: p?.badge || p?.selo || "nenhum",
+              image: String(p?.image ?? p?.foto ?? p?.imageUrl ?? ""),
+              included: p?.included !== undefined ? Boolean(p.included) : true,
+              productUrl: p?.productUrl || "",
+              lastPriceUpdate: p?.lastPriceUpdate,
+              lastStockUpdate: p?.lastStockUpdate,
+            };
+          });
 
           setProducts(sanitized);
 
@@ -1021,10 +1031,12 @@ function EncarteApp() {
           changed = true;
           const derived = deriveSaleUnit(parsed.label, undefined, p.name);
           const nextUnit = p.unitConfirmed ? p.unit : derived.unit;
-          const nextStock =
-            !p.unitConfirmed && p.stock
-              ? syncStockUnitWithSaleUnit(p.stock, derived.unit)
-              : p.stock;
+          const shouldSyncStock =
+            Boolean(p.stock) &&
+            (!p.unitConfirmed || (nextUnit !== "UND" && /\bUND\b/i.test(p.stock || "")));
+          const nextStock = shouldSyncStock
+            ? syncStockUnitWithSaleUnit(p.stock, nextUnit)
+            : p.stock;
           return {
             ...p,
             packaging: parsed.label,
@@ -1286,7 +1298,16 @@ function EncarteApp() {
   };
 
   const handleUpdateSingleProduct = (updatedProd: EncarteProduct) => {
-    const list = products.map((p) => (p.id === updatedProd.id ? updatedProd : p));
+    const list = products.map((p) => {
+      if (p.id !== updatedProd.id) return p;
+      const syncedStock =
+        updatedProd.stock &&
+        updatedProd.unit &&
+        (p.unit !== updatedProd.unit || (updatedProd.unit !== "UND" && /\bUND\b/i.test(updatedProd.stock)))
+          ? syncStockUnitWithSaleUnit(updatedProd.stock, updatedProd.unit)
+          : updatedProd.stock;
+      return { ...updatedProd, stock: syncedStock };
+    });
     updateProductsState(list);
   };
 

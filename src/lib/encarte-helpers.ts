@@ -1,5 +1,5 @@
 import type { EncarteProduct } from "@/types/encarte";
-import { formatPrice } from "./parse-product";
+import { formatPrice, syncStockUnitWithSaleUnit } from "./parse-product";
 
 /**
  * Verifica se uma data no formato dd/mm/aaaa ou aaaa-mm-dd está vencida em relação ao dia de hoje.
@@ -828,11 +828,18 @@ export function applySavedLastValuesFallback(
     }
 
     restoredCount++;
+    const nextUnit = canRestoreUnit && saved.unit ? saved.unit : p.unit;
+    const rawNextStock = missingStock ? saved.stock! : p.stock;
+    const nextStock =
+      rawNextStock && nextUnit && nextUnit !== "UND" && /\bUND\b/i.test(rawNextStock)
+        ? syncStockUnitWithSaleUnit(rawNextStock, nextUnit)
+        : rawNextStock;
+
     return {
       ...p,
       price: missingPrice ? saved.price! : p.price,
-      stock: missingStock ? saved.stock! : p.stock,
-      unit: canRestoreUnit && saved.unit ? saved.unit : p.unit,
+      stock: nextStock,
+      unit: nextUnit,
       unitConfirmed: saved.unitConfirmed ?? p.unitConfirmed,
       badge: p.badge === "nenhum" && saved.badge ? saved.badge : p.badge,
       lastPriceUpdate: missingPrice ? saved.updatedAt : p.lastPriceUpdate,
