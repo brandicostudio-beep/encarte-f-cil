@@ -146,7 +146,7 @@ export const ReviewTable: React.FC<ReviewTableProps> = ({
     }
   };
 
-  // Tecla Enter no estoque: salva/avalia e salta automaticamente para o próximo estoque
+  // Tecla Enter no estoque: salva/avalia e salta automaticamente para o Preço do próximo produto
   const handleStockKeyDown = (
     e: React.KeyboardEvent<HTMLInputElement>,
     currentIndex: number,
@@ -156,20 +156,20 @@ export const ReviewTable: React.FC<ReviewTableProps> = ({
       e.preventDefault();
       handleStockBlur(products[currentIndex].id, e.currentTarget.value, unit);
 
-      // Salta para o próximo estoque
+      // Salta para o campo de Preço do próximo produto
       for (let i = currentIndex + 1; i < products.length; i++) {
         const nextProd = products[i];
-        const el = stockInputRefs.current.get(nextProd.id);
+        const el = priceInputRefs.current.get(nextProd.id);
         if (el) {
           el.focus();
           el.select();
           return;
         }
       }
-      // Se não encontrou depois, busca do início
+      // Se chegou no último produto, volta para o Preço do primeiro
       for (let i = 0; i < currentIndex; i++) {
         const prevProd = products[i];
-        const el = stockInputRefs.current.get(prevProd.id);
+        const el = priceInputRefs.current.get(prevProd.id);
         if (el) {
           el.focus();
           el.select();
@@ -179,36 +179,21 @@ export const ReviewTable: React.FC<ReviewTableProps> = ({
     }
   };
 
-  // Tecla Enter no preço: salva e salta automaticamente para o próximo produto sem preço
+  // Tecla Enter no preço: salva e salta automaticamente para o Estoque da mesma linha
   const handlePriceKeyDown = (
     e: React.KeyboardEvent<HTMLInputElement>,
     currentIndex: number
   ) => {
     if (e.key === "Enter") {
       e.preventDefault();
-      // Procurar próximo produto sem preço a partir do índice atual
-      for (let i = currentIndex + 1; i < products.length; i++) {
-        const nextProd = products[i];
-        if (!nextProd?.price || String(nextProd.price).trim() === "") {
-          const el = priceInputRefs.current.get(nextProd.id);
-          if (el) {
-            el.focus();
-            el.select();
-            return;
-          }
-        }
-      }
-      // Se não encontrou depois, busca do início
-      for (let i = 0; i < currentIndex; i++) {
-        const prevProd = products[i];
-        if (!prevProd?.price || String(prevProd.price).trim() === "") {
-          const el = priceInputRefs.current.get(prevProd.id);
-          if (el) {
-            el.focus();
-            el.select();
-            return;
-          }
-        }
+      const currentProd = products[currentIndex];
+      if (!currentProd) return;
+      handlePriceBlur(currentProd.id, e.currentTarget.value);
+
+      const stockEl = stockInputRefs.current.get(currentProd.id);
+      if (stockEl) {
+        stockEl.focus();
+        stockEl.select();
       }
     }
   };
@@ -237,6 +222,9 @@ export const ReviewTable: React.FC<ReviewTableProps> = ({
                 Embalagem
               </th>
               <th scope="col" className="p-3 w-36">
+                Preço de Venda (R$)
+              </th>
+              <th scope="col" className="p-3 w-36">
                 <div className="flex items-center gap-1">
                   <span>Estoque</span>
                   <span
@@ -249,9 +237,6 @@ export const ReviewTable: React.FC<ReviewTableProps> = ({
               </th>
               <th scope="col" className="p-3 w-28">
                 Validade
-              </th>
-              <th scope="col" className="p-3 w-36">
-                Preço de Venda (R$)
               </th>
               <th scope="col" className="p-3 w-20 text-center">
                 Ações
@@ -518,7 +503,63 @@ export const ReviewTable: React.FC<ReviewTableProps> = ({
                     </div>
                   </td>
 
-                  {/* Edição Rápida de Estoque (como é o de preço) */}
+                  {/* Entrada de Preço com Rótulo e Navegação Enter -> Estoque */}
+                  <td className="p-3 align-middle">
+                    <div className="relative">
+                      <label htmlFor={`price-${p.id}`} className="sr-only">
+                        Preço de venda para {p.name}
+                      </label>
+                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 font-bold text-xs text-neutral-500 pointer-events-none">
+                        R$
+                      </span>
+                      <input
+                        id={`price-${p.id}`}
+                        ref={(el) => {
+                          if (el) priceInputRefs.current.set(p.id, el);
+                          else priceInputRefs.current.delete(p.id);
+                        }}
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="0,00"
+                        value={p.price || ""}
+                        onChange={(e) => onPriceChange(p.id, e.target.value)}
+                        onBlur={(e) => handlePriceBlur(p.id, e.target.value)}
+                        onKeyDown={(e) => handlePriceKeyDown(e, idx)}
+                        className={`w-full min-h-[44px] pl-8 pr-16 text-xs font-mono font-bold rounded-lg border transition-colors focus:outline-hidden focus:ring-2 ${
+                          !hasPrice
+                            ? "bg-amber-50/80 border-amber-400 text-amber-950 placeholder:text-amber-500 focus:ring-amber-500"
+                            : "bg-white border-neutral-300 text-neutral-900 focus:ring-red-600 focus:border-red-600"
+                        }`}
+                      />
+                      <select
+                        aria-label={`Unidade de venda para ${p.name}`}
+                        value={unitCheck.unit}
+                        onChange={(e) => {
+                          const newU = e.target.value;
+                          if (onUnitChange) {
+                            onUnitChange(p.id, newU);
+                          } else {
+                            onEditProduct({
+                              ...p,
+                              unit: newU,
+                              unitConfirmed: true,
+                              stock: p.stock ? syncStockUnitWithSaleUnit(p.stock, newU) : p.stock,
+                            });
+                          }
+                        }}
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 font-mono font-bold text-[10px] text-neutral-800 uppercase bg-neutral-100 hover:bg-neutral-200 border border-neutral-300 rounded px-1.5 py-1 cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-red-600 transition-colors shadow-2xs"
+                        title="Alterar unidade de medida (UND, CX, PCT, FD, DISP)"
+                      >
+                        {SALE_UNITS.map((u) => (
+                          <option key={u.value} value={u.value}>
+                            {u.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </td>
+
+                  {/* Edição Rápida de Estoque com Navegação Enter -> Preço da próxima linha */}
                   <td className="p-3 align-middle">
                     <div className="relative">
                       <label htmlFor={`stock-${p.id}`} className="sr-only">
@@ -602,62 +643,6 @@ export const ReviewTable: React.FC<ReviewTableProps> = ({
                           {urgency.badgeText}
                         </span>
                       )}
-                    </div>
-                  </td>
-
-                  {/* Entrada de Preço com Rótulo e Navegação Enter */}
-                  <td className="p-3 align-middle">
-                    <div className="relative">
-                      <label htmlFor={`price-${p.id}`} className="sr-only">
-                        Preço de venda para {p.name}
-                      </label>
-                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 font-bold text-xs text-neutral-500 pointer-events-none">
-                        R$
-                      </span>
-                      <input
-                        id={`price-${p.id}`}
-                        ref={(el) => {
-                          if (el) priceInputRefs.current.set(p.id, el);
-                          else priceInputRefs.current.delete(p.id);
-                        }}
-                        type="text"
-                        inputMode="decimal"
-                        placeholder="0,00"
-                        value={p.price || ""}
-                        onChange={(e) => onPriceChange(p.id, e.target.value)}
-                        onBlur={(e) => handlePriceBlur(p.id, e.target.value)}
-                        onKeyDown={(e) => handlePriceKeyDown(e, idx)}
-                        className={`w-full min-h-[44px] pl-8 pr-16 text-xs font-mono font-bold rounded-lg border transition-colors focus:outline-hidden focus:ring-2 ${
-                          !hasPrice
-                            ? "bg-amber-50/80 border-amber-400 text-amber-950 placeholder:text-amber-500 focus:ring-amber-500"
-                            : "bg-white border-neutral-300 text-neutral-900 focus:ring-red-600 focus:border-red-600"
-                        }`}
-                      />
-                      <select
-                        aria-label={`Unidade de venda para ${p.name}`}
-                        value={unitCheck.unit}
-                        onChange={(e) => {
-                          const newU = e.target.value;
-                          if (onUnitChange) {
-                            onUnitChange(p.id, newU);
-                          } else {
-                            onEditProduct({
-                              ...p,
-                              unit: newU,
-                              unitConfirmed: true,
-                              stock: p.stock ? syncStockUnitWithSaleUnit(p.stock, newU) : p.stock,
-                            });
-                          }
-                        }}
-                        className="absolute right-1.5 top-1/2 -translate-y-1/2 font-mono font-bold text-[10px] text-neutral-800 uppercase bg-neutral-100 hover:bg-neutral-200 border border-neutral-300 rounded px-1.5 py-1 cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-red-600 transition-colors shadow-2xs"
-                        title="Alterar unidade de medida (UND, CX, PCT, FD, DISP)"
-                      >
-                        {SALE_UNITS.map((u) => (
-                          <option key={u.value} value={u.value}>
-                            {u.label}
-                          </option>
-                        ))}
-                      </select>
                     </div>
                   </td>
 
