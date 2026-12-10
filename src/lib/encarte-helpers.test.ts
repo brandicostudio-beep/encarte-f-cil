@@ -4,6 +4,7 @@ import {
   saveProductsLastValues,
   applySavedLastValuesFallback,
   loadSavedLastValuesMap,
+  formatStandardHeaderPackaging,
   VALIDADE_LAST_VALUES_STORAGE_KEY,
 } from "./encarte-helpers";
 import { parsePackaging, deriveSaleUnit, syncStockUnitWithSaleUnit } from "./parse-product";
@@ -201,5 +202,11 @@ describe("mergeValiditySiteRefresh", () => {
     expect(syncStockUnitWithSaleUnit("6 UND", "PCT")).toBe("6 PCT");
     expect(syncStockUnitWithSaleUnit("4 UND", "FD")).toBe("4 FD");
     expect(syncStockUnitWithSaleUnit("10 UND", "CX")).toBe("10 CX");
+
+    expect(formatStandardHeaderPackaging("1X900 GR", "PCT")).toBe("PACOTE 1X900 GR");
+    expect(formatStandardHeaderPackaging("1X30 UNID", "DISP")).toBe("DISPLAY 1X30 UNID");
+    expect(formatStandardHeaderPackaging("20X500 GR", "FD")).toBe("FARDO 20X500 GR");
+    expect(formatStandardHeaderPackaging("1X25 GR", "UND")).toBe("UNIDADE 1X25 GR");
+    expect(formatStandardHeaderPackaging("10X5X180 GR", "CX")).toBe("CAIXA 10X5X180 GR");
   });
 });

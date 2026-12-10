@@ -6,6 +6,7 @@ import { Package } from "lucide-react";
 import { calculateOpticalScale } from "@/lib/image-normalizer";
 import { deriveSaleUnit, syncStockUnitWithSaleUnit } from "@/lib/parse-product";
 import { lookupMasterPackaging } from "@/lib/cescom-master-catalog";
+import { formatStandardHeaderPackaging } from "@/lib/encarte-helpers";
 
 interface ProductCardA4Props {
   product: EncarteProduct;
@@ -41,9 +42,9 @@ export const ProductCardA4: React.FC<ProductCardA4Props> = ({
       ? syncStockUnitWithSaleUnit(String(product.stock), saleUnit)
       : String(product?.stock || "");
 
-  // Código e embalagem em texto único (ex: "23396 · PACOTE 1X24 UNID")
+  // Código e embalagem em texto único padronizado (ex: "25810 · PACOTE 1X900 GR")
   const fallbackA4Pack = !product?.packaging && product?.code ? lookupMasterPackaging(String(product.code).split("-")[0].trim()) : "";
-  const effectiveA4Pack = product?.packaging || fallbackA4Pack;
+  const effectiveA4Pack = formatStandardHeaderPackaging(product?.packaging || fallbackA4Pack, saleUnit);
   const codePackagingText = effectiveA4Pack
     ? `${product?.code || "---"} · ${effectiveA4Pack}`
     : product?.code || "---";

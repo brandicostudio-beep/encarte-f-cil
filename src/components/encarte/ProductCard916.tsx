@@ -6,7 +6,7 @@ import type {
   ProductCustomStyle,
   CampaignGlobalStyle,
 } from "@/types/encarte";
-import { isDateExpired } from "@/lib/encarte-helpers";
+import { isDateExpired, formatStandardHeaderPackaging } from "@/lib/encarte-helpers";
 import { BADGE_LABELS } from "@/types/encarte";
 import { deriveSaleUnit, syncStockUnitWithSaleUnit } from "@/lib/parse-product";
 import { lookupMasterPackaging } from "@/lib/cescom-master-catalog";
@@ -147,11 +147,13 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
     return "text-center justify-center";
   };
 
-  // 1. Linha de Código e Embalagem ("CÓDIGO - EMBALAGEM")
+  // 1. Linha de Código e Embalagem padronizada ("CÓDIGO - TIPO GRAMATURA")
   const codeText = product?.code ? String(product.code).trim() : "";
   const rawPack = product?.packaging ? String(product.packaging).trim() : "";
   const fallbackPack = !rawPack && codeText ? lookupMasterPackaging(codeText.split("-")[0].trim()) : "";
-  const packagingText = (rawPack || fallbackPack).toUpperCase();
+  const effectiveRawPack = rawPack || fallbackPack;
+  const unitLabel = deriveSaleUnit(effectiveRawPack, product?.unit, product?.name, product?.unitConfirmed).unit;
+  const packagingText = formatStandardHeaderPackaging(effectiveRawPack, unitLabel);
 
   let headerLine = "";
   if (codeText && packagingText) {
@@ -224,8 +226,7 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
     unitFontSize = isCompact ? 16 : 18;
   }
 
-  // 4. Unidade de venda derivada da primeira palavra da embalagem (ex: CX, PCT, UND, FD, DISP)
-  const unitLabel = deriveSaleUnit(product?.packaging, product?.unit, product?.name, product?.unitConfirmed).unit;
+  // 4. Ajuste tipográfico da pílula para unidades longas (ex: DISP)
   if (unitLabel.length >= 4) {
     defaultPriceFontSize = Math.max(28, defaultPriceFontSize - 3);
   }

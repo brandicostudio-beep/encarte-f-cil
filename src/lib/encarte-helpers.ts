@@ -849,3 +849,48 @@ export function applySavedLastValuesFallback(
 
   return { products: updated, restoredCount };
 }
+
+const UNIT_TO_PACKAGING_WORD: Record<string, string> = {
+  UND: "UNIDADE",
+  UN: "UNIDADE",
+  UNID: "UNIDADE",
+  PCT: "PACOTE",
+  DISP: "DISPLAY",
+  FD: "FARDO",
+  CX: "CAIXA",
+  BLD: "BALDE",
+  BDJ: "BANDEJA",
+  SCH: "SACHE",
+  PT: "POTE",
+  GF: "GARRAFA",
+  LT: "LATA",
+};
+
+/**
+ * Garante padrão único no cabeçalho dos cards:
+ * `{TIPO} {GRAMATURA}` (ex.: "PACOTE 1X900 GR", "DISPLAY 1X30 UNID", "UNIDADE 1X25 GR").
+ */
+export function formatStandardHeaderPackaging(
+  packaging?: string | null,
+  unitLabel?: string | null
+): string {
+  const cleanPack = String(packaging || "").replace(/\s+/g, " ").trim().toUpperCase();
+  const cleanUnit = String(unitLabel || "").trim().toUpperCase();
+  const typeWord = UNIT_TO_PACKAGING_WORD[cleanUnit] || "";
+
+  if (!cleanPack) {
+    return typeWord;
+  }
+
+  const strippedPack = cleanPack
+    .replace(/^(?:UNIDADE|PACOTE|DISPLAY|FARDO|CAIXA|BALDE|BANDEJA|SACH[EÊ]|POTE|GARRAFA|LATA)\b\s*/i, "")
+    .trim();
+
+  if (typeWord && strippedPack) {
+    return `${typeWord} ${strippedPack}`;
+  }
+  if (typeWord && !strippedPack) {
+    return typeWord;
+  }
+  return cleanPack;
+}
