@@ -168,7 +168,7 @@ export const StoryPage916: React.FC<StoryPage916Props> = ({
         crossOrigin="anonymous"
       />
 
-      {/* 2. ÁREA DOS PRODUTOS (x 46 a 1057 e y 661 a 1862) com margem interna de 24 px e fundo cinza claro #F2F2F2 */}
+      {/* 2. ÁREA DOS PRODUTOS (Tabela branca única limpa com divisórias finas) */}
       <div
         data-testid="product-white-area"
         className="absolute rounded-[36px] overflow-hidden flex flex-col justify-center z-10 bg-[#F2F2F2] p-[24px]"
@@ -178,7 +178,9 @@ export const StoryPage916: React.FC<StoryPage916Props> = ({
           width: `${widthPct}%`,
           height: `${heightPct}%`,
           boxSizing: "border-box",
-          backgroundColor: "#E4E6EB",
+          backgroundColor: "#FFFFFF",
+          border: "2px solid rgba(255, 255, 255, 0.92)",
+          boxShadow: "0 18px 45px rgba(0, 0, 0, 0.55)",
         }}
       >
         {/* Aviso discreto caso tenha sido ajustado automaticamente para 8 produtos para manter tamanhos mínimos */}
@@ -225,7 +227,7 @@ export const StoryPage916: React.FC<StoryPage916Props> = ({
                 <div
                   key={prod.id || `${pageNumber}-${colIdx}`}
                   style={{ width: gridStyles.cardWidthStyle }}
-                  className="h-full flex items-center justify-center"
+                  className="h-full min-h-0 overflow-hidden flex items-center justify-center"
                 >
                   <ProductCard916
                     product={prod}
@@ -271,7 +273,7 @@ export const StoryPage916: React.FC<StoryPage916Props> = ({
                     {row.map((prod, colIdx) => (
                       <div
                         key={prod.id || `${pageNumber}-${rowIdx * numCols + colIdx}`}
-                        className="w-full h-full flex items-center justify-center"
+                        className="w-full h-full min-h-0 overflow-hidden flex items-center justify-center"
                       >
                         <ProductCard916
                           product={prod}

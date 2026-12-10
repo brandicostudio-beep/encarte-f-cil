@@ -282,9 +282,8 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
 
   const isCustomized = Boolean(cs.isCustomized || Object.keys(cs).length > 0);
 
-  // Dimensões dinâmicas do bloco da foto e altura mínima do nome (prioriza destaque máximo para foto sem cortar nem sobrepor texto)
-  const photoWidthPx = isCompact ? 148 : 182;
-  const photoMinHeightPx = isCompact ? 132 : 166;
+  // Dimensões dinâmicas fixas e idênticas para todos os boxes (tamanho máximo dentro do limite do box sem esticar nem cortar)
+  const photoBoxSizePx = isCompact ? 132 : 165;
   const nameBoxHeight = isCompact
     ? "min-h-[32px]"
     : nameText.length <= 24
@@ -580,12 +579,14 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
           data-element-type="image"
           onClick={(e) => handleSubElementClick("image", e)}
           style={{
-            width: `${photoWidthPx}px`,
-            minWidth: `${photoWidthPx}px`,
-            maxWidth: `${photoWidthPx}px`,
-            minHeight: `${photoMinHeightPx}px`,
+            width: `${photoBoxSizePx}px`,
+            minWidth: `${photoBoxSizePx}px`,
+            maxWidth: `${photoBoxSizePx}px`,
+            height: `${photoBoxSizePx}px`,
+            minHeight: `${photoBoxSizePx}px`,
+            maxHeight: `${photoBoxSizePx}px`,
           }}
-          className={`self-stretch bg-transparent flex items-center justify-center p-0.5 shrink-0 overflow-hidden relative ${getSubElementActiveClasses("image")}`}
+          className={`bg-transparent flex items-center justify-center p-0.5 shrink-0 overflow-hidden relative ${getSubElementActiveClasses("image")}`}
         >
           {effectiveImage ? (
             <img
