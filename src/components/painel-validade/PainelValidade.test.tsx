@@ -1495,7 +1495,7 @@ describe("Painel de Validade (Visualização Interna do Gestor e Comprador)", ()
     expect(htmlMulti).toContain("JOAO SILVA");
     expect(htmlMulti).toContain("3M: 84 / 63 / 238");
     expect(htmlMulti).toContain("Nec:");
-    expect(htmlMulti).toContain("Acelerar");
+    expect(htmlMulti).not.toContain("Acelerar");
     expect(htmlMulti).toContain("CRÍTICO / QUEIMA");
     expect(htmlMulti).toContain("VENDA IRREGULAR");
     expect(htmlMulti).toContain("14298");

@@ -111,9 +111,7 @@ export function buildPainelValidadePrintHtml({
         : lote.estoque <= 0
         ? `<span class="muted">—</span>`
         : `Atu: <strong>${formatRitmoBR(m.ritmoAtualDia)}</strong>/d<br/>Nec: <strong>${formatRitmoBR(lote.ritmoNecessarioDia)}</strong>/d${
-            mult && mult > 1.05
-              ? `<br/><span class="tag-mult">Acelerar ${String(mult).replace(".", ",")}x</span>`
-              : sobraUn === 0
+            sobraUn === 0
               ? `<br/><span class="ok-sub">No ritmo</span>`
               : ""
           }`;
