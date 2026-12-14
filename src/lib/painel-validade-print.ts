@@ -30,7 +30,7 @@ export function buildPainelValidadePrintHtml({
   lotes,
   snapshotName,
   referenceDate,
-  modoMedia = "fechada_3m",
+  modoMedia = "ponderada_atual",
   encartePrices,
 }: PrintPainelValidadeParams): string {
   const issuedAt = new Date().toLocaleString("pt-BR", {
@@ -342,7 +342,7 @@ export function buildPainelValidadePrintHtml({
       <div class="header-meta">
         ${snapshotName ? `Arquivo: <strong>${escapeHtml(snapshotName)}</strong>` : "Relatório Ativo"}
         ${refFormatted ? ` • Ref.: <strong>${escapeHtml(refFormatted)}</strong>` : ""}
-        • Ritmo: <strong>${modoMedia === "ponderada_atual" ? "Ponderada c/ Mês Atual" : "Média 3M Fechados"}</strong>
+        • Ritmo: <strong>${modoMedia === "ponderada_atual" ? "Incluindo este mês" : "Só 3 meses anteriores"}</strong>
       </div>
     </div>
     <div class="header-meta right">

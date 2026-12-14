@@ -60,7 +60,7 @@ const DEFAULT_FILTERS: ValidadeFilterParams = {
   comprador: "todos",
   ordenacao: "critico_primeiro",
   ocultarSemEstoque: true,
-  modoMedia: "fechada_3m",
+  modoMedia: "ponderada_atual",
 };
 
 export function PainelValidadeWorkspace({
@@ -534,7 +534,7 @@ export function PainelValidadeWorkspace({
                           lotes: lotesToPrint,
                           snapshotName: snapshot?.nome || snapshot?.arquivoOrigem,
                           referenceDate: snapshot?.dataReferencia,
-                          modoMedia: filters.modoMedia ?? "fechada_3m",
+                          modoMedia: filters.modoMedia ?? "ponderada_atual",
                           encartePrices: encarteInfo.priceByCode,
                         });
                       }}
@@ -561,27 +561,29 @@ export function PainelValidadeWorkspace({
                   >
                     <button
                       type="button"
-                      onClick={() => handleUpdateFilters({ ...filters, modoMedia: "fechada_3m" })}
-                      className={`px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer ${
-                        (filters.modoMedia ?? "fechada_3m") === "fechada_3m"
-                          ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-                          : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
-                      }`}
-                    >
-                      Média 3M Fechados
-                    </button>
-                    <button
-                      type="button"
                       onClick={() =>
                         handleUpdateFilters({ ...filters, modoMedia: "ponderada_atual" })
                       }
+                      title="Considera os 3 meses anteriores + as vendas proporcionais deste mês"
                       className={`px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer ${
-                        filters.modoMedia === "ponderada_atual"
+                        (filters.modoMedia ?? "ponderada_atual") === "ponderada_atual"
                           ? "bg-blue-600 text-white"
                           : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
                       }`}
                     >
-                      Ponderada c/ Mês Atual
+                      Incluindo este mês
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleUpdateFilters({ ...filters, modoMedia: "fechada_3m" })}
+                      title="Olha apenas os 3 meses fechados anteriores, ignorando o mês atual"
+                      className={`px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer ${
+                        filters.modoMedia === "fechada_3m"
+                          ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                          : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+                      }`}
+                    >
+                      Só 3 meses anteriores
                     </button>
                   </div>
                 </div>
@@ -613,7 +615,7 @@ export function PainelValidadeWorkspace({
                     <PainelValidadeCard
                       key={lote.id}
                       lote={lote}
-                      modoMedia={filters.modoMedia ?? "fechada_3m"}
+                      modoMedia={filters.modoMedia ?? "ponderada_atual"}
                       onClick={() => setSelectedLote(lote)}
                       onToggleEncarte={handleToggleEncarte}
                       isSelectedForPrint={selectedForPrintIds.has(lote.id)}
@@ -634,7 +636,7 @@ export function PainelValidadeWorkspace({
                           lotes: [l],
                           snapshotName: snapshot?.nome || snapshot?.arquivoOrigem,
                           referenceDate: snapshot?.dataReferencia,
-                          modoMedia: filters.modoMedia ?? "fechada_3m",
+                          modoMedia: filters.modoMedia ?? "ponderada_atual",
                           encartePrices: encarteInfo.priceByCode,
                         });
                       }}
@@ -669,7 +671,7 @@ export function PainelValidadeWorkspace({
             lotes: [l],
             snapshotName: snapshot?.nome || snapshot?.arquivoOrigem,
             referenceDate: snapshot?.dataReferencia,
-            modoMedia: filters.modoMedia ?? "fechada_3m",
+            modoMedia: filters.modoMedia ?? "ponderada_atual",
             encartePrices: encarteInfo.priceByCode,
           });
         }}
