@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Zap,
   Eye,
+  Printer,
 } from "lucide-react";
 import {
   gerarExplicacaoSobraLinha,
@@ -23,6 +24,9 @@ interface PainelValidadeCardProps {
   onOpenDetail?: (lote: ValidadeLoteCalculado) => void;
   onClick?: () => void;
   onToggleEncarte?: (lote: ValidadeLoteCalculado) => void;
+  isSelectedForPrint?: boolean;
+  onTogglePrintSelect?: (lote: ValidadeLoteCalculado) => void;
+  onPrintSingle?: (lote: ValidadeLoteCalculado) => void;
 }
 
 export const PainelValidadeCard: React.FC<PainelValidadeCardProps> = ({
@@ -31,6 +35,9 @@ export const PainelValidadeCard: React.FC<PainelValidadeCardProps> = ({
   onOpenDetail,
   onClick,
   onToggleEncarte,
+  isSelectedForPrint = false,
+  onTogglePrintSelect,
+  onPrintSingle,
 }) => {
   const motivoLinha = gerarExplicacaoSobraLinha(lote);
   const metricasModo = getMetricasPorModo(lote, modoMedia);
@@ -92,7 +99,9 @@ export const PainelValidadeCard: React.FC<PainelValidadeCardProps> = ({
         }
       }}
       className={`rounded-2xl border bg-white p-4 shadow-xs hover:shadow-md transition-all cursor-pointer text-left flex flex-col justify-between gap-3 group ${
-        isSemEstoque
+        isSelectedForPrint
+          ? "ring-2 ring-blue-500 border-blue-400"
+          : isSemEstoque
           ? "border-neutral-200 bg-neutral-50/50 opacity-90"
           : lote.isVencido
           ? "border-red-900/50 bg-red-50/20"
@@ -106,6 +115,25 @@ export const PainelValidadeCard: React.FC<PainelValidadeCardProps> = ({
       {/* 1. TOPO: CÓDIGO, PREÇO, STATUS E BOTÃO ENCARTE */}
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2 flex-wrap">
+          {onTogglePrintSelect && (
+            <label
+              onClick={(e) => e.stopPropagation()}
+              className="inline-flex items-center justify-center cursor-pointer"
+              title={
+                isSelectedForPrint
+                  ? "Remover da seleção para impressão"
+                  : "Selecionar produto para impressão"
+              }
+            >
+              <input
+                type="checkbox"
+                checked={isSelectedForPrint}
+                onChange={() => onTogglePrintSelect(lote)}
+                aria-label={`Selecionar ${lote.codprod} para impressão`}
+                className="h-4 w-4 rounded border-neutral-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+              />
+            </label>
+          )}
           {/* Código do produto */}
           <span className="font-mono font-bold text-sm bg-neutral-100 dark:bg-slate-800 text-neutral-800 dark:text-neutral-200 px-2.5 py-0.5 rounded-md border border-neutral-200 dark:border-slate-700">
             {lote.codprod}
@@ -310,7 +338,7 @@ export const PainelValidadeCard: React.FC<PainelValidadeCardProps> = ({
               </p>
             </div>
 
-            {/* 5. RODAPÉ DO CARD: BOTÃO SIMPLES PARA ABRIR DETALHES */}
+            {/* 5. RODAPÉ DO CARD: BOTÃO SIMPLES PARA ABRIR DETALHES E IMPRIMIR */}
             <div className="flex items-center justify-between pt-2.5 border-t border-neutral-100 dark:border-slate-800 text-xs sm:text-sm">
               <div className="inline-flex items-center gap-2 font-bold text-neutral-700 dark:text-neutral-300 group-hover:text-red-700 dark:group-hover:text-red-400 transition-colors">
                 <span className="h-7 w-7 rounded-lg bg-neutral-100 dark:bg-slate-800 group-hover:bg-red-700 group-hover:text-white flex items-center justify-center transition-all shadow-2xs">
@@ -319,7 +347,24 @@ export const PainelValidadeCard: React.FC<PainelValidadeCardProps> = ({
                 <span>Ver detalhes</span>
               </div>
 
-              <ChevronRight className="h-4 w-4 text-neutral-400 group-hover:text-neutral-800 dark:group-hover:text-white" />
+              <div className="flex items-center gap-1.5">
+                {onPrintSingle && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onPrintSingle(lote);
+                    }}
+                    title="Imprimir ficha deste produto"
+                    aria-label={`Imprimir produto ${lote.codprod}`}
+                    className="h-7 px-2 rounded-lg border border-neutral-200 dark:border-slate-700 bg-neutral-50 hover:bg-neutral-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-neutral-600 dark:text-neutral-300 inline-flex items-center gap-1 text-xs font-medium transition-colors cursor-pointer"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    <span>Imprimir</span>
+                  </button>
+                )}
+                <ChevronRight className="h-4 w-4 text-neutral-400 group-hover:text-neutral-800 dark:group-hover:text-white" />
+              </div>
             </div>
     </div>
   );

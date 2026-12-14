@@ -26,6 +26,7 @@ import {
   Zap,
   ChevronDown,
   ChevronUp,
+  Printer,
 } from "lucide-react";
 import {
   gerarDiagnosticoSobraCompleto,
@@ -40,6 +41,7 @@ export interface PainelValidadeItemDetailContentProps {
   lote: ValidadeLoteCalculado;
   onToggleEncarte?: (lote: ValidadeLoteCalculado) => void;
   onOpenEncarteEditor?: () => void;
+  onPrintLote?: (lote: ValidadeLoteCalculado) => void;
   defaultShowAdvanced?: boolean;
 }
 
@@ -47,6 +49,7 @@ export const PainelValidadeItemDetailContent: React.FC<PainelValidadeItemDetailC
   lote,
   onToggleEncarte,
   onOpenEncarteEditor,
+  onPrintLote,
   defaultShowAdvanced = false,
 }) => {
   const [showAdvanced, setShowAdvanced] = React.useState(defaultShowAdvanced);
@@ -100,6 +103,17 @@ export const PainelValidadeItemDetailContent: React.FC<PainelValidadeItemDetailC
                   >
                     <Zap className="h-3 w-3 text-yellow-400" />
                     + Adicionar ao Encarte
+                  </button>
+                )}
+                {onPrintLote && (
+                  <button
+                    type="button"
+                    onClick={() => onPrintLote(lote)}
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-semibold border border-neutral-300 bg-white hover:bg-neutral-100 text-neutral-700 transition-colors cursor-pointer"
+                    title="Imprimir ficha deste produto"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    Imprimir
                   </button>
                 )}
               </div>
@@ -764,6 +778,7 @@ export interface PainelValidadeItemDetailModalProps {
   onClose?: () => void;
   onToggleEncarte?: (lote: ValidadeLoteCalculado) => void;
   onOpenEncarteEditor?: () => void;
+  onPrintLote?: (lote: ValidadeLoteCalculado) => void;
 }
 
 export const PainelValidadeItemDetailModal: React.FC<PainelValidadeItemDetailModalProps> = ({
@@ -773,6 +788,7 @@ export const PainelValidadeItemDetailModal: React.FC<PainelValidadeItemDetailMod
   onClose,
   onToggleEncarte,
   onOpenEncarteEditor,
+  onPrintLote,
 }) => {
   if (!lote) return null;
 
@@ -788,6 +804,7 @@ export const PainelValidadeItemDetailModal: React.FC<PainelValidadeItemDetailMod
           lote={lote}
           onToggleEncarte={onToggleEncarte}
           onOpenEncarteEditor={onOpenEncarteEditor}
+          onPrintLote={onPrintLote}
         />
       </DialogContent>
     </Dialog>

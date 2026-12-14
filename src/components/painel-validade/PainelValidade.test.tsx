@@ -22,6 +22,7 @@ import {
   gerarExplicacaoSobraLinha,
   gerarDiagnosticoSobraCompleto,
 } from "@/lib/painel-validade-analytics";
+import { buildPainelValidadePrintHtml } from "@/lib/painel-validade-print";
 import type { ValidadeLoteCalculado, ValidadeLoteRaw, ValidadeSnapshot } from "@/types/painel-validade";
 
 describe("Painel de Validade (Visualização Interna do Gestor e Comprador)", () => {
@@ -1427,5 +1428,132 @@ describe("Painel de Validade (Visualização Interna do Gestor e Comprador)", ()
     });
     expect(filtradosApenasSemEstoque).toHaveLength(1);
     expect(filtradosApenasSemEstoque[0].codprod).toBe("102");
+  });
+
+  it("buildPainelValidadePrintHtml: gera layout A4 organizado com múltiplos ou 1 produto e preço do encarte", () => {
+    const baseLote: ValidadeLoteCalculado = {
+      id: "26380_21_12_2026_0",
+      codprod: "26380",
+      descricao: "BATATA PALHA NA MESA EXTRA FINA",
+      embalagem: "1X90 GR",
+      dtval: "21/12/2026",
+      dtvalDate: new Date("2026-12-21"),
+      diasParaVencer: 20,
+      isVencido: false,
+      isSemEstoque: false,
+      estoque: 593,
+      precoVenda: 4.73,
+      valorEmRisco: 2804.89,
+      vendaMesAtual: 0,
+      vendaM1: 238,
+      vendaM2: 63,
+      vendaM3: 84,
+      mediaMensalFechada: 128.3,
+      isSemVenda: false,
+      ritmoAtualDia: 4.28,
+      ritmoNecessarioDia: 29.65,
+      escoaTempoPercent: 14.4,
+      sobraPrevistaUnidades: 507,
+      coberturaMeses: 4.6,
+      giroMesPercent: 21.6,
+      ritmoMesStatus: "lento",
+      vendaIrregular: true,
+      faixaVencimento: "8_a_30d",
+      faixaEscoaTempo: "vai_sobrar",
+      faixaGiroMes: "medio",
+      faixaCobertura: "2_a_6_meses",
+      noEncarte: true,
+      codcomprador: "10",
+      nomeComprador: "JOAO SILVA",
+    };
+
+    const lote2: ValidadeLoteCalculado = {
+      ...baseLote,
+      id: "14298_31_12_2026_0",
+      codprod: "14298",
+      descricao: "OLEO COMPOSTO SINHA",
+      embalagem: "1X250 ML",
+      precoVenda: 9.9,
+      sobraPrevistaUnidades: 0,
+      noEncarte: false,
+    };
+
+    const encartePrices = new Map<string, number>([["26380", 2.0]]);
+
+    const htmlMulti = buildPainelValidadePrintHtml({
+      lotes: [baseLote, lote2],
+      snapshotName: "VALIDADE_DEZEMBRO.csv",
+      referenceDate: "14/12/2026",
+      modoMedia: "fechada_3m",
+      encartePrices,
+    });
+
+    expect(htmlMulti).toContain("@page");
+    expect(htmlMulti).toContain("A4");
+    expect(htmlMulti).toContain("26380");
+    expect(htmlMulti).toContain("BATATA PALHA NA MESA EXTRA FINA");
+    expect(htmlMulti).toContain("14298");
+    expect(htmlMulti).toContain("OLEO COMPOSTO SINHA");
+    expect(htmlMulti).toContain("2,00"); // Preço no encarte
+    expect(htmlMulti).toContain("4,73"); // Preço Winthor
+    expect(htmlMulti).toContain("VALIDADE_DEZEMBRO.csv");
+
+    const htmlSingle = buildPainelValidadePrintHtml({
+      lotes: [baseLote],
+      encartePrices,
+    });
+    expect(htmlSingle).toContain("Itens: <strong>1</strong>");
+    expect(htmlSingle).toContain("26380");
+  });
+
+  it("PainelValidadeCard: renderiza checkbox de seleção e botão de impressão individual quando habilitados", () => {
+    const mockLote: ValidadeLoteCalculado = {
+      id: "26380_21_12_2026_0",
+      codprod: "26380",
+      descricao: "BATATA PALHA NA MESA EXTRA FINA",
+      embalagem: "1X90 GR",
+      dtval: "21/12/2026",
+      dtvalDate: new Date("2026-12-21"),
+      diasParaVencer: 20,
+      isVencido: false,
+      isSemEstoque: false,
+      estoque: 165,
+      precoVenda: 4.73,
+      valorEmRisco: 780.45,
+      vendaMesAtual: 10,
+      vendaM1: 100,
+      vendaM2: 80,
+      vendaM3: 90,
+      mediaMensalFechada: 90,
+      isSemVenda: false,
+      ritmoAtualDia: 3,
+      ritmoNecessarioDia: 8.25,
+      escoaTempoPercent: 36,
+      sobraPrevistaUnidades: 105,
+      coberturaMeses: 1.8,
+      giroMesPercent: 54.5,
+      ritmoMesStatus: "normal",
+      vendaIrregular: false,
+      faixaVencimento: "8_a_30d",
+      faixaEscoaTempo: "vai_sobrar",
+      faixaGiroMes: "medio",
+      faixaCobertura: "1_a_2_meses",
+      noEncarte: false,
+      codcomprador: "10",
+      nomeComprador: "JOAO",
+    };
+
+    const html = renderToString(
+      <PainelValidadeCard
+        lote={mockLote}
+        isSelectedForPrint={true}
+        onTogglePrintSelect={() => {}}
+        onPrintSingle={() => {}}
+      />
+    );
+    const clean = html.replace(/<!--.*?-->/g, "");
+    expect(clean).toContain('aria-label="Selecionar 26380 para impressão"');
+    expect(clean).toContain('aria-label="Imprimir produto 26380"');
+    expect(clean).toContain("ring-2 ring-blue-500");
   });
 });

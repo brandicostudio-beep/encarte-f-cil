@@ -9,6 +9,9 @@ import {
   CheckCircle2,
   X,
   Zap,
+  Printer,
+  CheckSquare,
+  Square,
 } from "lucide-react";
 import type {
   ValidadeFilterParams,
@@ -25,7 +28,9 @@ import {
   syncLastEncarteData,
   addLoteToEncarte,
   removeLoteFromEncarte,
+  getActiveEncarteInfo,
 } from "@/lib/painel-validade-storage";
+import { printPainelValidadeLotes } from "@/lib/painel-validade-print";
 import {
   filtrarLotes,
   calcularContadoresAlertas,
@@ -71,6 +76,7 @@ export function PainelValidadeWorkspace({
 
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [selectedLote, setSelectedLote] = useState<ValidadeLoteCalculado | null>(null);
+  const [selectedForPrintIds, setSelectedForPrintIds] = useState<Set<string>>(() => new Set());
   const [toastNotice, setToastNotice] = useState<{
     show: boolean;
     message: string;
@@ -480,6 +486,74 @@ export function PainelValidadeWorkspace({
                 </span>
 
                 <div className="flex items-center gap-2 flex-wrap">
+                  <div className="inline-flex items-center gap-1.5">
+                    {selectedForPrintIds.size < lotesFiltrados.length ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedForPrintIds(new Set(lotesFiltrados.map((l) => l.id)));
+                        }}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+                        title="Selecionar todos os produtos filtrados para impressão"
+                      >
+                        <CheckSquare className="h-3.5 w-3.5 text-blue-600" />
+                        <span>Selecionar todos</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedForPrintIds(new Set())}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+                        title="Desmarcar todos os produtos selecionados"
+                      >
+                        <Square className="h-3.5 w-3.5 text-slate-500" />
+                        <span>Desmarcar todos</span>
+                      </button>
+                    )}
+
+                    {selectedForPrintIds.size > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedForPrintIds(new Set())}
+                        className="px-2 py-1.5 rounded-xl text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                        title="Limpar seleção para impressão"
+                      >
+                        Limpar ({selectedForPrintIds.size})
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const selected = lotesFiltrados.filter((l) =>
+                          selectedForPrintIds.has(l.id)
+                        );
+                        const lotesToPrint = selected.length > 0 ? selected : lotesFiltrados;
+                        const encarteInfo = getActiveEncarteInfo();
+                        printPainelValidadeLotes({
+                          lotes: lotesToPrint,
+                          snapshotName: snapshot?.nome || snapshot?.arquivoOrigem,
+                          referenceDate: snapshot?.dataReferencia,
+                          modoMedia: filters.modoMedia ?? "fechada_3m",
+                          encartePrices: encarteInfo.priceByCode,
+                        });
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-blue-600 dark:hover:bg-blue-500 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                      title={
+                        selectedForPrintIds.size > 0
+                          ? `Imprimir ${selectedForPrintIds.size} produto(s) selecionado(s)`
+                          : `Imprimir todos os ${lotesFiltrados.length} produtos filtrados`
+                      }
+                    >
+                      <Printer className="h-3.5 w-3.5" />
+                      <span>
+                        {selectedForPrintIds.size > 0
+                          ? `Imprimir Selecionados (${selectedForPrintIds.size})`
+                          : `Imprimir Lista (${lotesFiltrados.length})`}
+                      </span>
+                    </button>
+                  </div>
+
                   <div
                     className="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-0.5 text-xs"
                     role="group"
@@ -542,6 +616,28 @@ export function PainelValidadeWorkspace({
                       modoMedia={filters.modoMedia ?? "fechada_3m"}
                       onClick={() => setSelectedLote(lote)}
                       onToggleEncarte={handleToggleEncarte}
+                      isSelectedForPrint={selectedForPrintIds.has(lote.id)}
+                      onTogglePrintSelect={(l) => {
+                        setSelectedForPrintIds((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(l.id)) {
+                            next.delete(l.id);
+                          } else {
+                            next.add(l.id);
+                          }
+                          return next;
+                        });
+                      }}
+                      onPrintSingle={(l) => {
+                        const encarteInfo = getActiveEncarteInfo();
+                        printPainelValidadeLotes({
+                          lotes: [l],
+                          snapshotName: snapshot?.nome || snapshot?.arquivoOrigem,
+                          referenceDate: snapshot?.dataReferencia,
+                          modoMedia: filters.modoMedia ?? "fechada_3m",
+                          encartePrices: encarteInfo.priceByCode,
+                        });
+                      }}
                     />
                   ))}
                 </div>
@@ -566,6 +662,16 @@ export function PainelValidadeWorkspace({
         onToggleEncarte={handleToggleEncarte}
         onOpenEncarteEditor={() => {
           if (typeof window !== "undefined") window.location.href = "/";
+        }}
+        onPrintLote={(l) => {
+          const encarteInfo = getActiveEncarteInfo();
+          printPainelValidadeLotes({
+            lotes: [l],
+            snapshotName: snapshot?.nome || snapshot?.arquivoOrigem,
+            referenceDate: snapshot?.dataReferencia,
+            modoMedia: filters.modoMedia ?? "fechada_3m",
+            encartePrices: encarteInfo.priceByCode,
+          });
         }}
       />
 
