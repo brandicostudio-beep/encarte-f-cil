@@ -41,9 +41,16 @@ export function buildPainelValidadePrintHtml({
     minute: "2-digit",
   });
 
-  const refFormatted = referenceDate
-    ? new Date(referenceDate).toLocaleDateString("pt-BR")
-    : "";
+  const refDt = referenceDate ? new Date(referenceDate) : new Date();
+  const safeRefDt = Number.isNaN(refDt.getTime()) ? new Date() : refDt;
+  const refFormatted = referenceDate ? safeRefDt.toLocaleDateString("pt-BR") : "";
+
+  const MONTH_SHORT = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+  const mIdx = safeRefDt.getMonth();
+  const m1Name = MONTH_SHORT[(mIdx + 11) % 12];
+  const m2Name = MONTH_SHORT[(mIdx + 10) % 12];
+  const m3Name = MONTH_SHORT[(mIdx + 9) % 12];
+  const prev3MonthsLabel = `${m3Name}/${m2Name}/${m1Name}`;
 
   let totalEstoqueLivre = 0;
   let totalSobraUn = 0;
@@ -62,20 +69,23 @@ export function buildPainelValidadePrintHtml({
       totalSobraUn += Math.max(0, m.sobraPrevistaUnidades);
       totalValorSobra += Math.max(0, m.sobraPrevistaUnidades) * (effectivePrice || 0);
 
+      const diasAbs = Math.abs(lote.diasParaVencer);
       const diasLabel = lote.isVencido
-        ? `Vencido (${Math.abs(lote.diasParaVencer)}d)`
-        : `${lote.diasParaVencer}d`;
+        ? `Venceu há ${diasAbs} ${diasAbs === 1 ? "dia" : "dias"}`
+        : lote.diasParaVencer === 0
+        ? "Vence hoje"
+        : `Faltam ${lote.diasParaVencer} ${lote.diasParaVencer === 1 ? "dia" : "dias"}`;
 
       const estoqueInfo =
         (lote.qtreserv ?? 0) > 0
-          ? `<strong>${lote.estoque} un</strong><br/><span class="muted">WMS: ${lote.estoqueFisico ?? lote.qtdisp_wms ?? lote.estoque} | Res: ${lote.qtreserv}</span>`
+          ? `<strong>${lote.estoque} un</strong><br/><span class="muted nowrap">Físico: ${lote.estoqueFisico ?? lote.qtdisp_wms ?? lote.estoque} | Res: ${lote.qtreserv}</span>`
           : `<strong>${lote.estoque} un</strong>`;
 
       const precoInfo =
         encPrice && encPrice > 0
           ? `<strong>${formatarPrecoBR(encPrice)}</strong> <span class="tag-encarte">ENCARTE</span>${
               lote.precoVenda > 0 && Math.abs(lote.precoVenda - encPrice) > 0.001
-                ? `<br/><span class="muted">Winthor: ${formatarPrecoBR(lote.precoVenda)}</span>`
+                ? `<br/><span class="muted">Tabela: ${formatarPrecoBR(lote.precoVenda)}</span>`
                 : ""
             }`
           : lote.precoVenda > 0
@@ -88,10 +98,10 @@ export function buildPainelValidadePrintHtml({
       const sobraInfo = lote.isTotalmenteReservado
         ? `<span class="muted">Reservado</span>`
         : lote.estoque <= 0
-        ? `<span class="muted">Sem est.</span>`
+        ? `<span class="muted">Sem estoque</span>`
         : sobraUn > 0
-        ? `<strong class="warn">${sobraUn} un</strong><br/><span class="warn-sub">${formatarPrecoBR(valorSobraItem)}</span><br/><span class="muted">${Math.round(m.escoaTempoPercent)}% escoa</span>`
-        : `<strong class="ok">0 un</strong><br/><span class="muted">100% escoa</span>`;
+        ? `<strong class="warn">${sobraUn} un</strong><br/><span class="warn-sub">${formatarPrecoBR(valorSobraItem)}</span><br/><span class="muted">Vende ~${Math.round(m.escoaTempoPercent)}%</span>`
+        : `<strong class="ok">0 un</strong><br/><span class="muted">Vende 100%</span>`;
 
       const compradorLabel = lote.nomeComprador
         ? escapeHtml(lote.nomeComprador)
@@ -110,9 +120,9 @@ export function buildPainelValidadePrintHtml({
         ? `<span class="warn">Vencido</span>`
         : lote.estoque <= 0
         ? `<span class="muted">—</span>`
-        : `Atu: <strong>${formatRitmoBR(m.ritmoAtualDia)}</strong>/d<br/>Nec: <strong>${formatRitmoBR(lote.ritmoNecessarioDia)}</strong>/d${
+        : `Venda/dia: <strong>${formatRitmoBR(m.ritmoAtualDia)}</strong><br/>Meta/dia: <strong>${formatRitmoBR(lote.ritmoNecessarioDia)}</strong>${
             sobraUn === 0
-              ? `<br/><span class="ok-sub">No ritmo</span>`
+              ? `<br/><span class="ok-sub">Dentro da meta</span>`
               : ""
           }`;
 
@@ -125,17 +135,18 @@ export function buildPainelValidadePrintHtml({
         : "";
 
       const statusTag = lote.noEncarte ? `<span class="badge">NO ENCARTE</span>` : "";
+      const tagsHtml = [statusTag, acaoBadge].filter(Boolean).join(" ");
 
       return `
         <tr>
           <td class="center mono">${idx + 1}</td>
           <td class="mono bold nowrap">${escapeHtml(lote.codprod)}</td>
           <td>
-            <div class="prod-name">${escapeHtml(lote.descricao)} ${statusTag}</div>
+            <div class="prod-name">${escapeHtml(lote.descricao)}</div>
             <div class="muted">
-              ${escapeHtml(lote.embalagem || "")}${compradorLabel ? ` • <strong>Comp.:</strong> ${compradorLabel}` : ""}
+              ${escapeHtml(lote.embalagem || "")}${compradorLabel ? ` • <strong>Comprador:</strong> ${compradorLabel}` : ""}
             </div>
-            ${acaoBadge ? `<div class="tags-row">${acaoBadge}</div>` : ""}
+            ${tagsHtml ? `<div class="tags-row">${tagsHtml}</div>` : ""}
           </td>
           <td class="center mono nowrap">
             <strong>${escapeHtml(lote.dtval)}</strong><br/>
@@ -143,10 +154,10 @@ export function buildPainelValidadePrintHtml({
           </td>
           <td class="right mono">${estoqueInfo}</td>
           <td class="right mono">
-            <div>Mês: <strong>${lote.vendaMesAtual}</strong> • Méd: <strong>${formatRitmoBR(m.mediaMensal).replace("/mês", "")}</strong></div>
-            <div class="muted nowrap">3M: ${lote.vendaM3} / ${lote.vendaM2} / ${lote.vendaM1}</div>
+            <div>Este mês: <strong>${lote.vendaMesAtual}</strong> • Média: <strong>${formatRitmoBR(m.mediaMensal).replace("/mês", "")}</strong>/mês</div>
+            <div class="muted nowrap">${prev3MonthsLabel}: ${lote.vendaM3} / ${lote.vendaM2} / ${lote.vendaM1}</div>
           </td>
-          <td class="right mono">${ritmoInfo}</td>
+          <td class="right mono nowrap">${ritmoInfo}</td>
           <td class="right mono">${sobraInfo}</td>
           <td class="right mono nowrap">${precoInfo}</td>
           <td class="notes-col"></td>
@@ -353,19 +364,23 @@ export function buildPainelValidadePrintHtml({
     <div class="summary-box">Valor Sobra Estimado: <strong>${formatarPrecoBR(totalValorSobra)}</strong></div>
   </div>
 
+  <div class="muted" style="margin-bottom: 6px;">
+    <strong>Como ler:</strong> <strong>Estoque Livre</strong> = disponível para venda (descontando reservas) • <strong>Ritmo Diário</strong> = venda atual por dia vs. meta diária para zerar antes de vencer • <strong>Sobra Prevista</strong> = estimativa do que não será vendido até a validade.
+  </div>
+
   <table>
     <thead>
       <tr>
-        <th style="width: 3%;" class="center">#</th>
-        <th style="width: 5.5%;">Cód.</th>
-        <th style="width: 23.5%;">Produto / Comprador</th>
+        <th style="width: 2.5%;" class="center">#</th>
+        <th style="width: 5%;">Cód.</th>
+        <th style="width: 23.5%;">Produto e Comprador</th>
         <th style="width: 8.5%;" class="center">Validade</th>
-        <th style="width: 8.5%;" class="right">Estoque</th>
-        <th style="width: 13.5%;" class="right">Vendas (Mês / 3M)</th>
-        <th style="width: 10%;" class="right">Ritmo (un/d)</th>
+        <th style="width: 10%;" class="right">Estoque Livre</th>
+        <th style="width: 14.5%;" class="right">Histórico de Vendas</th>
+        <th style="width: 10.5%;" class="right">Ritmo Diário</th>
         <th style="width: 10%;" class="right">Sobra Prevista</th>
-        <th style="width: 9%;" class="right">Preço</th>
-        <th style="width: 8.5%;">Anotação</th>
+        <th style="width: 8.5%;" class="right">Preço</th>
+        <th style="width: 7%;">Anotação</th>
       </tr>
     </thead>
     <tbody>
