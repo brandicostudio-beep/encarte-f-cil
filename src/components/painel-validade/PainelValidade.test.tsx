@@ -1489,9 +1489,15 @@ describe("Painel de Validade (Visualização Interna do Gestor e Comprador)", ()
     });
 
     expect(htmlMulti).toContain("@page");
-    expect(htmlMulti).toContain("A4");
+    expect(htmlMulti).toContain("A4 landscape");
     expect(htmlMulti).toContain("26380");
     expect(htmlMulti).toContain("BATATA PALHA NA MESA EXTRA FINA");
+    expect(htmlMulti).toContain("JOAO SILVA");
+    expect(htmlMulti).toContain("3M: 84 / 63 / 238");
+    expect(htmlMulti).toContain("Nec:");
+    expect(htmlMulti).toContain("Acelerar");
+    expect(htmlMulti).toContain("CRÍTICO / QUEIMA");
+    expect(htmlMulti).toContain("VENDA IRREGULAR");
     expect(htmlMulti).toContain("14298");
     expect(htmlMulti).toContain("OLEO COMPOSTO SINHA");
     expect(htmlMulti).toContain("2,00"); // Preço no encarte

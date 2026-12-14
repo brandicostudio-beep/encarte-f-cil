@@ -82,35 +82,79 @@ export function buildPainelValidadePrintHtml({
           ? `<strong>${formatarPrecoBR(lote.precoVenda)}</strong>`
           : `<span class="muted">—</span>`;
 
+      const sobraUn = Math.max(0, Math.round(m.sobraPrevistaUnidades));
+      const valorSobraItem = sobraUn * (effectivePrice || 0);
+
       const sobraInfo = lote.isTotalmenteReservado
         ? `<span class="muted">Reservado</span>`
         : lote.estoque <= 0
         ? `<span class="muted">Sem est.</span>`
-        : m.sobraPrevistaUnidades > 0
-        ? `<strong class="warn">${Math.round(m.sobraPrevistaUnidades)} un</strong><br/><span class="muted">${Math.round(m.escoaTempoPercent)}% escoa</span>`
+        : sobraUn > 0
+        ? `<strong class="warn">${sobraUn} un</strong><br/><span class="warn-sub">${formatarPrecoBR(valorSobraItem)}</span><br/><span class="muted">${Math.round(m.escoaTempoPercent)}% escoa</span>`
         : `<strong class="ok">0 un</strong><br/><span class="muted">100% escoa</span>`;
+
+      const compradorLabel = lote.nomeComprador
+        ? escapeHtml(lote.nomeComprador)
+        : lote.codcomprador
+        ? `Cód. ${escapeHtml(lote.codcomprador)}`
+        : "";
+
+      const mult =
+        m.ritmoAtualDia > 0 && lote.ritmoNecessarioDia > m.ritmoAtualDia
+          ? Math.round((lote.ritmoNecessarioDia / m.ritmoAtualDia) * 10) / 10
+          : lote.multiplicadorEsforco && lote.multiplicadorEsforco > 1
+          ? lote.multiplicadorEsforco
+          : null;
+
+      const ritmoInfo = lote.isVencido
+        ? `<span class="warn">Vencido</span>`
+        : lote.estoque <= 0
+        ? `<span class="muted">—</span>`
+        : `Atu: <strong>${formatRitmoBR(m.ritmoAtualDia)}</strong>/d<br/>Nec: <strong>${formatRitmoBR(lote.ritmoNecessarioDia)}</strong>/d${
+            mult && mult > 1.05
+              ? `<br/><span class="tag-mult">Acelerar ${String(mult).replace(".", ",")}x</span>`
+              : sobraUn === 0
+              ? `<br/><span class="ok-sub">No ritmo</span>`
+              : ""
+          }`;
+
+      const acaoBadge = lote.isVencido
+        ? `<span class="tag-crit">VENCIDO</span>`
+        : lote.nivelEsforco === "critico" || (mult && mult >= 3)
+        ? `<span class="tag-crit">CRÍTICO / QUEIMA</span>`
+        : lote.nivelEsforco === "atencao" || sobraUn > 0
+        ? `<span class="tag-warn">ATENÇÃO</span>`
+        : "";
+
+      const irregularTag = lote.vendaIrregular
+        ? `<span class="tag-irreg">VENDA IRREGULAR</span>`
+        : "";
 
       const statusTag = lote.noEncarte ? `<span class="badge">NO ENCARTE</span>` : "";
 
       return `
         <tr>
           <td class="center mono">${idx + 1}</td>
-          <td class="mono bold">${escapeHtml(lote.codprod)}</td>
+          <td class="mono bold nowrap">${escapeHtml(lote.codprod)}</td>
           <td>
             <div class="prod-name">${escapeHtml(lote.descricao)} ${statusTag}</div>
-            <div class="muted">${escapeHtml(lote.embalagem || "")}${lote.comprador ? ` • Comp.: ${escapeHtml(lote.comprador)}` : ""}</div>
+            <div class="muted">
+              ${escapeHtml(lote.embalagem || "")}${compradorLabel ? ` • <strong>Comp.:</strong> ${compradorLabel}` : ""}
+            </div>
+            ${acaoBadge || irregularTag ? `<div class="tags-row">${acaoBadge} ${irregularTag}</div>` : ""}
           </td>
-          <td class="center mono">
+          <td class="center mono nowrap">
             <strong>${escapeHtml(lote.dtval)}</strong><br/>
             <span class="${lote.isVencido || lote.diasParaVencer <= 7 ? "warn" : "muted"}">${diasLabel}</span>
           </td>
           <td class="right mono">${estoqueInfo}</td>
           <td class="right mono">
-            Mês: <strong>${lote.vendaMesAtual}</strong><br/>
-            <span class="muted">Méd: ${formatRitmoBR(m.mediaMensal).replace("/mês", "")}/mês</span>
+            <div>Mês: <strong>${lote.vendaMesAtual}</strong> • Méd: <strong>${formatRitmoBR(m.mediaMensal).replace("/mês", "")}</strong></div>
+            <div class="muted nowrap">3M: ${lote.vendaM3} / ${lote.vendaM2} / ${lote.vendaM1}</div>
           </td>
+          <td class="right mono">${ritmoInfo}</td>
           <td class="right mono">${sobraInfo}</td>
-          <td class="right mono">${precoInfo}</td>
+          <td class="right mono nowrap">${precoInfo}</td>
           <td class="notes-col"></td>
         </tr>
       `;
@@ -124,8 +168,8 @@ export function buildPainelValidadePrintHtml({
   <title>Acompanhamento de Validade — Impressão</title>
   <style>
     @page {
-      size: A4 portrait;
-      margin: 10mm;
+      size: A4 landscape;
+      margin: 8mm;
     }
     * {
       box-sizing: border-box;
@@ -136,8 +180,8 @@ export function buildPainelValidadePrintHtml({
       background: #ffffff;
       margin: 0;
       padding: 0;
-      font-size: 10.5px;
-      line-height: 1.35;
+      font-size: 9.5px;
+      line-height: 1.3;
     }
     .header {
       display: flex;
@@ -207,35 +251,79 @@ export function buildPainelValidadePrintHtml({
     }
     .center { text-align: center; }
     .right { text-align: right; }
+    .nowrap { white-space: nowrap; }
     .mono { font-family: Consolas, "Courier New", monospace; }
     .bold { font-weight: 700; }
-    .prod-name { font-weight: 700; font-size: 10.5px; color: #111827; }
-    .muted { color: #4b5563; font-size: 9px; }
+    .prod-name { font-weight: 700; font-size: 10px; color: #111827; }
+    .muted { color: #4b5563; font-size: 8.5px; }
     .warn { color: #991b1b; font-weight: 700; }
+    .warn-sub { color: #991b1b; font-size: 8.5px; font-weight: 700; }
     .ok { color: #065f46; font-weight: 700; }
+    .ok-sub { color: #065f46; font-size: 8px; font-weight: 700; }
+    .tags-row { margin-top: 2px; display: flex; gap: 3px; flex-wrap: wrap; }
     .badge {
       display: inline-block;
       border: 1px solid #92400e;
       background: #fef3c7;
       color: #78350f;
-      font-size: 8px;
+      font-size: 7.5px;
       font-weight: 700;
       padding: 0 3px;
       border-radius: 2px;
-      margin-left: 4px;
+      margin-left: 3px;
       vertical-align: middle;
     }
     .tag-encarte {
       display: inline-block;
-      font-size: 7.5px;
+      font-size: 7px;
       font-weight: 700;
       border: 1px solid #065f46;
       padding: 0 2px;
       border-radius: 2px;
       color: #065f46;
     }
+    .tag-mult {
+      display: inline-block;
+      font-size: 7.5px;
+      font-weight: 700;
+      border: 1px solid #991b1b;
+      background: #fef2f2;
+      color: #991b1b;
+      padding: 0 3px;
+      border-radius: 2px;
+      margin-top: 1px;
+    }
+    .tag-crit {
+      display: inline-block;
+      font-size: 7px;
+      font-weight: 700;
+      border: 1px solid #991b1b;
+      background: #fee2e2;
+      color: #991b1b;
+      padding: 0 3px;
+      border-radius: 2px;
+    }
+    .tag-warn {
+      display: inline-block;
+      font-size: 7px;
+      font-weight: 700;
+      border: 1px solid #b45309;
+      background: #fef3c7;
+      color: #92400e;
+      padding: 0 3px;
+      border-radius: 2px;
+    }
+    .tag-irreg {
+      display: inline-block;
+      font-size: 7px;
+      font-weight: 700;
+      border: 1px solid #4b5563;
+      background: #f3f4f6;
+      color: #374151;
+      padding: 0 3px;
+      border-radius: 2px;
+    }
     .notes-col {
-      min-width: 72px;
       background: #ffffff;
     }
     .footer-note {
@@ -274,15 +362,16 @@ export function buildPainelValidadePrintHtml({
   <table>
     <thead>
       <tr>
-        <th style="width: 24px;" class="center">#</th>
-        <th style="width: 52px;">Cód.</th>
-        <th style="width: auto;">Produto / Embalagem</th>
-        <th style="width: 68px;" class="center">Validade</th>
-        <th style="width: 72px;" class="right">Estoque</th>
-        <th style="width: 68px;" class="right">Vendas</th>
-        <th style="width: 64px;" class="right">Sobra</th>
-        <th style="width: 74px;" class="right">Preço</th>
-        <th style="width: 78px;">Anotação</th>
+        <th style="width: 3%;" class="center">#</th>
+        <th style="width: 5.5%;">Cód.</th>
+        <th style="width: 23.5%;">Produto / Comprador</th>
+        <th style="width: 8.5%;" class="center">Validade</th>
+        <th style="width: 8.5%;" class="right">Estoque</th>
+        <th style="width: 13.5%;" class="right">Vendas (Mês / 3M)</th>
+        <th style="width: 10%;" class="right">Ritmo (un/d)</th>
+        <th style="width: 10%;" class="right">Sobra Prevista</th>
+        <th style="width: 9%;" class="right">Preço</th>
+        <th style="width: 8.5%;">Anotação</th>
       </tr>
     </thead>
     <tbody>
