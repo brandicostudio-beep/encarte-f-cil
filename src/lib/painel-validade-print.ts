@@ -124,10 +124,6 @@ export function buildPainelValidadePrintHtml({
         ? `<span class="tag-warn">ATENÇÃO</span>`
         : "";
 
-      const irregularTag = lote.vendaIrregular
-        ? `<span class="tag-irreg">VENDA IRREGULAR</span>`
-        : "";
-
       const statusTag = lote.noEncarte ? `<span class="badge">NO ENCARTE</span>` : "";
 
       return `
@@ -139,7 +135,7 @@ export function buildPainelValidadePrintHtml({
             <div class="muted">
               ${escapeHtml(lote.embalagem || "")}${compradorLabel ? ` • <strong>Comp.:</strong> ${compradorLabel}` : ""}
             </div>
-            ${acaoBadge || irregularTag ? `<div class="tags-row">${acaoBadge} ${irregularTag}</div>` : ""}
+            ${acaoBadge ? `<div class="tags-row">${acaoBadge}</div>` : ""}
           </td>
           <td class="center mono nowrap">
             <strong>${escapeHtml(lote.dtval)}</strong><br/>

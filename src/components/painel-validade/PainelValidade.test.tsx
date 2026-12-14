@@ -1497,7 +1497,7 @@ describe("Painel de Validade (Visualização Interna do Gestor e Comprador)", ()
     expect(htmlMulti).toContain("Nec:");
     expect(htmlMulti).not.toContain("Acelerar");
     expect(htmlMulti).toContain("CRÍTICO / QUEIMA");
-    expect(htmlMulti).toContain("VENDA IRREGULAR");
+    expect(htmlMulti).not.toContain("VENDA IRREGULAR");
     expect(htmlMulti).toContain("14298");
     expect(htmlMulti).toContain("OLEO COMPOSTO SINHA");
     expect(htmlMulti).toContain("2,00"); // Preço no encarte
