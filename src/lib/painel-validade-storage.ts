@@ -299,19 +299,42 @@ export async function syncLastEncarteData(): Promise<ActiveEncarteInfo> {
 }
 
 /**
- * Salva a lista de snapshots no storage local
+ * Salva a lista de snapshots no storage local de forma resiliente contra QuotaExceededError,
+ * garantindo que o snapshot mais recente (índice 0) nunca seja descartado.
  */
 export function saveSnapshotsList(snapshots: ValidadeSnapshot[]): void {
   const storage = getStorage();
   if (!storage) return;
 
-  try {
-    // Mantém no máximo os últimos MAX_SNAPSHOTS
-    const trimmed = snapshots.slice(0, MAX_SNAPSHOTS);
-    storage.setItem(SNAPSHOTS_STORAGE_KEY, JSON.stringify(trimmed));
-  } catch (err) {
-    console.error("Erro ao salvar snapshots de validade:", err);
+  const stripHeavyPhotos = (snap: ValidadeSnapshot): ValidadeSnapshot => ({
+    ...snap,
+    lotes: snap.lotes.map((l) =>
+      l.foto && l.foto.startsWith("data:") && l.foto.length > 4000
+        ? { ...l, foto: undefined }
+        : l
+    ),
+  });
+
+  const initial = snapshots.slice(0, MAX_SNAPSHOTS);
+  // Tenta salvar completo; se estourar a cota do localStorage, remove fotos pesadas dos antigos e reduz histórico
+  const attempts: ValidadeSnapshot[][] = [
+    initial,
+    initial.map((s, idx) => (idx === 0 ? s : stripHeavyPhotos(s))),
+    initial.slice(0, 3).map((s, idx) => (idx === 0 ? s : stripHeavyPhotos(s))),
+    initial.slice(0, 2).map((s, idx) => (idx === 0 ? s : stripHeavyPhotos(s))),
+    initial.slice(0, 1),
+    initial.slice(0, 1).map(stripHeavyPhotos),
+  ];
+
+  for (const candidate of attempts) {
+    try {
+      storage.setItem(SNAPSHOTS_STORAGE_KEY, JSON.stringify(candidate));
+      return;
+    } catch {
+      /* tenta versão mais compacta para garantir que o snapshot atual seja salvo */
+    }
   }
+  console.error("Erro ao salvar snapshots de validade: cota do localStorage excedida.");
 }
 
 /**

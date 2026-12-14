@@ -206,6 +206,9 @@ export function PainelValidadeWorkspace({
   };
 
   const handleImportSuccess = (newSnap: ValidadeSnapshot) => {
+    setActiveSnapshotId(newSnap.id);
+    setSnapshot(newSnap);
+    setSnapshotsList((prev) => [newSnap, ...prev.filter((s) => s.id !== newSnap.id)]);
     reloadData();
     setFilters({ ...DEFAULT_FILTERS });
   };
