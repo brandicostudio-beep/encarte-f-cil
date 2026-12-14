@@ -60,6 +60,7 @@ export interface ActiveEncarteInfo {
   codes: Set<string>;
   photoByCode: Map<string, string>;
   productNameByCode: Map<string, string>;
+  priceByCode?: Map<string, number>;
   sourceEncarteName?: string;
   sourceUpdatedAt?: string;
 }
@@ -151,12 +152,13 @@ export function getActiveEncarteInfo(): ActiveEncarteInfo {
   const codes = new Set<string>();
   const photoByCode = new Map<string, string>();
   const productNameByCode = new Map<string, string>();
+  const priceByCode = new Map<string, number>();
   const excludedCodes = new Set<string>();
   let sourceEncarteName: string | undefined;
   let sourceUpdatedAt: string | undefined;
 
   if (!storage) {
-    return { codes, photoByCode, productNameByCode };
+    return { codes, photoByCode, productNameByCode, priceByCode };
   }
 
   // Carrega códigos explicitamente excluídos pelo usuário
@@ -169,6 +171,7 @@ export function getActiveEncarteInfo(): ActiveEncarteInfo {
     code?: string | number;
     name?: string;
     image?: string;
+    price?: string | number;
     included?: boolean;
   }) => {
     if (!item || !item.code) return;
@@ -205,6 +208,15 @@ export function getActiveEncarteInfo(): ActiveEncarteInfo {
       const nm = item.name.trim();
       if (!productNameByCode.has(clean)) productNameByCode.set(clean, nm);
       if (normalized && !productNameByCode.has(normalized)) productNameByCode.set(normalized, nm);
+    }
+
+    if (item.price !== undefined && item.price !== null) {
+      const rawPriceStr = String(item.price).trim().replace(/\./g, "").replace(",", ".");
+      const parsedPrice = parseFloat(rawPriceStr);
+      if (!Number.isNaN(parsedPrice) && parsedPrice > 0) {
+        if (!priceByCode.has(clean)) priceByCode.set(clean, parsedPrice);
+        if (normalized && !priceByCode.has(normalized)) priceByCode.set(normalized, parsedPrice);
+      }
     }
   };
 
@@ -246,6 +258,7 @@ export function getActiveEncarteInfo(): ActiveEncarteInfo {
     codes,
     photoByCode,
     productNameByCode,
+    priceByCode,
     sourceEncarteName,
     sourceUpdatedAt,
   };

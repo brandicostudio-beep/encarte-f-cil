@@ -31,7 +31,9 @@ import {
   gerarDiagnosticoSobraCompleto,
   formatRitmoBR,
   formatarPrecoBR,
+  normalizeProductCode,
 } from "@/lib/painel-validade-analytics";
+import { getActiveEncarteInfo } from "@/lib/painel-validade-storage";
 import { PainelValidadeProductImage } from "./PainelValidadeProductImage";
 
 export interface PainelValidadeItemDetailContentProps {
@@ -124,14 +126,44 @@ export const PainelValidadeItemDetailContent: React.FC<PainelValidadeItemDetailC
             </h3>
             <p className="text-xs text-neutral-500 mt-1">
               Embalagem: <strong className="text-neutral-700">{lote.embalagem}</strong> • Data de Validade: <strong className="text-neutral-800 font-mono">{lote.dtval}</strong>
-              {lote.precoVenda > 0 && (
-                <>
-                  {" "}• Preço de Venda:{" "}
-                  <strong className="text-emerald-700 font-mono">
-                    {formatarPrecoBR(lote.precoVenda)}
-                  </strong>
-                </>
-              )}
+              {(() => {
+                const info = getActiveEncarteInfo();
+                const norm = normalizeProductCode(lote.codprod);
+                const encartePrice =
+                  info.priceByCode?.get(String(lote.codprod).trim()) ??
+                  (norm ? info.priceByCode?.get(norm) : undefined);
+
+                if (encartePrice && encartePrice > 0) {
+                  return (
+                    <>
+                      {" "}• Preço no Encarte:{" "}
+                      <strong className="text-emerald-700 font-mono">
+                        {formatarPrecoBR(encartePrice)}
+                      </strong>
+                      {lote.precoVenda > 0 && Math.abs(lote.precoVenda - encartePrice) > 0.001 && (
+                        <>
+                          {" "}• Preço Winthor:{" "}
+                          <strong className="text-neutral-600 font-mono">
+                            {formatarPrecoBR(lote.precoVenda)}
+                          </strong>
+                        </>
+                      )}
+                    </>
+                  );
+                }
+
+                if (lote.precoVenda > 0) {
+                  return (
+                    <>
+                      {" "}• Preço de Venda:{" "}
+                      <strong className="text-emerald-700 font-mono">
+                        {formatarPrecoBR(lote.precoVenda)}
+                      </strong>
+                    </>
+                  );
+                }
+                return null;
+              })()}
               {lote.precoTotalPlanilha !== undefined && lote.precoTotalPlanilha > 0 && (
                 <>
                   {" "}• Total Lote WMS:{" "}
