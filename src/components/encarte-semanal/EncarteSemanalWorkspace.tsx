@@ -254,6 +254,10 @@ export const EncarteSemanalWorkspace: React.FC = () => {
   const [retouchModalOpen, setRetouchModalOpen] = useState<boolean>(false);
   const [retouchAutoSelect, setRetouchAutoSelect] = useState<boolean>(false);
   const [isRetouchAiProcessing, setIsRetouchAiProcessing] = useState<boolean>(false);
+  const [preflightDialog, setPreflightDialog] = useState<{
+    mode: "png" | "zip";
+    issues: string[];
+  } | null>(null);
   const [semanalMarqueeBox, setSemanalMarqueeBox] = useState<{
     x: number;
     y: number;
@@ -1752,8 +1756,34 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     setProducts(sampleProducts);
   };
 
+  const collectSemanalPreflightIssues = (
+    pages: Array<{ pageNum: number; slots: Array<EncarteSemanalProduct | null | undefined> }>
+  ): string[] => {
+    const issues: string[] = [];
+    for (const { pageNum, slots } of pages) {
+      let emptyCount = 0;
+      slots.forEach((p, idx) => {
+        if (!p || (!p.code?.trim() && !p.description?.trim() && !p.isPrincipal && !p.image)) {
+          emptyCount += 1;
+          return;
+        }
+        const label = `Pág ${pageNum} · Box ${idx + 1}`;
+        if (!p.image) {
+          issues.push(`${label} (${p.code || "Principal"}): produto sem foto`);
+        }
+        if (!p.description?.trim()) {
+          issues.push(`${label} (${p.code || "Sem código"}): descrição vazia`);
+        }
+      });
+      if (emptyCount > 0) {
+        issues.push(`Pág ${pageNum}: ${emptyCount} box(es) vazio(s)`);
+      }
+    }
+    return issues;
+  };
+
   // Exportação PNG da página atual
-  const handleExportCurrentPng = async () => {
+  const handleExportCurrentPng = async (skipPreflight = false) => {
     // Coleta produtos visíveis nesta página (mantendo exatamente os slots 0 a 19 e produtos principais)
     const slotProducts = gridCells.map((_, idx) => getProductAtSlot(idx));
     const hasAnyProduct = slotProducts.some((p) =>
@@ -1763,6 +1793,14 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     if (!hasAnyProduct) {
       alert("Nenhum produto cadastrado nesta página para exportar.");
       return;
+    }
+
+    if (!skipPreflight) {
+      const issues = collectSemanalPreflightIssues([{ pageNum: currentPage, slots: slotProducts }]);
+      if (issues.length > 0) {
+        setPreflightDialog({ mode: "png", issues });
+        return;
+      }
     }
 
     setIsExporting(true);
@@ -1833,24 +1871,36 @@ export const EncarteSemanalWorkspace: React.FC = () => {
   };
 
   // Exportação ZIP de todas as páginas (respeitando produtos e quantidade de boxes individuais de cada página)
-  const handleExportAllZip = async () => {
+  const handleExportAllZip = async (skipPreflight = false) => {
     const perPageLists: EncarteSemanalProduct[][] = [];
+    const preflightPages: Array<{ pageNum: number; slots: Array<EncarteSemanalProduct | null | undefined> }> = [];
     for (let p = 1; p <= effectiveTotalPages; p++) {
       const pGrid = getSemanalPageGridConfig(gridConfig, p);
       const count = pGrid.itemsPerPage || 20;
       const pageSlots: EncarteSemanalProduct[] = [];
+      const rawSlots: Array<EncarteSemanalProduct | null | undefined> = [];
       for (let s = 0; s < count; s++) {
         const prod = getProductAtSlotForPage(p, s);
+        rawSlots.push(prod);
         if (prod) pageSlots[s] = prod;
       }
       if (pageSlots.some(Boolean)) {
         perPageLists.push(pageSlots);
+        preflightPages.push({ pageNum: p, slots: rawSlots });
       }
     }
 
     if (perPageLists.length === 0) {
       alert("Nenhum produto válido para exportar.");
       return;
+    }
+
+    if (!skipPreflight) {
+      const issues = collectSemanalPreflightIssues(preflightPages);
+      if (issues.length > 0) {
+        setPreflightDialog({ mode: "zip", issues });
+        return;
+      }
     }
 
     setIsExporting(true);
@@ -3894,6 +3944,55 @@ export const EncarteSemanalWorkspace: React.FC = () => {
           />
         );
       })()}
+
+      {/* Pré-Checagem antes de exportar PNG ou ZIP no Semanal */}
+      {preflightDialog && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="ux-origin-pop w-full max-w-md bg-neutral-900 border border-neutral-700 rounded-2xl p-5 shadow-2xl space-y-4 text-white">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
+              <div>
+                <h3 className="text-sm font-bold text-amber-300">
+                  Pré-Checagem antes de Exportar ({preflightDialog.issues.length})
+                </h3>
+                <p className="text-xs text-neutral-400 mt-0.5">
+                  Encontramos alguns boxes com pendências. Deseja revisar antes de gerar o arquivo?
+                </p>
+              </div>
+            </div>
+            <ul className="max-h-52 overflow-y-auto space-y-1.5 bg-neutral-950 border border-neutral-800 rounded-xl p-3 text-xs text-neutral-200">
+              {preflightDialog.issues.map((issue, i) => (
+                <li key={i} className="flex items-start gap-2">
+                  <span className="text-amber-400 font-bold">•</span>
+                  <span>{issue}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setPreflightDialog(null)}
+                className="text-xs border-neutral-700 text-neutral-200 hover:bg-neutral-800"
+              >
+                Voltar e Corrigir
+              </Button>
+              <Button
+                type="button"
+                onClick={() => {
+                  const mode = preflightDialog.mode;
+                  setPreflightDialog(null);
+                  if (mode === "png") void handleExportCurrentPng(true);
+                  else void handleExportAllZip(true);
+                }}
+                className="text-xs bg-amber-500 hover:bg-amber-600 text-neutral-950 font-bold"
+              >
+                Exportar Mesmo Assim
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

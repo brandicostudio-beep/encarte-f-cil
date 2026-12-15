@@ -1643,7 +1643,7 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
             <div className="flex items-center gap-1 border border-neutral-700 rounded bg-neutral-900 px-1.5 py-0.5">
               <span className="text-[10px] text-neutral-400">Painel:</span>
               <select
-                value={currentGlobalStyle.panelTheme || "classic_white"}
+                value={currentGlobalStyle.panelTheme || "graphite_pop"}
                 onChange={(e) => {
                   const nextTheme = e.target.value as
                     | "classic_white"

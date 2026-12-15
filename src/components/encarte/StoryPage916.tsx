@@ -101,6 +101,11 @@ export const StoryPage916: React.FC<StoryPage916Props> = ({
   // Grade e espaçamentos matematicamente calculados para a área de 1012 × 1202 px
   const isThreeCols = effectivePerPage === 12 || effectivePerPage === 9;
   const numCols = isThreeCols ? 3 : 2;
+  // Quando houver 3 a 6 produtos em 2 colunas, amplia os cards usando a grade de 6 por página
+  const displayPerPage: ProductsPerPageOption =
+    numCols === 2 && count >= 3 && count <= 6 && effectivePerPage > 6
+      ? 6
+      : effectivePerPage;
 
   const gridStyles = {
     10: {
@@ -133,7 +138,7 @@ export const StoryPage916: React.FC<StoryPage916Props> = ({
       cardWidthStyle: "calc((100% - 32px) / 3)",
       rowHeightStyle: "calc((100% - 48px) / 4)",
     },
-  }[effectivePerPage] || {
+  }[displayPerPage] || {
     gapX: "20px",
     gapY: "18px",
     cardWidthStyle: "calc((100% - 20px) / 2)",
@@ -170,7 +175,7 @@ export const StoryPage916: React.FC<StoryPage916Props> = ({
 
       {/* 2. ÁREA DOS PRODUTOS (Suporta temas de fundo para destacar os cards) */}
       {(() => {
-        const panelTheme = globalStyle?.panelTheme || "classic_white";
+        const panelTheme = globalStyle?.panelTheme || "graphite_pop";
         const panelBgStyle: React.CSSProperties =
           panelTheme === "graphite_pop"
             ? {
@@ -301,7 +306,7 @@ export const StoryPage916: React.FC<StoryPage916Props> = ({
                           product={prod}
                           index={rowIdx * numCols + colIdx}
                           store={store}
-                          perPage={effectivePerPage}
+                          perPage={displayPerPage}
                           isSelected={isCardSelected(prod.id)}
                           selectedElement={selectedProductId === prod.id ? selectedElement : null}
                           onSelect={(e) => onSelectProduct?.(prod.id, Boolean(e?.shiftKey))}
