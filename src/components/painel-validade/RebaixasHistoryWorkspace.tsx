@@ -294,49 +294,182 @@ export const RebaixasHistoryWorkspace: React.FC<RebaixasHistoryWorkspaceProps> =
         </div>
       </header>
 
-      {/* Conteúdo Principal */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
-        {/* Sub-abas: Consulta Rápida vs Inteligência & Gráficos */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
-            <button
-              type="button"
-              onClick={() => setActiveTab("consulta")}
-              className={`ux-pressable inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-bold cursor-pointer transition-colors ${
-                activeTab === "consulta"
-                  ? "bg-slate-900 dark:bg-amber-500 text-white dark:text-neutral-950 shadow-xs"
-                  : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-              }`}
-            >
-              <Search className="h-4 w-4" />
-              <span>Consulta Rápida</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("inteligencia")}
-              className={`ux-pressable inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-bold cursor-pointer transition-colors ${
-                activeTab === "inteligencia"
-                  ? "bg-slate-900 dark:bg-amber-500 text-white dark:text-neutral-950 shadow-xs"
-                  : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-              }`}
-            >
-              <Activity className="h-4 w-4" />
-              <span>Inteligência & Gráficos</span>
-              <span
-                className={`text-[10px] px-1.5 py-0.5 rounded-full font-extrabold ${
-                  activeTab === "inteligencia"
-                    ? "bg-amber-500/20 text-amber-300 dark:bg-neutral-900/20 dark:text-neutral-950"
-                    : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+      {/* Conteúdo Principal — Layout de Sistema */}
+      <main className="max-w-[1440px] mx-auto px-3 sm:px-5 py-4 space-y-3">
+        {/* Barra de Ferramentas Unificada (Abas + Busca + Filtros + Ações) */}
+        <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs">
+          {/* Linha 1: Navegação de Sub-abas + Status + Ação de Impressão */}
+          <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800/80 p-0.5 rounded-md">
+              <button
+                type="button"
+                onClick={() => setActiveTab("consulta")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-bold cursor-pointer transition-colors ${
+                  activeTab === "consulta"
+                    ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs"
+                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900"
                 }`}
               >
-                Top Reincidentes
-              </span>
-            </button>
+                <Search className="h-3.5 w-3.5 text-amber-500" />
+                <span>Consulta Rápida</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("inteligencia")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-bold cursor-pointer transition-colors ${
+                  activeTab === "inteligencia"
+                    ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs"
+                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900"
+                }`}
+              >
+                <Activity className="h-3.5 w-3.5 text-blue-500" />
+                <span>Inteligência & Gráficos</span>
+              </button>
+            </div>
+
+            {activeTab === "consulta" && (
+              <div className="flex items-center gap-2.5 text-xs">
+                <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+                  {hasExplicitFilter ? (
+                    <>
+                      <strong className="text-slate-900 dark:text-white">{filtered.length}</strong>{" "}
+                      {filtered.length === 1 ? "resultado" : "resultados"}
+                    </>
+                  ) : (
+                    <>
+                      <strong className="text-slate-900 dark:text-white">{filtered.length}</strong>{" "}
+                      {showingActivesOnly ? "ativas" : "recentes"} de{" "}
+                      <strong className="text-slate-700 dark:text-slate-200">{records.length}</strong>
+                    </>
+                  )}
+                </span>
+
+                {filtered.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const labelParts: string[] = [];
+                      if (query.trim()) labelParts.push(`Busca "${query.trim()}"`);
+                      if (statusFilter !== "todas") labelParts.push(statusFilter);
+                      if (yearFilter !== "todos") labelParts.push(yearFilter);
+                      if (dateFrom) labelParts.push(`De ${formatIsoDateBR(dateFrom)}`);
+                      if (dateTo) labelParts.push(`Até ${formatIsoDateBR(dateTo)}`);
+                      handlePrint(
+                        filtered,
+                        labelParts.join(" • ") ||
+                          (showingActivesOnly ? "Rebaixas Ativas Recentes" : "Rebaixas Recentes")
+                      );
+                    }}
+                    className="ux-pressable inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-slate-900 dark:bg-amber-500 text-white dark:text-neutral-950 font-bold text-xs cursor-pointer"
+                    title="Imprimir relatório A4 dos resultados exibidos"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    <span>Imprimir ({filtered.length})</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
+
+          {/* Linha 2 (somente Consulta Rápida): Busca + Filtros em uma linha */}
+          {activeTab === "consulta" && (
+            <div className="px-3 py-2.5 flex flex-wrap items-center gap-2 text-xs">
+              <div className="relative flex-1 min-w-[240px]">
+                <Search className="h-4 w-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Buscar por código ou descrição (ex: 18921, BATATA PALHA)... [/]"
+                  autoFocus
+                  data-testid="input-search-rebaixa-page"
+                  className="w-full h-8 pl-8 pr-7 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs sm:text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery("")}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                    title="Limpar busca"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <div className="inline-flex items-center rounded-md border border-slate-200 dark:border-slate-700 overflow-hidden">
+                {(
+                  [
+                    { id: "todas", label: "Todas" },
+                    { id: "ativas", label: "Ativas" },
+                    { id: "anteriores", label: "Anteriores" },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setStatusFilter(f.id)}
+                    className={`px-2.5 h-8 font-semibold cursor-pointer transition-colors ${
+                      statusFilter === f.id
+                        ? "bg-amber-500 text-neutral-950"
+                        : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              <select
+                value={yearFilter}
+                onChange={(e) => setYearFilter(e.target.value)}
+                aria-label="Filtrar por ano"
+                className="h-8 px-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+              >
+                <option value="todos">Todos os anos</option>
+                {availableYears.map((y) => (
+                  <option key={y} value={y}>
+                    Ano {y}
+                  </option>
+                ))}
+              </select>
+
+              <div className="inline-flex items-center gap-1.5">
+                <input
+                  type="date"
+                  value={dateFrom}
+                  onChange={(e) => setDateFrom(e.target.value)}
+                  aria-label="Data inicial"
+                  className="h-8 px-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-700 dark:text-slate-200"
+                />
+                <span className="text-slate-400">–</span>
+                <input
+                  type="date"
+                  value={dateTo}
+                  onChange={(e) => setDateTo(e.target.value)}
+                  aria-label="Data final"
+                  className="h-8 px-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-700 dark:text-slate-200"
+                />
+                {(dateFrom || dateTo) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDateFrom("");
+                      setDateTo("");
+                    }}
+                    className="text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 underline cursor-pointer px-1"
+                  >
+                    Limpar
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
         {popupBlocked && (
-          <div className="bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 rounded-xl px-4 py-3 flex items-center justify-between gap-3 text-xs font-medium">
+          <div className="bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 rounded-lg px-3 py-2 flex items-center justify-between gap-3 text-xs font-medium">
             <div className="flex items-center gap-2">
               <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
               <span>
@@ -365,337 +498,196 @@ export const RebaixasHistoryWorkspace: React.FC<RebaixasHistoryWorkspaceProps> =
             }}
           />
         ) : (
-          <>
-            {/* Barra de Busca + Filtros */}
-            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs p-4 sm:p-5 space-y-4">
-          <div className="relative">
-            <Search className="h-5 w-5 text-amber-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              ref={searchInputRef}
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Digite o código ou nome do produto (ex: 18921, BATATA PALHA, DOVE)... [Atalho: /]"
-              autoFocus
-              data-testid="input-search-rebaixa-page"
-              className="w-full h-12 pl-11 pr-10 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm sm:text-base font-medium text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer p-1"
-                title="Limpar busca"
-              >
-                <X className="h-4 w-4" />
-              </button>
+          <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs overflow-hidden">
+            {filtered.length === 0 ? (
+              <div className="py-12 px-4 text-center space-y-1.5">
+                <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                  {loadingLegacy
+                    ? "Carregando histórico completo de rebaixas..."
+                    : query.trim()
+                    ? `Nenhum registro de rebaixa encontrado para "${query.trim()}".`
+                    : "Nenhum registro encontrado com os filtros selecionados."}
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {loadingLegacy
+                    ? "Aguarde um instante enquanto os registros antigos são carregados."
+                    : "Isso indica que esse produto não entrou nos encartes de validade curta registrados."}
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        <th className="py-2.5 px-3 w-20">Cód.</th>
+                        <th className="py-2.5 px-3">Produto</th>
+                        <th className="py-2.5 px-3 w-28">Status</th>
+                        <th className="py-2.5 px-3 w-44">Período</th>
+                        <th className="py-2.5 px-3 w-28 text-right">Valor</th>
+                        <th className="py-2.5 px-3 w-28">Val. Lote</th>
+                        <th className="py-2.5 px-3 w-24">Origem</th>
+                        <th className="py-2.5 px-3 w-56 text-right">Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                      {filtered.slice(0, visibleLimit).map((rec) => {
+                        const periodoLabel =
+                          rec.dataInicio === rec.dataFim
+                            ? formatIsoDateBR(rec.dataInicio)
+                            : `${formatIsoDateBR(rec.dataInicio)} a ${formatIsoDateBR(rec.dataFim)}`;
+                        const normCode = normalizeRebaixaCode(rec.codprod);
+                        const totalForProduct = countByNormalizedCode.get(normCode) || 1;
+                        const fullCopyId = `${rec.id}__full`;
+                        return (
+                          <tr
+                            key={rec.id}
+                            className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
+                          >
+                            <td className="py-2 px-3 font-mono font-bold text-slate-900 dark:text-white tabular-nums whitespace-nowrap">
+                              {rec.codprod}
+                            </td>
+                            <td className="py-2 px-3 font-semibold text-slate-900 dark:text-white max-w-xs truncate" title={rec.descricao}>
+                              {rec.descricao}
+                            </td>
+                            <td className="py-2 px-3 whitespace-nowrap">
+                              <span
+                                className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                  rec.ativoNoEncarte
+                                    ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                                    : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                }`}
+                              >
+                                {rec.ativoNoEncarte ? "Ativa" : "Anterior"}
+                              </span>
+                            </td>
+                            <td className="py-2 px-3 text-slate-700 dark:text-slate-300 tabular-nums whitespace-nowrap">
+                              {periodoLabel}
+                            </td>
+                            <td className="py-2 px-3 text-right font-bold tabular-nums whitespace-nowrap text-emerald-700 dark:text-emerald-400">
+                              {rec.precoRebaixaNum > 0 ? `R$ ${rec.precoRebaixa}` : rec.precoRebaixa}
+                              {rec.precoRebaixaNum > 0 && rec.unit ? (
+                                <span className="text-[10px] font-normal text-slate-400 ml-0.5">/{rec.unit}</span>
+                              ) : null}
+                            </td>
+                            <td className="py-2 px-3 text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                              {rec.validadeLote || "—"}
+                            </td>
+                            <td className="py-2 px-3 whitespace-nowrap">
+                              {rec.origem === "legado_canva" ? (
+                                <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-400">
+                                  Arte Antiga
+                                </span>
+                              ) : (
+                                <span className="text-[10px] font-semibold text-slate-500">
+                                  Encarte
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2 px-3 whitespace-nowrap text-right">
+                              <div className="inline-flex items-center justify-end gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopy(rec.id, formatRebaixaSummaryForCommercial(rec))}
+                                  className="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                                  title="Copiar resposta deste período para o comercial"
+                                >
+                                  {copiedId === rec.id ? (
+                                    <>
+                                      <Check className="h-3 w-3 text-emerald-500" />
+                                      <span className="text-emerald-600 dark:text-emerald-400">Copiado</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Copy className="h-3 w-3" />
+                                      <span>Copiar</span>
+                                    </>
+                                  )}
+                                </button>
+
+                                {totalForProduct > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const productRecords = records.filter(
+                                        (item) => normalizeRebaixaCode(item.codprod) === normCode
+                                      );
+                                      handleCopy(
+                                        fullCopyId,
+                                        formatFullProductRebaixaSummaryForCommercial(productRecords)
+                                      );
+                                    }}
+                                    className="px-2 py-1 rounded border border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/40 hover:bg-amber-100 text-[11px] font-semibold text-amber-800 dark:text-amber-300 inline-flex items-center gap-1 cursor-pointer"
+                                    title={`Copiar todos os ${totalForProduct} períodos deste produto`}
+                                  >
+                                    {copiedId === fullCopyId ? (
+                                      <Check className="h-3 w-3 text-emerald-500" />
+                                    ) : (
+                                      <Copy className="h-3 w-3" />
+                                    )}
+                                    <span>Tudo ({totalForProduct})</span>
+                                  </button>
+                                )}
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedChartCode(normCode);
+                                    setActiveTab("inteligencia");
+                                    if (typeof window !== "undefined") {
+                                      window.scrollTo({ top: 0, behavior: "smooth" });
+                                    }
+                                  }}
+                                  className="p-1.5 rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-blue-600 dark:text-blue-400 cursor-pointer"
+                                  title={`Ver gráfico de comportamento (${rec.codprod})`}
+                                  aria-label={`Ver gráfico de ${rec.codprod}`}
+                                >
+                                  <Activity className="h-3.5 w-3.5" />
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const productRecords = records.filter(
+                                      (item) => normalizeRebaixaCode(item.codprod) === normCode
+                                    );
+                                    handlePrint(
+                                      productRecords.length > 0 ? productRecords : [rec],
+                                      `Produto ${rec.codprod} - ${rec.descricao}`
+                                    );
+                                  }}
+                                  className="p-1.5 rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-amber-600 dark:text-amber-400 cursor-pointer"
+                                  title={`Imprimir histórico completo do produto ${rec.codprod}`}
+                                  aria-label={`Imprimir ${rec.codprod}`}
+                                >
+                                  <Printer className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {filtered.length > visibleLimit && (
+                  <div className="px-3 py-2.5 bg-slate-50 dark:bg-slate-950/60 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+                      Exibindo <strong>{visibleLimit}</strong> de <strong>{filtered.length}</strong> resultados
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setVisibleLimit((prev) => prev + 120)}
+                      className="px-3 py-1.5 rounded-md bg-slate-900 dark:bg-amber-500 text-white dark:text-neutral-950 font-bold cursor-pointer"
+                    >
+                      Mostrar mais ({Math.min(120, filtered.length - visibleLimit)} restantes)
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  { id: "todas", label: "Todas" },
-                  { id: "ativas", label: "Em rebaixa ativa" },
-                  { id: "anteriores", label: "Rebaixa anterior" },
-                ] as const
-              ).map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setStatusFilter(f.id)}
-                  className={`ux-pressable px-3 py-1.5 rounded-full font-semibold border cursor-pointer ${
-                    statusFilter === f.id
-                      ? "bg-amber-500 text-neutral-950 border-amber-500"
-                      : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100"
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
-
-              <span className="mx-1 text-slate-300 dark:text-slate-700">|</span>
-
-              {[
-                { id: "todos", label: "Todos os anos" },
-                ...availableYears.map((y) => ({ id: y, label: y })),
-              ].map((y) => (
-                <button
-                  key={y.id}
-                  type="button"
-                  onClick={() => setYearFilter(y.id)}
-                  className={`ux-pressable px-3 py-1.5 rounded-full font-semibold border cursor-pointer ${
-                    yearFilter === y.id
-                      ? "bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-900 dark:border-white"
-                      : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100"
-                  }`}
-                >
-                  {y.label}
-                </button>
-              ))}
-
-              <span className="mx-1 text-slate-300 dark:text-slate-700">|</span>
-
-              <label className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-300 font-semibold">
-                <span>De:</span>
-                <input
-                  type="date"
-                  value={dateFrom}
-                  onChange={(e) => setDateFrom(e.target.value)}
-                  className="h-7 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs text-slate-800 dark:text-slate-100"
-                />
-              </label>
-              <label className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-300 font-semibold">
-                <span>Até:</span>
-                <input
-                  type="date"
-                  value={dateTo}
-                  onChange={(e) => setDateTo(e.target.value)}
-                  className="h-7 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs text-slate-800 dark:text-slate-100"
-                />
-              </label>
-              {(dateFrom || dateTo) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDateFrom("");
-                    setDateTo("");
-                  }}
-                  className="text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 underline cursor-pointer"
-                >
-                  Limpar data
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="text-slate-500 dark:text-slate-400 font-medium">
-                {hasExplicitFilter ? (
-                  <>
-                    Exibindo <strong className="text-slate-800 dark:text-white">{filtered.length}</strong>{" "}
-                    {filtered.length === 1 ? "resultado" : "resultados"}
-                  </>
-                ) : (
-                  <>
-                    Mostrando <strong className="text-slate-800 dark:text-white">{filtered.length}</strong>{" "}
-                    {showingActivesOnly ? "ativas recentes" : "recentes"} · Digite acima para buscar nos{" "}
-                    <strong>{records.length}</strong> registros
-                  </>
-                )}
-              </span>
-
-              {filtered.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const labelParts: string[] = [];
-                    if (query.trim()) labelParts.push(`Busca "${query.trim()}"`);
-                    if (statusFilter !== "todas") labelParts.push(statusFilter);
-                    if (yearFilter !== "todos") labelParts.push(yearFilter);
-                    if (dateFrom) labelParts.push(`De ${formatIsoDateBR(dateFrom)}`);
-                    if (dateTo) labelParts.push(`Até ${formatIsoDateBR(dateTo)}`);
-                    handlePrint(
-                      filtered,
-                      labelParts.join(" • ") ||
-                        (showingActivesOnly ? "Rebaixas Ativas Recentes" : "Rebaixas Recentes")
-                    );
-                  }}
-                  className="ux-pressable inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-amber-500 text-white dark:text-neutral-950 font-bold text-xs cursor-pointer shadow-xs"
-                  title="Imprimir relatório A4 dos resultados exibidos"
-                >
-                  <Printer className="h-3.5 w-3.5" />
-                  <span>Imprimir Relatório ({filtered.length})</span>
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Lista de Resultados */}
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
-          {filtered.length === 0 ? (
-            <div className="py-12 px-4 text-center space-y-2">
-              <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-                {loadingLegacy
-                  ? "Carregando histórico completo de rebaixas..."
-                  : query.trim()
-                  ? `Nenhum registro de rebaixa encontrado para "${query.trim()}".`
-                  : "Nenhum registro encontrado com os filtros selecionados."}
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {loadingLegacy
-                  ? "Aguarde um instante enquanto os registros antigos são carregados."
-                  : "Isso indica que esse produto não entrou nos encartes de validade curta registrados."}
-              </p>
-            </div>
-          ) : (
-            <>
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {filtered.slice(0, visibleLimit).map((rec, idx) => {
-                  const periodoLabel =
-                    rec.dataInicio === rec.dataFim
-                      ? formatIsoDateBR(rec.dataInicio)
-                      : `${formatIsoDateBR(rec.dataInicio)} até ${formatIsoDateBR(rec.dataFim)}`;
-                  const normCode = normalizeRebaixaCode(rec.codprod);
-                  const totalForProduct = countByNormalizedCode.get(normCode) || 1;
-                  const fullCopyId = `${rec.id}__full`;
-                  return (
-                    <div
-                      key={rec.id}
-                      style={{ "--ux-stagger": Math.min(idx, 10) } as React.CSSProperties}
-                      className="ux-stagger-item p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
-                    >
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono font-bold text-xs text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md">
-                            {rec.codprod}
-                          </span>
-                          <span className="font-bold text-sm text-slate-900 dark:text-white">
-                            {rec.descricao}
-                          </span>
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                              rec.ativoNoEncarte
-                                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
-                                : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                            }`}
-                          >
-                            {rec.ativoNoEncarte ? "Em rebaixa ativa" : "Rebaixa anterior"}
-                          </span>
-                          {rec.origem === "legado_canva" && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
-                              Arte Antiga
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-4 gap-y-1">
-                          <span>
-                            Período: <strong className="text-slate-800 dark:text-slate-200">{periodoLabel}</strong>
-                          </span>
-                          <span>
-                            Valor:{" "}
-                            <strong className="text-emerald-700 dark:text-emerald-400 text-sm">
-                              {rec.precoRebaixaNum > 0 ? `R$ ${rec.precoRebaixa}` : rec.precoRebaixa}
-                            </strong>
-                            {rec.precoRebaixaNum > 0 && rec.unit ? ` / ${rec.unit}` : ""}
-                          </span>
-                          {rec.validadeLote && (
-                            <span>
-                              Validade lote:{" "}
-                              <strong className="text-slate-800 dark:text-slate-200">{rec.validadeLote}</strong>
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(rec.id, formatRebaixaSummaryForCommercial(rec))}
-                          className="ux-pressable shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
-                          title="Copiar resposta deste período para o comercial"
-                        >
-                          {copiedId === rec.id ? (
-                            <>
-                              <Check className="h-3.5 w-3.5 text-emerald-500" />
-                              <span className="text-emerald-600 dark:text-emerald-400">Copiado!</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="h-3.5 w-3.5" />
-                              <span>Copiar p/ Comercial</span>
-                            </>
-                          )}
-                        </button>
-
-                        {totalForProduct > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const productRecords = records.filter(
-                                (item) => normalizeRebaixaCode(item.codprod) === normCode
-                              );
-                              handleCopy(
-                                fullCopyId,
-                                formatFullProductRebaixaSummaryForCommercial(productRecords)
-                              );
-                            }}
-                            className="ux-pressable shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-xs font-semibold text-amber-800 dark:text-amber-300 cursor-pointer"
-                            title={`Copiar todos os ${totalForProduct} períodos deste produto para o comercial`}
-                          >
-                            {copiedId === fullCopyId ? (
-                              <>
-                                <Check className="h-3.5 w-3.5 text-emerald-500" />
-                                <span className="text-emerald-600 dark:text-emerald-400">Tudo copiado!</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="h-3.5 w-3.5" />
-                                <span>Copiar Tudo ({totalForProduct})</span>
-                              </>
-                            )}
-                          </button>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedChartCode(normCode);
-                            setActiveTab("inteligencia");
-                            if (typeof window !== "undefined") {
-                              window.scrollTo({ top: 0, behavior: "smooth" });
-                            }
-                          }}
-                          className="ux-pressable shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
-                          title={`Ver gráfico e comportamento de ${rec.codprod}`}
-                        >
-                          <Activity className="h-3.5 w-3.5 text-blue-500" />
-                          <span>Gráfico</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const productRecords = records.filter(
-                              (item) => normalizeRebaixaCode(item.codprod) === normCode
-                            );
-                            handlePrint(
-                              productRecords.length > 0 ? productRecords : [rec],
-                              `Produto ${rec.codprod} - ${rec.descricao}`
-                            );
-                          }}
-                          className="ux-pressable shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
-                          title={`Imprimir histórico completo do produto ${rec.codprod}`}
-                        >
-                          <Printer className="h-3.5 w-3.5 text-amber-500" />
-                          <span>Imprimir</span>
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {filtered.length > visibleLimit && (
-                <div className="p-4 bg-slate-50 dark:bg-slate-950/60 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
-                  <span className="text-slate-500 dark:text-slate-400">
-                    Exibindo <strong>{visibleLimit}</strong> de <strong>{filtered.length}</strong> resultados
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setVisibleLimit((prev) => prev + 120)}
-                    className="ux-pressable px-4 py-2 rounded-xl bg-slate-900 dark:bg-amber-500 text-white dark:text-neutral-950 font-bold cursor-pointer"
-                  >
-                    Mostrar mais ({Math.min(120, filtered.length - visibleLimit)} restantes)
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-          </>
         )}
       </main>
     </div>
