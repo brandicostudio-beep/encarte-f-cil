@@ -2367,18 +2367,7 @@ function EncarteApp() {
                         title="Suba a planilha Winthor (.csv ou .xlsx) para atualizar a quantidade disponível (QTEST_WINTHOR) de cada código correspondente"
                       >
                         <FileSpreadsheet className="h-4 w-4 mr-1.5 text-emerald-600" />
-                        Subir Planilha Estoque
-                      </Button>
-
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setPdfStockOpen(true)}
-                        className="min-h-[44px] text-xs font-bold text-red-800 bg-red-50 border-red-300 hover:bg-red-100"
-                        title="Suba o relatório escaneado em PDF para associar o estoque a cada código automaticamente"
-                      >
-                        <FileText className="h-4 w-4 mr-1.5 text-red-600" />
-                        Subir PDF de Estoque
+                        Subir Planilha CSV de Estoque
                       </Button>
 
                       <Button
