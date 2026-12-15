@@ -60,6 +60,15 @@ type RecentUnifiedItem =
       raw: ProjectIndexItem;
     };
 
+function parseRecentTimestamp(val: unknown): number {
+  if (typeof val === "number" && Number.isFinite(val)) return val;
+  const str = String(val ?? "").trim();
+  if (!str) return 0;
+  if (/^\d+$/.test(str)) return Number(str) || 0;
+  const ms = new Date(str).getTime();
+  return Number.isFinite(ms) ? ms : 0;
+}
+
 export const WelcomeHubModal: React.FC<WelcomeHubModalProps> = ({
   open,
   onClose,
@@ -94,7 +103,7 @@ export const WelcomeHubModal: React.FC<WelcomeHubModalProps> = ({
           autoDraft?.products && autoDraft.products.length > 0
             ? autoDraft.products
             : loadEncarteSemanalProducts();
-        const hasActiveDraft = draftProducts.length > 0;
+        const hasActiveDraft = draftProducts.length > 0 || Boolean(autoDraft?.templateImage);
         const alreadyHasDraft = semanalEntries.some(
           (s) => s.id === "semanal-active-draft" || (s.productCount === draftProducts.length && draftProducts.length > 0)
         );
@@ -102,7 +111,7 @@ export const WelcomeHubModal: React.FC<WelcomeHubModalProps> = ({
           semanalEntries.unshift({
             id: "semanal-active-draft",
             name: "Encarte Semanal (Rascunho Atual)",
-            savedAt: String(autoDraft?.savedAt || Date.now()),
+            savedAt: String(autoDraft?.savedAt || new Date().toISOString()),
             productCount: draftProducts.length,
             products: draftProducts,
             templateImage: autoDraft?.templateImage || loadEncarteSemanalTemplate(),
@@ -116,7 +125,7 @@ export const WelcomeHubModal: React.FC<WelcomeHubModalProps> = ({
             kind: "semanal" as const,
             id: `sem-${s.id}`,
             name: s.name || "Encarte Semanal",
-            updatedAt: Number(s.savedAt) || 0,
+            updatedAt: parseRecentTimestamp(s.savedAt),
             count: s.productCount || s.products?.length || 0,
             thumb: s.templateImage,
             raw: s,
