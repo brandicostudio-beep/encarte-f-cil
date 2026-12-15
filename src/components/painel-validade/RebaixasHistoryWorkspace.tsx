@@ -32,6 +32,8 @@ export const RebaixasHistoryWorkspace: React.FC<RebaixasHistoryWorkspaceProps> =
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"todas" | "ativas" | "anteriores">("todas");
   const [yearFilter, setYearFilter] = useState<"todos" | "2026" | "2025">("todos");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -52,7 +54,10 @@ export const RebaixasHistoryWorkspace: React.FC<RebaixasHistoryWorkspaceProps> =
   }, []);
 
   const hasExplicitFilter =
-    query.trim().length > 0 || statusFilter !== "todas" || yearFilter !== "todos";
+    query.trim().length > 0 ||
+    statusFilter !== "todas" ||
+    yearFilter !== "todos" ||
+    Boolean(dateFrom || dateTo);
 
   const filtered = useMemo(() => {
     if (!hasExplicitFilter) {
@@ -67,9 +72,11 @@ export const RebaixasHistoryWorkspace: React.FC<RebaixasHistoryWorkspaceProps> =
       if (statusFilter === "anteriores" && r.ativoNoEncarte) return false;
       if (yearFilter === "2026" && !r.dataInicio.startsWith("2026")) return false;
       if (yearFilter === "2025" && !r.dataInicio.startsWith("2025")) return false;
+      if (dateFrom && r.dataFim < dateFrom) return false;
+      if (dateTo && r.dataInicio > dateTo) return false;
       return true;
     });
-  }, [query, records, statusFilter, yearFilter, hasExplicitFilter]);
+  }, [query, records, statusFilter, yearFilter, dateFrom, dateTo, hasExplicitFilter]);
 
   const go = (path: string) => {
     if (onNavigate) {
@@ -220,6 +227,39 @@ export const RebaixasHistoryWorkspace: React.FC<RebaixasHistoryWorkspaceProps> =
                   {y.label}
                 </button>
               ))}
+
+              <span className="mx-1 text-slate-300 dark:text-slate-700">|</span>
+
+              <label className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-300 font-semibold">
+                <span>De:</span>
+                <input
+                  type="date"
+                  value={dateFrom}
+                  onChange={(e) => setDateFrom(e.target.value)}
+                  className="h-7 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs text-slate-800 dark:text-slate-100"
+                />
+              </label>
+              <label className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-300 font-semibold">
+                <span>Até:</span>
+                <input
+                  type="date"
+                  value={dateTo}
+                  onChange={(e) => setDateTo(e.target.value)}
+                  className="h-7 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs text-slate-800 dark:text-slate-100"
+                />
+              </label>
+              {(dateFrom || dateTo) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDateFrom("");
+                    setDateTo("");
+                  }}
+                  className="text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 underline cursor-pointer"
+                >
+                  Limpar data
+                </button>
+              )}
             </div>
 
             <div className="flex items-center gap-2.5 flex-wrap">
@@ -245,6 +285,8 @@ export const RebaixasHistoryWorkspace: React.FC<RebaixasHistoryWorkspaceProps> =
                     if (query.trim()) labelParts.push(`Busca "${query.trim()}"`);
                     if (statusFilter !== "todas") labelParts.push(statusFilter);
                     if (yearFilter !== "todos") labelParts.push(yearFilter);
+                    if (dateFrom) labelParts.push(`De ${formatIsoDateBR(dateFrom)}`);
+                    if (dateTo) labelParts.push(`Até ${formatIsoDateBR(dateTo)}`);
                     printRebaixaReport({
                       records: filtered,
                       queryLabel: labelParts.join(" • ") || "Rebaixas Ativas Recentes",
