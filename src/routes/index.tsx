@@ -510,6 +510,16 @@ function EncarteApp() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [undoStack]);
 
+  const rebaixaSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (rebaixaSyncTimerRef.current) {
+        clearTimeout(rebaixaSyncTimerRef.current);
+      }
+    };
+  }, []);
+
   // Atualizar estado com histórico de Desfazer e Auto-Save resiliente
   const updateProductsState = (
     updated: EncarteProduct[],
@@ -520,7 +530,12 @@ function EncarteApp() {
     }
     setProducts(updated);
     saveProductsLastValues(updated);
-    syncRebaixaHistoryFromFlyer(updated, "encarte_validade");
+    if (rebaixaSyncTimerRef.current) {
+      clearTimeout(rebaixaSyncTimerRef.current);
+    }
+    rebaixaSyncTimerRef.current = setTimeout(() => {
+      syncRebaixaHistoryFromFlyer(updated, "encarte_validade");
+    }, 1200);
 
     // Salvar no localStorage de forma resiliente contra QuotaExceededError
     try {

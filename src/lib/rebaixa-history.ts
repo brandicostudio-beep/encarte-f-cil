@@ -1,7 +1,9 @@
 import type { EncarteProduct } from "@/types/encarte";
-import legacyRebaixaData from "@/data/rebaixa-legacy-history.json";
 
 export const REBAIXA_HISTORY_STORAGE_KEY = "cescom_rebaixa_history_v1";
+
+let cachedLegacyRecords: RebaixaRecord[] | null = null;
+let legacyLoadPromise: Promise<RebaixaRecord[]> | null = null;
 
 export interface RebaixaRecord {
   id: string;
@@ -48,39 +50,68 @@ function daysBetweenIso(a: string, b: string): number {
   return Math.round(Math.abs(tb - ta) / 86_400_000);
 }
 
+export async function preloadLegacyRebaixaHistory(): Promise<RebaixaRecord[]> {
+  if (cachedLegacyRecords) return cachedLegacyRecords;
+  if (!legacyLoadPromise) {
+    legacyLoadPromise = import("@/data/rebaixa-legacy-history.json")
+      .then((mod) => {
+        const rows = (mod.default ?? mod) as RebaixaRecord[];
+        cachedLegacyRecords = Array.isArray(rows) ? rows : [];
+        return cachedLegacyRecords;
+      })
+      .catch(() => {
+        cachedLegacyRecords = [];
+        return [];
+      });
+  }
+  return legacyLoadPromise;
+}
+
 export function getLegacyRebaixaRecords(): RebaixaRecord[] {
-  return Array.isArray(legacyRebaixaData) ? (legacyRebaixaData as RebaixaRecord[]) : [];
+  return cachedLegacyRecords || [];
+}
+
+/**
+ * Lê apenas os registros gravados em runtime no localStorage (sem os 2.6k registros legados),
+ * evitando serializar ~1MB a cada edição no encarte.
+ */
+export function loadRuntimeRebaixaHistory(): RebaixaRecord[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(REBAIXA_HISTORY_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as RebaixaRecord[];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((r) => r && r.origem !== "legado_canva");
+  } catch {
+    return [];
+  }
 }
 
 export function loadRebaixaHistory(): RebaixaRecord[] {
   const legacy = getLegacyRebaixaRecords();
-  if (typeof window === "undefined") return legacy;
-  try {
-    const raw = localStorage.getItem(REBAIXA_HISTORY_STORAGE_KEY);
-    const localRecords: RebaixaRecord[] = raw ? (JSON.parse(raw) as RebaixaRecord[]) : [];
-    const safeLocal = Array.isArray(localRecords) ? localRecords : [];
-    if (legacy.length === 0) return safeLocal;
-    const byId = new Map<string, RebaixaRecord>();
-    for (const item of legacy) {
-      if (item && item.id) byId.set(item.id, item);
-    }
-    for (const item of safeLocal) {
-      if (item && item.id) byId.set(item.id, item);
-    }
-    return Array.from(byId.values()).sort((a, b) => {
-      if (a.ativoNoEncarte !== b.ativoNoEncarte) return a.ativoNoEncarte ? -1 : 1;
-      if (b.dataFim !== a.dataFim) return b.dataFim.localeCompare(a.dataFim);
-      return b.updatedAt.localeCompare(a.updatedAt);
-    });
-  } catch {
-    return legacy;
+  const safeLocal = loadRuntimeRebaixaHistory();
+  if (legacy.length === 0) return safeLocal;
+  const byId = new Map<string, RebaixaRecord>();
+  for (const item of legacy) {
+    if (item && item.id) byId.set(item.id, item);
   }
+  for (const item of safeLocal) {
+    if (item && item.id) byId.set(item.id, item);
+  }
+  return Array.from(byId.values()).sort((a, b) => {
+    if (a.ativoNoEncarte !== b.ativoNoEncarte) return a.ativoNoEncarte ? -1 : 1;
+    if (b.dataFim !== a.dataFim) return b.dataFim.localeCompare(a.dataFim);
+    return b.updatedAt.localeCompare(a.updatedAt);
+  });
 }
 
 export function saveRebaixaHistory(records: RebaixaRecord[]): void {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(REBAIXA_HISTORY_STORAGE_KEY, JSON.stringify(records));
+    // Nunca grava registros legados estáticos no localStorage (eles já moram no JSON fixo)
+    const runtimeOnly = records.filter((r) => r && r.origem !== "legado_canva");
+    localStorage.setItem(REBAIXA_HISTORY_STORAGE_KEY, JSON.stringify(runtimeOnly));
   } catch {
     /* ignore storage quota */
   }
@@ -97,7 +128,7 @@ export function syncRebaixaHistoryFromFlyer(
   origem: "encarte_validade" | "exportacao" = "encarte_validade",
   now = new Date()
 ): RebaixaRecord[] {
-  const existing = loadRebaixaHistory();
+  const existing = loadRuntimeRebaixaHistory();
   const today = todayIsoDate(now);
   const nowIso = now.toISOString();
 

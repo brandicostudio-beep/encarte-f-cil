@@ -14,6 +14,7 @@ import {
 import { printRebaixaReport } from "@/lib/rebaixa-print";
 import {
   loadRebaixaHistory,
+  preloadLegacyRebaixaHistory,
   searchRebaixaHistory,
   syncRebaixaHistoryFromFlyer,
   formatIsoDateBR,
@@ -38,19 +39,32 @@ export const RebaixasHistoryWorkspace: React.FC<RebaixasHistoryWorkspaceProps> =
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    let mounted = true;
     try {
       const raw = localStorage.getItem("encarte-products-v2");
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length > 0) {
           setRecords(syncRebaixaHistoryFromFlyer(parsed, "encarte_validade"));
-          return;
+        } else {
+          setRecords(loadRebaixaHistory());
         }
+      } else {
+        setRecords(loadRebaixaHistory());
       }
     } catch {
-      /* ignore */
+      setRecords(loadRebaixaHistory());
     }
-    setRecords(loadRebaixaHistory());
+
+    void preloadLegacyRebaixaHistory().then(() => {
+      if (mounted) {
+        setRecords(loadRebaixaHistory());
+      }
+    });
+
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   const hasExplicitFilter =

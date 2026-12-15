@@ -10,6 +10,7 @@ import { PainelValidadeHeader } from "./PainelValidadeHeader";
 import { PainelValidadeItemDetailContent } from "./PainelValidadeItemDetailModal";
 import { PainelValidadeImportModal } from "./PainelValidadeImportModal";
 import {
+  preloadLegacyRebaixaHistory,
   syncRebaixaHistoryFromFlyer,
   searchRebaixaHistory,
   formatRebaixaSummaryForCommercial,
@@ -1570,8 +1571,9 @@ describe("Painel de Validade (Visualização Interna do Gestor e Comprador)", ()
     expect(clean).toContain("ring-2 ring-blue-500");
   });
 
-  it("Histórico de Rebaixas: registra entrada, estende período, cria novo registro ao mudar preço e busca p/ comercial", () => {
+  it("Histórico de Rebaixas: registra entrada, estende período, cria novo registro ao mudar preço e busca p/ comercial", async () => {
     localStorage.removeItem(REBAIXA_HISTORY_STORAGE_KEY);
+    await preloadLegacyRebaixaHistory();
 
     const day1 = new Date("2026-12-10T10:00:00");
     const day2 = new Date("2026-12-15T10:00:00");

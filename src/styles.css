@@ -355,7 +355,6 @@ button[data-lovable] {
     box-shadow var(--ux-duration-fast) var(--ux-ease-out),
     background-color var(--ux-duration-fast) var(--ux-ease-out),
     border-color var(--ux-duration-fast) var(--ux-ease-out);
-  will-change: transform;
 }
 
 .ux-pressable:hover:not(:disabled) {
