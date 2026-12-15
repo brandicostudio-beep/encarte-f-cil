@@ -168,7 +168,30 @@ export const StoryPage916: React.FC<StoryPage916Props> = ({
         crossOrigin="anonymous"
       />
 
-      {/* 2. ÁREA DOS PRODUTOS (Tabela branca única limpa com divisórias finas) */}
+      {/* 2. ÁREA DOS PRODUTOS (Suporta temas de fundo para destacar os cards) */}
+      {(() => {
+        const panelTheme = globalStyle?.panelTheme || "classic_white";
+        const panelBgStyle: React.CSSProperties =
+          panelTheme === "graphite_pop"
+            ? {
+                background: "radial-gradient(circle at 50% 25%, #27272A 0%, #141418 70%, #09090B 100%)",
+                border: "2px solid rgba(250, 204, 21, 0.45)",
+              }
+            : panelTheme === "soft_gray"
+            ? {
+                backgroundColor: "#EAECEF",
+                border: "2px solid rgba(255, 255, 255, 0.85)",
+              }
+            : panelTheme === "dark_neon"
+            ? {
+                background: "radial-gradient(circle at 50% 45%, #241115 0%, #111114 75%, #070709 100%)",
+                border: "2px solid rgba(227, 6, 19, 0.55)",
+              }
+            : {
+                backgroundColor: "#FFFFFF",
+                border: "2px solid rgba(255, 255, 255, 0.92)",
+              };
+        return (
       <div
         data-testid="product-white-area"
         className="absolute rounded-[36px] overflow-hidden flex flex-col justify-center z-10 bg-[#F2F2F2] p-[24px]"
@@ -178,9 +201,8 @@ export const StoryPage916: React.FC<StoryPage916Props> = ({
           width: `${widthPct}%`,
           height: `${heightPct}%`,
           boxSizing: "border-box",
-          backgroundColor: "#FFFFFF",
-          border: "2px solid rgba(255, 255, 255, 0.92)",
           boxShadow: "0 18px 45px rgba(0, 0, 0, 0.55)",
+          ...panelBgStyle,
         }}
       >
         {/* Aviso discreto caso tenha sido ajustado automaticamente para 8 produtos para manter tamanhos mínimos */}
@@ -337,6 +359,8 @@ export const StoryPage916: React.FC<StoryPage916Props> = ({
           </div>
         )}
       </div>
+        );
+      })()}
 
       {/* 3. ÁREA INFERIOR: Telefone, contato, nome da loja e endereço não são exibidos */}
       {showFooter && (

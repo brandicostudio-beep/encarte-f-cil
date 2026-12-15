@@ -144,6 +144,7 @@ export interface ProductCustomStyle {
 export interface CampaignGlobalStyle {
   pillBgColor?: string;
   pillTextColor?: string;
+  panelTheme?: "classic_white" | "graphite_pop" | "soft_gray" | "dark_neon";
   validityBgColor?: string;
   validityTextColor?: string;
   stockBgColor?: string;

@@ -1640,6 +1640,34 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1 border border-neutral-700 rounded bg-neutral-900 px-1.5 py-0.5">
+              <span className="text-[10px] text-neutral-400">Painel:</span>
+              <select
+                value={currentGlobalStyle.panelTheme || "classic_white"}
+                onChange={(e) => {
+                  const nextTheme = e.target.value as
+                    | "classic_white"
+                    | "graphite_pop"
+                    | "soft_gray"
+                    | "dark_neon";
+                  const nextCampaign: CampaignConfig = {
+                    ...campaign,
+                    globalStyle: {
+                      ...(campaign.globalStyle || {}),
+                      panelTheme: nextTheme,
+                    },
+                  };
+                  recordChange(products, nextCampaign);
+                }}
+                title="Testar fundo do painel para destacar os produtos"
+                className="h-5 bg-neutral-900 text-[10.5px] font-semibold text-amber-300 outline-none cursor-pointer"
+              >
+                <option value="classic_white">Branco Clássico</option>
+                <option value="graphite_pop">Grafite Destaque</option>
+                <option value="soft_gray">Cinza Suave</option>
+                <option value="dark_neon">Dark Premium</option>
+              </select>
+            </div>
             <div className="flex items-center border border-neutral-700 rounded bg-neutral-900 p-0.5">
               <Button
                 variant="ghost"
