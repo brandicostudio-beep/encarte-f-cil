@@ -48,10 +48,10 @@ export const RebaixasHistoryWorkspace: React.FC<RebaixasHistoryWorkspaceProps> =
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [visibleLimit, setVisibleLimit] = useState(120);
   const [popupBlocked, setPopupBlocked] = useState(false);
+  const [activeTab, setActiveTab] = useState<"consulta" | "inteligencia">("consulta");
   const [selectedChartCode, setSelectedChartCode] = useState<string | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const chartSectionRef = useRef<HTMLDivElement | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -296,6 +296,45 @@ export const RebaixasHistoryWorkspace: React.FC<RebaixasHistoryWorkspaceProps> =
 
       {/* Conteúdo Principal */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+        {/* Sub-abas: Consulta Rápida vs Inteligência & Gráficos */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
+            <button
+              type="button"
+              onClick={() => setActiveTab("consulta")}
+              className={`ux-pressable inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-bold cursor-pointer transition-colors ${
+                activeTab === "consulta"
+                  ? "bg-slate-900 dark:bg-amber-500 text-white dark:text-neutral-950 shadow-xs"
+                  : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              }`}
+            >
+              <Search className="h-4 w-4" />
+              <span>Consulta Rápida</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("inteligencia")}
+              className={`ux-pressable inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-bold cursor-pointer transition-colors ${
+                activeTab === "inteligencia"
+                  ? "bg-slate-900 dark:bg-amber-500 text-white dark:text-neutral-950 shadow-xs"
+                  : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              }`}
+            >
+              <Activity className="h-4 w-4" />
+              <span>Inteligência & Gráficos</span>
+              <span
+                className={`text-[10px] px-1.5 py-0.5 rounded-full font-extrabold ${
+                  activeTab === "inteligencia"
+                    ? "bg-amber-500/20 text-amber-300 dark:bg-neutral-900/20 dark:text-neutral-950"
+                    : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                }`}
+              >
+                Top Reincidentes
+              </span>
+            </button>
+          </div>
+        </div>
+
         {popupBlocked && (
           <div className="bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 rounded-xl px-4 py-3 flex items-center justify-between gap-3 text-xs font-medium">
             <div className="flex items-center gap-2">
@@ -314,8 +353,21 @@ export const RebaixasHistoryWorkspace: React.FC<RebaixasHistoryWorkspaceProps> =
           </div>
         )}
 
-        {/* Barra de Busca + Filtros */}
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs p-4 sm:p-5 space-y-4">
+        {activeTab === "inteligencia" ? (
+          <RebaixasAnalyticsPanel
+            records={records}
+            behaviors={behaviors}
+            selectedProductCode={effectiveSelectedChartCode}
+            onSelectProduct={(code) => setSelectedChartCode(code)}
+            onFilterByProduct={(code) => {
+              setQuery(code);
+              setActiveTab("consulta");
+            }}
+          />
+        ) : (
+          <>
+            {/* Barra de Busca + Filtros */}
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs p-4 sm:p-5 space-y-4">
           <div className="relative">
             <Search className="h-5 w-5 text-amber-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -460,17 +512,6 @@ export const RebaixasHistoryWorkspace: React.FC<RebaixasHistoryWorkspaceProps> =
           </div>
         </div>
 
-        {/* Painel de Inteligência & Comportamento */}
-        <div ref={chartSectionRef}>
-          <RebaixasAnalyticsPanel
-            records={records}
-            behaviors={behaviors}
-            selectedProductCode={effectiveSelectedChartCode}
-            onSelectProduct={(code) => setSelectedChartCode(code)}
-            onFilterByProduct={(code) => setQuery(code)}
-          />
-        </div>
-
         {/* Lista de Resultados */}
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
           {filtered.length === 0 ? (
@@ -602,7 +643,10 @@ export const RebaixasHistoryWorkspace: React.FC<RebaixasHistoryWorkspaceProps> =
                           type="button"
                           onClick={() => {
                             setSelectedChartCode(normCode);
-                            chartSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                            setActiveTab("inteligencia");
+                            if (typeof window !== "undefined") {
+                              window.scrollTo({ top: 0, behavior: "smooth" });
+                            }
                           }}
                           className="ux-pressable shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
                           title={`Ver gráfico e comportamento de ${rec.codprod}`}
@@ -651,6 +695,8 @@ export const RebaixasHistoryWorkspace: React.FC<RebaixasHistoryWorkspaceProps> =
             </>
           )}
         </div>
+          </>
+        )}
       </main>
     </div>
   );

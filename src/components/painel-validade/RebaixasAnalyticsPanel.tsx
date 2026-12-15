@@ -3,8 +3,6 @@ import {
   BarChart3,
   TrendingDown,
   Repeat,
-  ChevronDown,
-  ChevronUp,
   AlertCircle,
   CheckCircle2,
   Clock,
@@ -32,7 +30,6 @@ export const RebaixasAnalyticsPanel: React.FC<RebaixasAnalyticsPanelProps> = ({
   onSelectProduct,
   onFilterByProduct,
 }) => {
-  const [expanded, setExpanded] = useState(true);
   const [rankingTab, setRankingTab] = useState<"reincidencia" | "encalhe">("reincidencia");
 
   const stats = useMemo(() => {
@@ -76,12 +73,8 @@ export const RebaixasAnalyticsPanel: React.FC<RebaixasAnalyticsPanelProps> = ({
 
   return (
     <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
-      {/* Cabeçalho clicável */}
-      <button
-        type="button"
-        onClick={() => setExpanded((prev) => !prev)}
-        className="w-full px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 bg-slate-50/80 dark:bg-slate-950/60 hover:bg-slate-100/80 dark:hover:bg-slate-800/50 transition-colors cursor-pointer text-left"
-      >
+      {/* Cabeçalho resumo */}
+      <div className="px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 bg-slate-50/80 dark:bg-slate-950/60 border-b border-slate-100 dark:border-slate-800">
         <div className="flex items-center gap-2.5">
           <div className="h-8 w-8 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-600 dark:text-amber-400">
             <Activity className="h-4 w-4" />
@@ -99,26 +92,20 @@ export const RebaixasAnalyticsPanel: React.FC<RebaixasAnalyticsPanelProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-4 text-xs">
-          <div className="hidden md:flex items-center gap-3">
-            <span className="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 font-semibold border border-rose-200 dark:border-rose-900">
-              {stats.repeatBuyers} com 3+ lotes
-            </span>
-            <span className="px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 font-semibold border border-amber-200 dark:border-amber-900">
-              Queda média: -{stats.avgDrop}%
-            </span>
-            <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">
-              Média {stats.avgDays}d / lote
-            </span>
-          </div>
-          <span className="text-slate-400">
-            {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+        <div className="flex items-center gap-2 text-xs flex-wrap">
+          <span className="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 font-semibold border border-rose-200 dark:border-rose-900">
+            {stats.repeatBuyers} com 3+ lotes
+          </span>
+          <span className="px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 font-semibold border border-amber-200 dark:border-amber-900">
+            Queda média: -{stats.avgDrop}%
+          </span>
+          <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">
+            Média {stats.avgDays}d / lote
           </span>
         </div>
-      </button>
+      </div>
 
-      {expanded && (
-        <div className="p-4 sm:p-5 space-y-5 border-t border-slate-100 dark:border-slate-800">
+      <div className="p-4 sm:p-5 space-y-5">
           {/* Grid principal: Ranking Top Reincidentes + Gráfico do Produto */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             {/* Ranking */}
@@ -473,7 +460,6 @@ export const RebaixasAnalyticsPanel: React.FC<RebaixasAnalyticsPanelProps> = ({
             </div>
           )}
         </div>
-      )}
     </section>
   );
 };
