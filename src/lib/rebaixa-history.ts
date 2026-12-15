@@ -213,6 +213,7 @@ export function formatRebaixaSummaryForCommercial(rec: RebaixaRecord): string {
       : `de ${formatIsoDateBR(rec.dataInicio)} a ${formatIsoDateBR(rec.dataFim)}`;
   const status = rec.ativoNoEncarte ? "está em rebaixa ATIVA" : "esteve em rebaixa";
   const valPart = rec.validadeLote ? ` (Val. ${rec.validadeLote})` : "";
-  const unitPart = rec.unit ? `/${rec.unit}` : "";
-  return `Produto ${rec.codprod} - ${rec.descricao} ${status} ${periodo} por R$ ${rec.precoRebaixa}${unitPart}${valPart}.`;
+  const unitPart = rec.precoRebaixaNum > 0 && rec.unit ? `/${rec.unit}` : "";
+  const pricePart = rec.precoRebaixaNum > 0 ? `por R$ ${rec.precoRebaixa}${unitPart}` : `(${rec.precoRebaixa})`;
+  return `Produto ${rec.codprod} - ${rec.descricao} ${status} ${periodo} ${pricePart}${valPart}.`;
 }

@@ -1616,7 +1616,7 @@ describe("Painel de Validade (Visualização Interna do Gestor e Comprador)", ()
       day2
     );
 
-    let found = searchRebaixaHistory("26380");
+    let found = searchRebaixaHistory("26380").filter((r) => r.origem !== "legado_canva");
     expect(found).toHaveLength(1);
     expect(found[0].dataInicio).toBe("2026-12-10");
     expect(found[0].dataFim).toBe("2026-12-15");

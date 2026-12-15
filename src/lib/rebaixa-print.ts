@@ -50,7 +50,7 @@ export function buildRebaixaReportPrintHtml({
           </td>
           <td class="c-status">${statusBadge}</td>
           <td class="c-per">${escHtml(periodo)}</td>
-          <td class="c-val"><strong>R$ ${escHtml(rec.precoRebaixa)}</strong>${unitPart}</td>
+          <td class="c-val"><strong>${rec.precoRebaixaNum > 0 ? `R$ ${escHtml(rec.precoRebaixa)}` : escHtml(rec.precoRebaixa)}</strong>${rec.precoRebaixaNum > 0 ? unitPart : ""}</td>
           <td class="c-dtval">${rec.validadeLote ? escHtml(rec.validadeLote) : "—"}</td>
           <td class="c-orig">${origemLabel}</td>
         </tr>

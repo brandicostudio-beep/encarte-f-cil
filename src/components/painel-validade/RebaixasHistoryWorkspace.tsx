@@ -360,9 +360,9 @@ export const RebaixasHistoryWorkspace: React.FC<RebaixasHistoryWorkspaceProps> =
                         <span>
                           Valor:{" "}
                           <strong className="text-emerald-700 dark:text-emerald-400 text-sm">
-                            R$ {rec.precoRebaixa}
+                            {rec.precoRebaixaNum > 0 ? `R$ ${rec.precoRebaixa}` : rec.precoRebaixa}
                           </strong>
-                          {rec.unit ? ` / ${rec.unit}` : ""}
+                          {rec.precoRebaixaNum > 0 && rec.unit ? ` / ${rec.unit}` : ""}
                         </span>
                         {rec.validadeLote && (
                           <span>
