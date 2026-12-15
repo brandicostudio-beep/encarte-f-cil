@@ -1643,11 +1643,13 @@ describe("Painel de Validade (Visualização Interna do Gestor e Comprador)", ()
     );
 
     found = searchRebaixaHistory("BATATA PALHA");
-    expect(found).toHaveLength(2);
-    expect(found[0].precoRebaixa).toBe("1,50");
-    expect(found[0].ativoNoEncarte).toBe(true);
-    expect(found[1].precoRebaixa).toBe("2,00");
-    expect(found[1].ativoNoEncarte).toBe(false);
+    const runtimeRecords = found.filter((r) => r.origem !== "legado_canva");
+    expect(runtimeRecords).toHaveLength(2);
+    expect(runtimeRecords[0].precoRebaixa).toBe("1,50");
+    expect(runtimeRecords[0].ativoNoEncarte).toBe(true);
+    expect(runtimeRecords[1].precoRebaixa).toBe("2,00");
+    expect(runtimeRecords[1].ativoNoEncarte).toBe(false);
+    expect(found.some((r) => r.origem === "legado_canva")).toBe(true);
 
     // Produto não encontrado
     expect(searchRebaixaHistory("99999")).toHaveLength(0);
