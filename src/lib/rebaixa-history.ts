@@ -1,4 +1,5 @@
 import type { EncarteProduct } from "@/types/encarte";
+import legacyRebaixaData from "@/data/rebaixa-legacy-history.json";
 
 export const REBAIXA_HISTORY_STORAGE_KEY = "cescom_rebaixa_history_v1";
 
@@ -14,7 +15,7 @@ export interface RebaixaRecord {
   dataInicio: string; // YYYY-MM-DD
   dataFim: string;    // YYYY-MM-DD
   ativoNoEncarte: boolean;
-  origem: "encarte_validade" | "exportacao";
+  origem: "encarte_validade" | "exportacao" | "legado_canva";
   updatedAt: string;  // ISO timestamp
 }
 
@@ -47,15 +48,32 @@ function daysBetweenIso(a: string, b: string): number {
   return Math.round(Math.abs(tb - ta) / 86_400_000);
 }
 
+export function getLegacyRebaixaRecords(): RebaixaRecord[] {
+  return Array.isArray(legacyRebaixaData) ? (legacyRebaixaData as RebaixaRecord[]) : [];
+}
+
 export function loadRebaixaHistory(): RebaixaRecord[] {
-  if (typeof window === "undefined") return [];
+  const legacy = getLegacyRebaixaRecords();
+  if (typeof window === "undefined") return legacy;
   try {
     const raw = localStorage.getItem(REBAIXA_HISTORY_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    const localRecords: RebaixaRecord[] = raw ? (JSON.parse(raw) as RebaixaRecord[]) : [];
+    const safeLocal = Array.isArray(localRecords) ? localRecords : [];
+    if (legacy.length === 0) return safeLocal;
+    const byId = new Map<string, RebaixaRecord>();
+    for (const item of legacy) {
+      if (item && item.id) byId.set(item.id, item);
+    }
+    for (const item of safeLocal) {
+      if (item && item.id) byId.set(item.id, item);
+    }
+    return Array.from(byId.values()).sort((a, b) => {
+      if (a.ativoNoEncarte !== b.ativoNoEncarte) return a.ativoNoEncarte ? -1 : 1;
+      if (b.dataFim !== a.dataFim) return b.dataFim.localeCompare(a.dataFim);
+      return b.updatedAt.localeCompare(a.updatedAt);
+    });
   } catch {
-    return [];
+    return legacy;
   }
 }
 
