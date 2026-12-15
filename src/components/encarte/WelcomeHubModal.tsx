@@ -144,7 +144,7 @@ export const WelcomeHubModal: React.FC<WelcomeHubModalProps> = ({
             try {
               const full = await loadProjectLocal(v.id);
               thumb =
-                full.project?.campaign?.template916Url ||
+                full.project?.campaign?.template916Image ||
                 full.project?.products?.find((p) => Boolean(p.image))?.image ||
                 undefined;
             } catch {
