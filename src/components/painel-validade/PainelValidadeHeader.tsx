@@ -197,6 +197,21 @@ export const PainelValidadeHeader: React.FC<PainelValidadeHeaderProps> = ({
             </DropdownMenu>
           )}
 
+          {/* Botão Histórico de Rebaixas */}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              if (typeof window !== "undefined") window.location.href = "/rebaixas";
+            }}
+            className="min-h-[44px] px-3.5 text-xs sm:text-sm font-bold bg-neutral-900 border-amber-500/40 text-amber-300 hover:bg-amber-500/15 hover:text-amber-200"
+            title="Abrir aba dedicada de Consulta de Rebaixas (Comercial)"
+          >
+            <History className="h-4 w-4 mr-1.5" />
+            <span>Rebaixas</span>
+          </Button>
+
           {/* Botão de Importação Principal */}
           <Button
             size="lg"

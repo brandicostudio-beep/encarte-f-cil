@@ -177,6 +177,33 @@ export const NavigationDrawerContent: React.FC<NavigationDrawerContentProps> = (
               </span>
             </button>
 
+            {/* Histórico de Rebaixas (Comercial) */}
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                if (typeof window !== "undefined") window.location.href = "/rebaixas";
+              }}
+              className="w-full flex items-center justify-between p-3 rounded-xl hover:bg-neutral-800/60 text-neutral-200 border border-transparent hover:border-amber-500/40 text-left transition-all group cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                  <Sparkles className="w-4 h-4" />
+                </div>
+                <div className="truncate">
+                  <div className="text-sm font-semibold text-neutral-200 group-hover:text-amber-300 truncate">
+                    Rebaixas (Comercial)
+                  </div>
+                  <div className="text-[11px] text-neutral-400 truncate">
+                    Consultar períodos e preços de rebaixa
+                  </div>
+                </div>
+              </div>
+              <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">
+                Histórico
+              </span>
+            </button>
+
             {/* Tela de Boas-Vindas */}
             <button
               type="button"

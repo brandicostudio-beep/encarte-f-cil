@@ -141,6 +141,7 @@ import {
   BarChart3,
   MoreVertical,
   CalendarClock,
+  History,
   LayoutGrid,
   Menu,
 } from "lucide-react";
@@ -2058,6 +2059,16 @@ function EncarteApp() {
               >
                 <CalendarClock className="w-3.5 h-3.5 text-blue-400" />
                 <span>Acompanhamento</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigate({ to: "/rebaixas" as never })}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-neutral-400 hover:text-amber-300 hover:bg-neutral-800/60 transition-all flex items-center gap-1.5 cursor-pointer"
+                title="Consultar Histórico de Rebaixas (Comercial)"
+              >
+                <History className="w-3.5 h-3.5 text-amber-400" />
+                <span>Rebaixas</span>
               </button>
             </nav>
           </div>
