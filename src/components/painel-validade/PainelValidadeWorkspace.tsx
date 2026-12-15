@@ -532,8 +532,8 @@ export function PainelValidadeWorkspace({
                         const encarteInfo = getActiveEncarteInfo();
                         printPainelValidadeLotes({
                           lotes: lotesToPrint,
-                          snapshotName: snapshot?.nome || snapshot?.arquivoOrigem,
-                          referenceDate: snapshot?.dataReferencia,
+                          snapshotName: snapshot?.nomeArquivo,
+                          referenceDate: snapshot?.referenceDate,
                           modoMedia: filters.modoMedia ?? "ponderada_atual",
                           encartePrices: encarteInfo.priceByCode,
                         });
@@ -611,36 +611,41 @@ export function PainelValidadeWorkspace({
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                  {lotesFiltrados.map((lote) => (
-                    <PainelValidadeCard
+                  {lotesFiltrados.map((lote, idx) => (
+                    <div
                       key={lote.id}
-                      lote={lote}
-                      modoMedia={filters.modoMedia ?? "ponderada_atual"}
-                      onClick={() => setSelectedLote(lote)}
-                      onToggleEncarte={handleToggleEncarte}
-                      isSelectedForPrint={selectedForPrintIds.has(lote.id)}
-                      onTogglePrintSelect={(l) => {
-                        setSelectedForPrintIds((prev) => {
-                          const next = new Set(prev);
-                          if (next.has(l.id)) {
-                            next.delete(l.id);
-                          } else {
-                            next.add(l.id);
-                          }
-                          return next;
-                        });
-                      }}
-                      onPrintSingle={(l) => {
-                        const encarteInfo = getActiveEncarteInfo();
-                        printPainelValidadeLotes({
-                          lotes: [l],
-                          snapshotName: snapshot?.nome || snapshot?.arquivoOrigem,
-                          referenceDate: snapshot?.dataReferencia,
-                          modoMedia: filters.modoMedia ?? "ponderada_atual",
-                          encartePrices: encarteInfo.priceByCode,
-                        });
-                      }}
-                    />
+                      className="ux-stagger-item ux-card-surface rounded-2xl"
+                      style={{ "--ux-stagger": idx } as React.CSSProperties}
+                    >
+                      <PainelValidadeCard
+                        lote={lote}
+                        modoMedia={filters.modoMedia ?? "ponderada_atual"}
+                        onClick={() => setSelectedLote(lote)}
+                        onToggleEncarte={handleToggleEncarte}
+                        isSelectedForPrint={selectedForPrintIds.has(lote.id)}
+                        onTogglePrintSelect={(l) => {
+                          setSelectedForPrintIds((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(l.id)) {
+                              next.delete(l.id);
+                            } else {
+                              next.add(l.id);
+                            }
+                            return next;
+                          });
+                        }}
+                        onPrintSingle={(l) => {
+                          const encarteInfo = getActiveEncarteInfo();
+                          printPainelValidadeLotes({
+                            lotes: [l],
+                            snapshotName: snapshot?.nomeArquivo,
+                            referenceDate: snapshot?.referenceDate,
+                            modoMedia: filters.modoMedia ?? "ponderada_atual",
+                            encartePrices: encarteInfo.priceByCode,
+                          });
+                        }}
+                      />
+                    </div>
                   ))}
                 </div>
               )}
@@ -669,8 +674,8 @@ export function PainelValidadeWorkspace({
           const encarteInfo = getActiveEncarteInfo();
           printPainelValidadeLotes({
             lotes: [l],
-            snapshotName: snapshot?.nome || snapshot?.arquivoOrigem,
-            referenceDate: snapshot?.dataReferencia,
+            snapshotName: snapshot?.nomeArquivo,
+            referenceDate: snapshot?.referenceDate,
             modoMedia: filters.modoMedia ?? "ponderada_atual",
             encartePrices: encarteInfo.priceByCode,
           });
@@ -689,7 +694,7 @@ export function PainelValidadeWorkspace({
         <aside
           role="status"
           aria-live="polite"
-          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-lg w-[92vw] sm:w-auto bg-neutral-900 text-white px-4 py-3 rounded-2xl shadow-2xl border border-neutral-700 flex items-center justify-between gap-3 animate-in fade-in slide-in-from-bottom-4 duration-200"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-lg w-[92vw] sm:w-auto bg-neutral-900 text-white px-4 py-3 rounded-2xl shadow-2xl border border-neutral-700 flex items-center justify-between gap-3 ux-peak-feedback"
         >
           <div className="flex items-center gap-2.5 min-w-0">
             {toastNotice.action === "added" ? (

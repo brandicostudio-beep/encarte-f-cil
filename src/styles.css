@@ -284,3 +284,126 @@ button[data-lovable] {
 .banner-properties label { font-size: 12px; }
 @media (max-width: 1190px) { .banner-layout { grid-template-columns: 230px minmax(0,1fr); } .banner-properties { grid-column: 1 / -1; min-height: 0; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 20px; border-top: 1px solid var(--border); } }
 @media (max-width: 700px) { .banner-layout { display: flex; flex-direction: column; } .banner-main { order: 0; width: 100%; } .banner-products { order: 1; width: 100%; min-height: 0; border-top: 1px solid var(--border); } .banner-properties { order: 2; display: block; width: 100%; } .banner-product-list { max-height: 240px; } .banner-stage-area { min-height: 0; padding: 8px 0; } .banner-stage-story, .banner-stage-encarte { max-width: 310px; } .banner-product-list { max-height: 240px; } }
+
+/* ============================================================================
+   SISTEMA GLOBAL DE UX & MICRO-INTERAÇÕES (Doherty < 400ms / Timing < 300ms)
+   ============================================================================ */
+:root {
+  --ux-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ux-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ux-duration-fast: 160ms;
+  --ux-duration-base: 240ms;
+}
+
+@keyframes uxStaggerEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.975);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-1px) scale(1.005);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes uxOriginPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.92) translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes uxPeakReward {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.94);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Stagger de 60ms por item (limitado a 12 itens para manter limiar de Doherty < 400ms) */
+.ux-stagger-item {
+  animation: uxStaggerEnter var(--ux-duration-base) var(--ux-ease-out) both;
+  animation-delay: calc(min(var(--ux-stagger, 0), 12) * 60ms);
+}
+
+/* Origem do toque + movimento interrompível */
+.ux-origin-pop {
+  transform-origin: var(--ux-origin, center top);
+  animation: uxOriginPop 220ms var(--ux-ease-spring) both;
+}
+
+/* Comprimir e esticar (Squash & Stretch) + Antecipação em botões e alvos Fitts */
+.ux-pressable {
+  transition:
+    transform var(--ux-duration-fast) var(--ux-ease-spring),
+    box-shadow var(--ux-duration-fast) var(--ux-ease-out),
+    background-color var(--ux-duration-fast) var(--ux-ease-out),
+    border-color var(--ux-duration-fast) var(--ux-ease-out);
+  will-change: transform;
+}
+
+.ux-pressable:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.ux-pressable:active:not(:disabled) {
+  transform: scaleX(1.02) scaleY(0.95);
+}
+
+/* Volume / Profundidade (Solid Drawing) + Continuidade (Follow-through) em cards */
+.ux-card-surface {
+  transition:
+    transform 220ms var(--ux-ease-out),
+    box-shadow 220ms var(--ux-ease-out),
+    border-color 220ms var(--ux-ease-out);
+}
+
+.ux-card-surface:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px -10px rgba(15, 23, 42, 0.18), 0 4px 10px -6px rgba(15, 23, 42, 0.08);
+}
+
+/* Regra do Pico e Fim + Exagero para feedbacks importantes */
+.ux-peak-feedback {
+  animation: uxPeakReward 280ms var(--ux-ease-spring) both;
+}
+
+/* Efeito Von Restorff para ação principal / alerta crítico */
+.ux-von-restorff {
+  transition: transform 200ms var(--ux-ease-spring), box-shadow 200ms var(--ux-ease-out);
+}
+
+.ux-von-restorff:hover:not(:disabled) {
+  transform: translateY(-1.5px) scale(1.015);
+  box-shadow: 0 8px 20px -6px rgba(245, 158, 11, 0.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ux-stagger-item,
+  .ux-origin-pop,
+  .ux-peak-feedback {
+    animation: none !important;
+  }
+  .ux-pressable,
+  .ux-card-surface,
+  .ux-von-restorff {
+    transition: none !important;
+    transform: none !important;
+  }
+}

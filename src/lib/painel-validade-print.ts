@@ -128,7 +128,7 @@ export function buildPainelValidadePrintHtml({
 
       const acaoBadge = lote.isVencido
         ? `<span class="tag-crit">VENCIDO</span>`
-        : lote.nivelEsforco === "critico" || (mult && mult >= 3)
+        : lote.nivelEsforco === "critico_queima" || (mult && mult >= 3)
         ? `<span class="tag-crit">CRÍTICO / QUEIMA</span>`
         : lote.nivelEsforco === "atencao" || sobraUn > 0
         ? `<span class="tag-warn">ATENÇÃO</span>`

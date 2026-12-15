@@ -979,8 +979,12 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                 </div>
               </div>
 
-              {/* Capitalização e Espaçamento */}
-              <div className="grid grid-cols-2 gap-2 pt-1">
+              {/* Capitalização e Espaçamento (recolhido para limpar o painel — Lei de Hick) */}
+              <details className="pt-1 border-t border-border/60">
+                <summary className="text-[10px] font-medium text-muted-foreground cursor-pointer select-none">
+                  Ajustes avançados de texto (Capitalização / Espaçamento)
+                </summary>
+              <div className="grid grid-cols-2 gap-2 pt-2">
                 <div className="space-y-1">
                   <Label className="text-[11px] text-muted-foreground">Capitalização</Label>
                   <Select
@@ -1015,6 +1019,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                   </Select>
                 </div>
               </div>
+              </details>
             </div>
           )}
 
@@ -1287,8 +1292,13 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                 </div>
               </div>
 
-              {/* Cantos Arredondados */}
-              <div className="space-y-1 pt-1">
+              {/* Cantos Arredondados & Linha Divisória (recolhidos — Lei de Hick) */}
+              <details className="pt-1 border-t border-border/60">
+                <summary className="text-[10px] font-medium text-muted-foreground cursor-pointer select-none">
+                  Ajustes avançados do box (Cantos / Divisória)
+                </summary>
+              <div className="space-y-2 pt-2">
+              <div className="space-y-1">
                 <Label className="text-[11px] text-muted-foreground">Arredondamento</Label>
                 <Select
                   value={String(customStyle.boxRadius ?? customStyle.boxBorderRadius ?? 8)}
@@ -1321,6 +1331,8 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                   {customStyle.showSeparator ? "Exibindo" : "Oculta"}
                 </Button>
               </div>
+              </div>
+              </details>
             </div>
           )}
         </TabsContent>

@@ -323,7 +323,7 @@ export const resolveProductsPackagingBatch = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const packagings: Record<string, string> = {};
 
-    await runWithConcurrency(
+    await pMap(
       data.items,
       async (item) => {
         const cleanCode = item.code.trim();
@@ -343,7 +343,7 @@ export const resolveProductsPackagingBatch = createServerFn({ method: "POST" })
           const searchRes = await fetch(
             `https://www.cescom.com.br/busca?s=${encodeURIComponent(cleanCode)}`,
             {
-              headers: { "User-Agent": BROWSER_UA },
+              headers: { "User-Agent": UA },
               signal: AbortSignal.timeout(10000),
             }
           );

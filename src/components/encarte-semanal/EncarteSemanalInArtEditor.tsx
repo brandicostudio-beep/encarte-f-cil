@@ -25,6 +25,7 @@ import {
   fetchSingleDrivePhotoForCode,
   syncSemanalPhotosFromLocalPalmEndpoint,
   resolveBestPhotoForCode,
+  getSemanalPhotoSettings,
   copyProductCodeToClipboard,
   trimEmptyMarginsSafe,
   removePhotoBackgroundViaApi,
@@ -671,9 +672,17 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
     }
 
     if (!photo) {
-      photo = resolveBestPhotoForCode(suggestion.code, suggestion.image);
-      if (activeSlotRef.current === targetSlot && photo && (photo.includes("agilecdn.com.br") || photo.includes("cescom.com.br"))) {
-        setCopyToast(`Código ${suggestion.code}: foto não encontrada na Pasta/Drive — usando prévia do site.`);
+      const allowCescomFallback = getSemanalPhotoSettings().allowBackgroundCescomFallback;
+      const isLocalDataUrl = Boolean(suggestion.image?.startsWith("data:image/"));
+      if (allowCescomFallback || isLocalDataUrl) {
+        photo = resolveBestPhotoForCode(suggestion.code, suggestion.image);
+      }
+      if (activeSlotRef.current === targetSlot && (!photo || photo.includes("agilecdn.com.br") || photo.includes("cescom.com.br"))) {
+        setCopyToast(
+          photo
+            ? `Código ${suggestion.code}: foto não encontrada na Pasta/Drive — usando prévia do site.`
+            : `Código ${suggestion.code}: foto não encontrada na Pasta Padrão/Drive.`
+        );
         if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
         copyToastTimerRef.current = setTimeout(() => setCopyToast(null), 4000);
       }
@@ -685,6 +694,7 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
     if (activeSlotRef.current === targetSlot) {
       setIsLoadingPhoto(false);
       if (photo) setImage(photo);
+      else if (isCodeChanged) setImage("");
       if (nextDuplicate !== duplicatePhoto) setDuplicatePhoto(nextDuplicate);
       if (isCodeChanged) {
         setScale(1.0);
@@ -693,11 +703,14 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
       }
     }
 
-    const updated = createSemanalProductFromSuggestion(suggestion, targetProduct);
+    const updated = createSemanalProductFromSuggestion(
+      photo ? suggestion : { ...suggestion, image: undefined },
+      targetProduct
+    );
     onSaveProduct({
       ...updated,
       pageSlotIndex: targetSlot,
-      image: photo || updated.image,
+      image: photo || (isCodeChanged ? undefined : targetProduct?.image),
       limit: limit.trim() || undefined,
       scale: isCodeChanged ? 1.0 : scale,
       scale2: isCodeChanged ? 1.0 : scale2,
@@ -730,9 +743,17 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
     }
 
     if (!photo) {
-      photo = resolveBestPhotoForCode(suggestion.code, suggestion.image);
-      if (activeSlotRef.current === targetSlot && photo && (photo.includes("agilecdn.com.br") || photo.includes("cescom.com.br"))) {
-        setCopyToast(`Variação ${suggestion.code}: foto não encontrada na Pasta/Drive — usando prévia do site.`);
+      const allowCescomFallback = getSemanalPhotoSettings().allowBackgroundCescomFallback;
+      const isLocalDataUrl = Boolean(suggestion.image?.startsWith("data:image/"));
+      if (allowCescomFallback || isLocalDataUrl) {
+        photo = resolveBestPhotoForCode(suggestion.code, suggestion.image);
+      }
+      if (activeSlotRef.current === targetSlot && (!photo || photo.includes("agilecdn.com.br") || photo.includes("cescom.com.br"))) {
+        setCopyToast(
+          photo
+            ? `Variação ${suggestion.code}: foto não encontrada na Pasta/Drive — usando prévia do site.`
+            : `Variação ${suggestion.code}: foto não encontrada na Pasta Padrão/Drive.`
+        );
         if (copyToastTimerRef.current) clearTimeout(copyToastTimerRef.current);
         copyToastTimerRef.current = setTimeout(() => setCopyToast(null), 4000);
       }
@@ -2307,12 +2328,20 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
           </div>
         </div>
 
-        {/* Estilos & Ajustes Rápidos PhotoCraft na Foto (Sombra, Contorno, Brilho/Contraste) */}
+        {/* Estilos & Ajustes Rápidos PhotoCraft na Foto (recolhido por padrão para manter Propriedades limpo — Lei de Hick) */}
         {product && (
-          <div className="bg-black/40 border border-neutral-800 rounded-md p-2 space-y-1.5">
+          <details className="bg-black/40 border border-neutral-800 rounded-md px-2 py-1.5">
+            <summary className="text-[10px] font-bold text-neutral-300 flex items-center justify-between cursor-pointer select-none">
+              <span className="flex items-center gap-1">
+                <Sparkles className="h-3 w-3 text-amber-400" />
+                Estilos & Ajustes Avançados (Sombra, Cor, Brilho)
+              </span>
+              <span className="text-[9px] text-neutral-500">Expandir</span>
+            </summary>
+            <div className="space-y-1.5 pt-2">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold text-neutral-300">
-                Estilos & Ajustes PhotoCraft
+                Camada & Presets PhotoCraft
               </span>
               <div className="flex items-center gap-1">
                 {onArrangeLayer && (
@@ -2626,7 +2655,8 @@ export const EncarteSemanalInArtEditor: React.FC<EncarteSemanalInArtEditorProps>
                 </div>
               </div>
             </div>
-          </div>
+            </div>
+          </details>
         )}
 
         {/* Sugestões de Variações Inteligentes para Foto 2 */}

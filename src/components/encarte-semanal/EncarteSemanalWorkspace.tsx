@@ -35,6 +35,7 @@ import {
 import {
   calculateEncarteSemanalGridCells,
   calculateEncarteSemanalBackdropRect,
+  fitProductsToNewGrid,
   getSemanalPageGridConfig,
   getSemanalPageStartOffset,
   paginateEncarteSemanalProducts,
@@ -61,6 +62,14 @@ import {
   type LocalFolderPhotoStatus,
 } from "@/lib/encarte-semanal-photos";
 import { removeWhiteBackground } from "@/lib/colecoes-image-processor";
+
+async function removePhotoBgSmart(imageSrc: string): Promise<string | null> {
+  const rembg =
+    (await removePhotoBackgroundWithRembg(imageSrc, "isnet-general-use")) ||
+    (await removePhotoBackgroundWithRembg(imageSrc, "birefnet-general"));
+  if (rembg?.dataUrl) return rembg.dataUrl;
+  return await removePhotoBackgroundWithLocalAi(imageSrc);
+}
 import {
   isFileSystemAccessSupported,
   saveFolderHandle,
@@ -2077,6 +2086,24 @@ export const EncarteSemanalWorkspace: React.FC = () => {
 
       {/* 3. CONTEÚDO PRINCIPAL */}
       <main className="flex-1 max-w-[1920px] w-full mx-auto px-2 sm:px-4 py-2 space-y-2">
+        {savedFolderName && !localFolderStatus.connected && (
+          <div className="px-3 py-1.5 bg-amber-950/70 border border-amber-600/60 rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-amber-200 flex items-center gap-1.5">
+              <FolderOpen className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+              <span>
+                Pasta padrão <strong>{savedFolderName}</strong> aguardando permissão do navegador após atualizar a página.
+              </span>
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => void handleQuickFolderConnect()}
+              className="h-6 bg-amber-500 hover:bg-amber-400 text-neutral-950 font-bold text-[11px] px-2.5 cursor-pointer"
+            >
+              Reconectar Pasta em 1 Clique
+            </Button>
+          </div>
+        )}
         <SemanalPhotoCraftTopBar
           activeTool={studioTool}
           autoSelectMode={autoSelectMode}
@@ -2143,7 +2170,16 @@ export const EncarteSemanalWorkspace: React.FC = () => {
           onResetPhotoTransform={() => {
             if (selectedSlotIndex === null) return;
             const p = getProductAtSlot(selectedSlotIndex);
-            if (p) handleSaveSlotProduct(selectedSlotIndex, { ...p, offsetX: 0, offsetY: 0, scale: 1 });
+            if (p)
+              handleSaveSlotProduct(selectedSlotIndex, {
+                ...p,
+                offsetX: 0,
+                offsetY: 0,
+                scale: 1,
+                offsetX2: 0,
+                offsetY2: 0,
+                scale2: 1,
+              });
           }}
           onOpenRetouchSelected={() => {
             if (selectedSlotIndex === null) return;
@@ -2312,6 +2348,7 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                               [currentPage]: count,
                             },
                           };
+                          const prevGrid = gridConfig;
                           setGridConfig(updated);
                           saveEncarteSemanalGridConfig(updated);
                           const hasOutOfRange = products.some(
@@ -2320,11 +2357,14 @@ export const EncarteSemanalWorkspace: React.FC = () => {
                               (p.pageIndex || 1) === currentPage &&
                               (p.pageSlotIndex ?? 0) >= count
                           );
-                          if (hasOutOfRange) {
-                            const compacted = compactPageSlots(products, updated, currentPage);
-                            setProducts(compacted);
-                            saveEncarteSemanalProducts(compacted);
-                            pushHistoryState(compacted);
+                          const baseList = hasOutOfRange
+                            ? compactPageSlots(products, updated, currentPage)
+                            : products;
+                          const fitted = fitProductsToNewGrid(baseList, prevGrid, updated, currentPage);
+                          if (fitted !== products) {
+                            setProducts(fitted);
+                            saveEncarteSemanalProducts(fitted);
+                            pushHistoryState(fitted);
                           }
                         }}
                         className="w-10 bg-transparent text-center text-amber-300 font-bold text-[11px] focus:outline-none"
@@ -3647,7 +3687,16 @@ export const EncarteSemanalWorkspace: React.FC = () => {
         gridConfig={gridConfig}
         currentPage={currentPage}
         palettePresets={kvPalettePresets}
-        onSave={(updated) => setGridConfig(updated)}
+        onSave={(updated) => {
+          const prevGrid = gridConfig;
+          setGridConfig(updated);
+          const fitted = fitProductsToNewGrid(products, prevGrid, updated, currentPage);
+          if (fitted !== products) {
+            setProducts(fitted);
+            saveEncarteSemanalProducts(fitted);
+            pushHistoryState(fitted);
+          }
+        }}
       />
 
       <EncarteSemanalProductModal

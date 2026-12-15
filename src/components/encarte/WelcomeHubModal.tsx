@@ -102,7 +102,7 @@ export const WelcomeHubModal: React.FC<WelcomeHubModalProps> = ({
           semanalEntries.unshift({
             id: "semanal-active-draft",
             name: "Encarte Semanal (Rascunho Atual)",
-            savedAt: autoDraft?.updatedAt || Date.now(),
+            savedAt: autoDraft?.savedAt || Date.now(),
             productCount: draftProducts.length,
             products: draftProducts,
             templateImage: autoDraft?.templateImage || loadEncarteSemanalTemplate(),
@@ -121,7 +121,7 @@ export const WelcomeHubModal: React.FC<WelcomeHubModalProps> = ({
             thumb: s.templateImage,
             raw: s,
           })),
-          ...validadeList
+          ...(Array.isArray(validadeList) ? validadeList : validadeList?.items || [])
             .filter((v) => !v.deletedAt)
             .map((v) => ({
               kind: "validade" as const,

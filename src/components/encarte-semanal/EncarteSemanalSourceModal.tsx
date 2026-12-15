@@ -33,7 +33,7 @@ import {
   Settings,
 } from "lucide-react";
 import { parseEncarteSemanalSpreadsheet } from "@/lib/encarte-semanal-parser";
-import { cleanPrincipalDescription } from "@/lib/encarte-semanal-catalog";
+import { buildPrincipalDescriptionFromGroup } from "@/lib/encarte-semanal-catalog";
 import {
   matchPhotosWithSemanalProducts,
   findKnownPhotoForCode,
@@ -133,7 +133,10 @@ export const EncarteSemanalSourceModalContent: React.FC<EncarteSemanalSourceModa
           originalCode: p.originalCode || p.code,
           code: "",
           originalDescription: p.originalDescription || p.description,
-          description: cleanPrincipalDescription(p.description),
+          description: buildPrincipalDescriptionFromGroup(
+            p.originalDescription || p.description,
+            p.originalCode || p.code
+          ),
         };
       })
     );
@@ -752,7 +755,7 @@ export const EncarteSemanalSourceModalContent: React.FC<EncarteSemanalSourceModa
                                       isPrincipal: checked,
                                       code: checked ? "" : p.originalCode || prev.code,
                                       description: checked
-                                        ? cleanPrincipalDescription(prev.description)
+                                        ? buildPrincipalDescriptionFromGroup(prev.description, prev.code)
                                         : p.originalDescription || prev.description,
                                     }));
                                   }}
@@ -958,8 +961,13 @@ export const EncarteSemanalSourceModalContent: React.FC<EncarteSemanalSourceModa
               </label>
             </div>
 
-            {/* FONTES ADICIONAIS: PASTA LOCAL, ZIP E DRIVE */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {/* FONTES ADICIONAIS (recolhidas para evitar poluição visual — Lei de Hick) */}
+            <details className="bg-neutral-950 border border-neutral-800 rounded-xl p-3">
+              <summary className="text-xs font-bold text-neutral-300 cursor-pointer select-none flex items-center justify-between">
+                <span>Fontes Manuais Alternativas (Pasta do Computador, ZIP ou Drive)</span>
+                <span className="text-[10px] text-neutral-500 font-normal">Expandir</span>
+              </summary>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-3">
               {/* Opção 1: Pasta do Computador (com fallback seguro contra erro de iframe) */}
               <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-4 flex flex-col justify-between">
                 <div className="space-y-2">
@@ -1059,6 +1067,7 @@ export const EncarteSemanalSourceModalContent: React.FC<EncarteSemanalSourceModa
                 </div>
               </div>
             </div>
+            </details>
 
             {/* Mensagem de Feedback de Fotos */}
             {photoMatchMessage && (
@@ -1119,7 +1128,7 @@ export const EncarteSemanalSourceModalContent: React.FC<EncarteSemanalSourceModa
               type="button"
               onClick={handleApplyAuto}
               disabled={stagedProducts.length === 0}
-              className="bg-amber-500 hover:bg-amber-600 text-neutral-950 font-bold text-xs"
+              className="bg-amber-500 hover:bg-amber-600 text-neutral-950 font-bold text-xs ux-pressable ux-von-restorff"
               title="Preenche todos os 20 boxes da arte automaticamente em sequência"
             >
               <Zap className="h-4 w-4 mr-1.5" />

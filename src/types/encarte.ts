@@ -82,6 +82,7 @@ export interface ProductCustomStyle {
   imageBorderWidth?: number;
   imageBgColor?: string;
   imageShadow?: boolean;
+  photoZIndex?: number;
 
   // Posição e Deslocamentos Individuais (estilo Illustrator)
   nameOffsetX?: number;

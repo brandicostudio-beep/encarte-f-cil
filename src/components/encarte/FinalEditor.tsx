@@ -811,7 +811,7 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
       let newCenterX = newBox.x + newBox.width / 2;
       let newCenterY = newBox.y + newBox.height / 2;
 
-      const guides: SnapGuide[] = [];
+      const guides: SmartGuide[] = [];
       if (!isResizing && snapToGuides) {
         if (Math.abs(newCenterX - 540) <= 10) {
           newCenterX = 540;
@@ -892,7 +892,7 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
 
       let dx = (newBox.x + newBox.width / 2) - (baseBox.x + baseBox.width / 2);
       let dy = (newBox.y + newBox.height / 2) - (baseBox.y + baseBox.height / 2);
-      const guides: SnapGuide[] = [];
+      const guides: SmartGuide[] = [];
       if (!isResizing && snapToGuides) {
         const nextCenterX = baseBox.x + dx + baseBox.width / 2;
         const nextCenterY = baseBox.y + dy + baseBox.height / 2;
@@ -1348,7 +1348,7 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
     const nextProducts = products.map((p) =>
       p.id === selectedProductId ? { ...p, image: newDataUrl } : p
     );
-    commitState(nextProducts, campaign);
+    recordChange(nextProducts, campaign);
   };
 
   const runAiCutoutSelected = async () => {
