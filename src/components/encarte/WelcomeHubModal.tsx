@@ -27,6 +27,7 @@ import {
   type RecentSemanalFlyer,
 } from "@/lib/encarte-semanal-storage";
 import { listAllProjectsUnified } from "@/lib/project-sync-manager";
+import { loadProjectLocal } from "@/lib/project-indexeddb";
 import type { ProjectIndexItem } from "@/types/project";
 
 export const WELCOME_DISMISSED_KEY = "encarte_welcome_dismissed_v1";
@@ -57,6 +58,7 @@ type RecentUnifiedItem =
       name: string;
       updatedAt: number;
       count: number;
+      thumb?: string;
       raw: ProjectIndexItem;
     };
 
@@ -95,7 +97,7 @@ export const WelcomeHubModal: React.FC<WelcomeHubModalProps> = ({
       loadSemanalAutoDraftIdb().catch(() => null),
       listAllProjectsUnified().catch(() => [] as ProjectIndexItem[]),
     ])
-      .then(([semanalList, autoDraft, validadeList]) => {
+      .then(async ([semanalList, autoDraft, validadeList]) => {
         if (!active) return;
         const semanalEntries = [...semanalList];
         // Garante que o rascunho ativo (salvo automaticamente no Semanal) também apareça em Recentes
@@ -120,6 +122,51 @@ export const WelcomeHubModal: React.FC<WelcomeHubModalProps> = ({
           });
         }
 
+        // Deduplica múltiplos "Novo Encarte" automáticos do mesmo dia (mantém o mais recente de cada dia)
+        const rawValidade = (Array.isArray(validadeList) ? validadeList : validadeList?.items || [])
+          .filter((v) => !v.isTrashed)
+          .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+
+        const seenGenericDay = new Set<string>();
+        const dedupedValidade = rawValidade.filter((v) => {
+          const cleanName = (v.name || "").trim().toLowerCase();
+          if (cleanName && cleanName !== "novo encarte") return true;
+          const dayKey = new Date(v.updatedAt).toISOString().slice(0, 10);
+          if (seenGenericDay.has(dayKey)) return false;
+          seenGenericDay.add(dayKey);
+          return true;
+        });
+
+        // Carrega miniatura real (template 9:16 ou 1ª foto de produto) para os cards de Validade
+        const validadeWithThumbs = await Promise.all(
+          dedupedValidade.slice(0, 6).map(async (v) => {
+            let thumb: string | undefined;
+            try {
+              const full = await loadProjectLocal(v.id);
+              thumb =
+                full.project?.campaign?.template916Url ||
+                full.project?.products?.find((p) => Boolean(p.image))?.image ||
+                undefined;
+            } catch {
+              /* ignore */
+            }
+            const ts = new Date(v.updatedAt).getTime() || 0;
+            const dateLabel = ts
+              ? new Date(ts).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })
+              : "";
+            const isGeneric = !v.name || v.name.trim().toLowerCase() === "novo encarte";
+            return {
+              kind: "validade" as const,
+              id: `val-${v.id}`,
+              name: isGeneric && dateLabel ? `Validade · ${dateLabel}` : v.name || "Encarte de Validade",
+              updatedAt: ts,
+              count: v.itemCount || 0,
+              thumb,
+              raw: v,
+            };
+          })
+        );
+
         const merged: RecentUnifiedItem[] = [
           ...semanalEntries.map((s) => ({
             kind: "semanal" as const,
@@ -130,20 +177,11 @@ export const WelcomeHubModal: React.FC<WelcomeHubModalProps> = ({
             thumb: s.templateImage,
             raw: s,
           })),
-          ...(Array.isArray(validadeList) ? validadeList : validadeList?.items || [])
-            .filter((v) => !v.isTrashed)
-            .map((v) => ({
-              kind: "validade" as const,
-              id: `val-${v.id}`,
-              name: v.name || "Encarte de Validade",
-              updatedAt: new Date(v.updatedAt).getTime() || 0,
-              count: v.itemCount || 0,
-              raw: v,
-            })),
+          ...validadeWithThumbs,
         ]
           .sort((a, b) => b.updatedAt - a.updatedAt)
           .slice(0, 8);
-        setRecents(merged);
+        if (active) setRecents(merged);
       })
       .finally(() => {
         if (active) setLoadingRecents(false);
@@ -525,10 +563,11 @@ export const WelcomeHubModal: React.FC<WelcomeHubModalProps> = ({
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                {recents.map((item) => (
+                {recents.map((item, idx) => (
                   <button
                     key={item.id}
                     type="button"
+                    style={{ "--ux-stagger": idx } as React.CSSProperties}
                     onClick={() => {
                       if (item.kind === "semanal") {
                         void handleOpenSemanal(item.raw);
@@ -538,14 +577,14 @@ export const WelcomeHubModal: React.FC<WelcomeHubModalProps> = ({
                         onClose();
                       }
                     }}
-                    className="group text-left rounded-xl border border-neutral-800 hover:border-neutral-600 bg-neutral-900/90 hover:bg-neutral-800/80 overflow-hidden transition-all cursor-pointer flex flex-col"
+                    className="ux-stagger-item ux-card-surface ux-pressable group text-left rounded-xl border border-neutral-800 hover:border-neutral-600 bg-neutral-900/90 hover:bg-neutral-800/80 overflow-hidden cursor-pointer flex flex-col"
                   >
                     <div className="h-28 w-full bg-neutral-950 relative overflow-hidden flex items-center justify-center border-b border-neutral-800">
-                      {item.kind === "semanal" && item.thumb ? (
+                      {item.thumb ? (
                         <img
                           src={item.thumb}
                           alt={item.name}
-                          className="w-full h-full object-cover opacity-80 group-hover:scale-105 transition-transform"
+                          className="w-full h-full object-cover opacity-85 group-hover:scale-105 transition-transform duration-200"
                         />
                       ) : (
                         <LayoutGrid className="w-7 h-7 text-neutral-600 group-hover:text-neutral-400" />

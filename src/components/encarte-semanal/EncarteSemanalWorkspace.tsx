@@ -62,14 +62,11 @@ import {
   type LocalFolderPhotoStatus,
 } from "@/lib/encarte-semanal-photos";
 import { removeWhiteBackground } from "@/lib/colecoes-image-processor";
-
-async function removePhotoBgSmart(imageSrc: string): Promise<string | null> {
-  const rembg =
-    (await removePhotoBackgroundWithRembg(imageSrc, "isnet-general-use")) ||
-    (await removePhotoBackgroundWithRembg(imageSrc, "birefnet-general"));
-  if (rembg?.dataUrl) return rembg.dataUrl;
-  return await removePhotoBackgroundWithLocalAi(imageSrc);
-}
+import {
+  removePhotoBgSmart,
+  stageRecorteHandoff,
+  consumeRecorteApplied,
+} from "@/lib/photocraft-core";
 import {
   isFileSystemAccessSupported,
   saveFolderHandle,
@@ -624,15 +621,10 @@ export const EncarteSemanalWorkspace: React.FC = () => {
     }
   };
 
-  // Ao voltar do Estúdio de Recorte (/recorte), aplica os recortes sem depender do limite de 5MB do localStorage
+  // Ao voltar do Estúdio de Recorte (/recorte), aplica os recortes via núcleo compartilhado PhotoCraft
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const win = window as unknown as {
-      __RECORTE_APPLIED__?: Map<string, { primary?: string; secondary?: string }>;
-    };
-    const applied = win.__RECORTE_APPLIED__;
-    if (!applied || applied.size === 0) return;
-    delete win.__RECORTE_APPLIED__;
+    const applied = consumeRecorteApplied();
+    if (!applied) return;
 
     const mergeCutouts = (list: EncarteSemanalProduct[]) =>
       list.map((p) => {
@@ -2149,10 +2141,16 @@ export const EncarteSemanalWorkspace: React.FC = () => {
           totalProducts={products.length}
           pendingCount={pendingProducts.length}
           onOpenRecorteStudio={() => {
-            if (typeof window !== "undefined") {
-              const sourceList = products.length > 0 ? products : storedCatalog;
-              (window as unknown as Record<string, unknown>)['__RECORTE_HANDOFF__'] = sourceList;
-            }
+            const sourceList = products.length > 0 ? products : storedCatalog;
+            stageRecorteHandoff(
+              sourceList.map((item) => ({
+                id: item.id,
+                code: item.code,
+                name: item.description,
+                image: item.image || "",
+                secondaryImage: item.secondaryImage,
+              }))
+            );
             void navigate({ to: "/recorte" });
           }}
           onOpenBannerStudio={() => void navigate({ to: "/banners", search: { page: currentPage } })}

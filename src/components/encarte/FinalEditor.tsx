@@ -14,7 +14,10 @@ import { PropertiesPanel } from "./editor/PropertiesPanel";
 import { PreflightModal } from "./editor/PreflightModal";
 import { ShortcutsHelpModal } from "./editor/ShortcutsHelpModal";
 import { ProductContextMenu, launchPhotoCraftSmartObject } from "./editor/ProductContextMenu";
-import { PHOTOCRAFT_AUTO_HIGHLIGHT } from "@/lib/photocraft-styles";
+import {
+  removePhotoBgSmart,
+  PHOTOCRAFT_AUTO_HIGHLIGHT,
+} from "@/lib/photocraft-core";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -52,10 +55,6 @@ import {
   type PhotoCraftBgMode,
   type PhotoCraftTool,
 } from "@/components/recorte/RecortePhotoCraftEditor";
-import {
-  removePhotoBackgroundWithRembg,
-  removePhotoBackgroundWithLocalAi,
-} from "@/lib/encarte-semanal-photos";
 import {
   SelectedTarget,
   TargetElementType,
@@ -1355,10 +1354,7 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
     if (!selectedProduct?.image) return;
     setIsRetouchAiProcessing(true);
     try {
-      const rembg =
-        (await removePhotoBackgroundWithRembg(selectedProduct.image, "isnet-general-use")) ||
-        (await removePhotoBackgroundWithRembg(selectedProduct.image, "birefnet-general"));
-      const nextImg = rembg?.dataUrl || (await removePhotoBackgroundWithLocalAi(selectedProduct.image));
+      const nextImg = await removePhotoBgSmart(selectedProduct.image);
       if (nextImg) {
         applyRetouchedImage(nextImg);
         setRetouchEditedUrl(nextImg);
