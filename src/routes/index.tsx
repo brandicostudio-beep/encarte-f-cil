@@ -1041,9 +1041,8 @@ function EncarteApp() {
             if (!needsPackaging && !needsUnitSync) return p;
 
             changed = true;
-            const derived = parsed ? deriveSaleUnit(parsed.label, undefined, p.name) : null;
             const nextUnit = !p.unitConfirmed
-              ? (masterSaleUnit || (p.unit === "UND" && derived ? derived.unit : p.unit))
+              ? (masterSaleUnit || p.unit || "UND")
               : p.unit;
             const shouldSyncStock =
               Boolean(p.stock) &&
@@ -1110,9 +1109,8 @@ function EncarteApp() {
 
           changed = true;
           const masterSaleUnit = masterSaleUnits.get(cleanCode);
-          const derived = deriveSaleUnit(parsed.label, undefined, p.name);
           const nextUnit = !p.unitConfirmed
-            ? (masterSaleUnit || (p.unit === "UND" ? derived.unit : p.unit))
+            ? (masterSaleUnit || p.unit || "UND")
             : p.unit;
           const shouldSyncStock =
             Boolean(p.stock) &&

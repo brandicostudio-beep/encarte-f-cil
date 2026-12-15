@@ -6,8 +6,12 @@ import {
   parseCategoryHtml,
   getThumbnailFallbackUrl,
   parsePackaging,
-  deriveSaleUnit,
 } from "./parse-product";
+import {
+  lookupMasterPackaging,
+  lookupMasterSaleUnit,
+  preloadMasterCatalog,
+} from "./cescom-master-catalog";
 import {
   parseGoogleDriveUrl,
   extractPhotosFromZipBuffer,
@@ -231,11 +235,13 @@ export const extractCategoryProducts = createServerFn({ method: "POST" })
         })
       : firstPageProducts;
 
+    await preloadMasterCatalog();
+
     // Processar produtos com concorrência controlada:
     // 1. Converter imagens para Data URL para evitar bloqueios de CORS no canvas/PDF
     // 2. Aplicar fallback por código (ex.: Cescom agilecdn) se não houver foto válida no card
     // 3. Deixar com imagem vazia se não houver foto válida após o fallback
-    // 4. Buscar embalagem na página do produto se não foi detectada no card da categoria
+    // 4. Buscar embalagem na página do produto se não foi detectada no card/planilha (unidade de venda vem exclusivamente da planilha)
     const products: EncarteProduct[] = await pMap(
       rawProducts,
       async (prod) => {
@@ -262,14 +268,14 @@ export const extractCategoryProducts = createServerFn({ method: "POST" })
           }
         }
 
-        // 3. Embalagem: se não identificada ou sem tipo explícito (PACOTE/CAIXA/FARDO/DISPLAY), enriquecer da página do produto
-        let finalPackaging = prod.packaging;
-        let finalUnit = prod.unit;
+        // 3. Unidade de venda exclusivamente da planilha Winthor; embalagem usa planilha ou página se ausente
+        const cleanProdCode = String(prod.code || "").split("-")[0].trim();
+        const masterSaleUnit = lookupMasterSaleUnit(cleanProdCode);
+        const masterPack = lookupMasterPackaging(cleanProdCode);
+        let finalPackaging = prod.packaging || masterPack || "";
+        const finalUnit = masterSaleUnit || "UND";
         let finalPackType = prod.packagingType;
-        const hasExplicitType = Boolean(
-          finalPackaging && /\b(UNIDADE|PACOTE|CAIXA|FARDO|DISPLAY)\b/i.test(finalPackaging)
-        );
-        if ((!finalPackaging || !hasExplicitType) && prod.productUrl) {
+        if (!finalPackaging && prod.productUrl) {
           const details = await fetchProductDetails(prod.productUrl);
           if (details?.packaging) {
             finalPackaging = details.packaging;
@@ -277,8 +283,6 @@ export const extractCategoryProducts = createServerFn({ method: "POST" })
             if (parsedDetails?.tipo) {
               finalPackType = parsedDetails.tipo;
             }
-            const derived = deriveSaleUnit(finalPackaging, undefined, prod.name);
-            finalUnit = derived.unit;
           }
         }
 
