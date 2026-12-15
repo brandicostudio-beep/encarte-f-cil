@@ -37,6 +37,13 @@ import {
   calcularContadoresKpi,
   normalizeProductCode,
 } from "@/lib/painel-validade-analytics";
+import {
+  loadRebaixaHistory,
+  preloadLegacyRebaixaHistory,
+  normalizeRebaixaCode,
+  type RebaixaRecord,
+} from "@/lib/rebaixa-history";
+import { buildRebaixaProductBehaviors } from "@/lib/rebaixa-analytics";
 import { PainelValidadeHeader } from "./PainelValidadeHeader";
 import { PainelValidadeFilters } from "./PainelValidadeFilters";
 import { PainelValidadeCard } from "./PainelValidadeCard";
@@ -77,12 +84,32 @@ export function PainelValidadeWorkspace({
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [selectedLote, setSelectedLote] = useState<ValidadeLoteCalculado | null>(null);
   const [selectedForPrintIds, setSelectedForPrintIds] = useState<Set<string>>(() => new Set());
+  const [rebaixaRecords, setRebaixaRecords] = useState<RebaixaRecord[]>([]);
   const [toastNotice, setToastNotice] = useState<{
     show: boolean;
     message: string;
     action: "added" | "removed";
     encarteName?: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let mounted = true;
+    setRebaixaRecords(loadRebaixaHistory());
+    void preloadLegacyRebaixaHistory().then(() => {
+      if (mounted) {
+        setRebaixaRecords(loadRebaixaHistory());
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const rebaixaBehaviors = useMemo(
+    () => buildRebaixaProductBehaviors(rebaixaRecords),
+    [rebaixaRecords]
+  );
 
   // Auto-dismiss do toast após 6 segundos
   useEffect(() => {
@@ -620,6 +647,7 @@ export function PainelValidadeWorkspace({
                       <PainelValidadeCard
                         lote={lote}
                         modoMedia={filters.modoMedia ?? "ponderada_atual"}
+                        rebaixaBehavior={rebaixaBehaviors.get(normalizeRebaixaCode(lote.codprod))}
                         onClick={() => setSelectedLote(lote)}
                         onToggleEncarte={handleToggleEncarte}
                         isSelectedForPrint={selectedForPrintIds.has(lote.id)}
@@ -667,6 +695,13 @@ export function PainelValidadeWorkspace({
         open={Boolean(selectedLote)}
         onClose={() => setSelectedLote(null)}
         onToggleEncarte={handleToggleEncarte}
+        rebaixaBehavior={
+          selectedLote
+            ? rebaixaBehaviors.get(normalizeRebaixaCode(selectedLote.codprod))
+            : undefined
+        }
+        rebaixaRecords={rebaixaRecords}
+        snapshots={snapshotsList}
         onOpenEncarteEditor={() => {
           if (typeof window !== "undefined") {
             const q = selectedLote?.codprod ? `?code=${encodeURIComponent(selectedLote.codprod)}` : "";

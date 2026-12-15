@@ -16,11 +16,16 @@ import {
   formatRitmoBR,
   getMetricasPorModo,
 } from "@/lib/painel-validade-analytics";
+import {
+  formatBehaviorSummaryLine,
+  type RebaixaProductBehavior,
+} from "@/lib/rebaixa-analytics";
 import { PainelValidadeProductImage } from "./PainelValidadeProductImage";
 
 interface PainelValidadeCardProps {
   lote: ValidadeLoteCalculado;
   modoMedia?: "fechada_3m" | "ponderada_atual";
+  rebaixaBehavior?: RebaixaProductBehavior;
   onOpenDetail?: (lote: ValidadeLoteCalculado) => void;
   onClick?: () => void;
   onToggleEncarte?: (lote: ValidadeLoteCalculado) => void;
@@ -32,6 +37,7 @@ interface PainelValidadeCardProps {
 export const PainelValidadeCard: React.FC<PainelValidadeCardProps> = ({
   lote,
   modoMedia = "fechada_3m",
+  rebaixaBehavior,
   onOpenDetail,
   onClick,
   onToggleEncarte,
@@ -138,6 +144,20 @@ export const PainelValidadeCard: React.FC<PainelValidadeCardProps> = ({
           <span className="font-mono font-bold text-sm bg-neutral-100 dark:bg-slate-800 text-neutral-800 dark:text-neutral-200 px-2.5 py-0.5 rounded-md border border-neutral-200 dark:border-slate-700">
             {lote.codprod}
           </span>
+          {rebaixaBehavior && rebaixaBehavior.totalEntries >= 2 && (
+            <span
+              title={formatBehaviorSummaryLine(rebaixaBehavior)}
+              className={`px-2 py-0.5 rounded-md text-[11px] font-extrabold border ${
+                rebaixaBehavior.distinctLotsCount >= 3
+                  ? "bg-rose-50 text-rose-800 border-rose-200"
+                  : "bg-amber-50 text-amber-800 border-amber-200"
+              }`}
+            >
+              {rebaixaBehavior.distinctLotsCount >= 3
+                ? `Reincidente (${rebaixaBehavior.distinctLotsCount} lotes)`
+                : `${rebaixaBehavior.totalEntries}x em rebaixa`}
+            </span>
+          )}
 
           {/* Preço de venda */}
           {lote.precoVenda > 0 && (

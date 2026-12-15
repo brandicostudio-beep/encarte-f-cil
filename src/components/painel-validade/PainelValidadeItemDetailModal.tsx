@@ -7,7 +7,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import type { ValidadeLoteCalculado } from "@/types/painel-validade";
+import type { ValidadeLoteCalculado, ValidadeSnapshot } from "@/types/painel-validade";
 import {
   Clock,
   Package,
@@ -27,6 +27,7 @@ import {
   ChevronDown,
   ChevronUp,
   Printer,
+  History,
 } from "lucide-react";
 import {
   gerarDiagnosticoSobraCompleto,
@@ -34,6 +35,11 @@ import {
   formatarPrecoBR,
   normalizeProductCode,
 } from "@/lib/painel-validade-analytics";
+import {
+  getRebaixaVelocityFromSnapshots,
+  type RebaixaProductBehavior,
+} from "@/lib/rebaixa-analytics";
+import { formatIsoDateBR, type RebaixaRecord } from "@/lib/rebaixa-history";
 import { getActiveEncarteInfo } from "@/lib/painel-validade-storage";
 import { PainelValidadeProductImage } from "./PainelValidadeProductImage";
 
@@ -43,6 +49,9 @@ export interface PainelValidadeItemDetailContentProps {
   onOpenEncarteEditor?: () => void;
   onPrintLote?: (lote: ValidadeLoteCalculado) => void;
   defaultShowAdvanced?: boolean;
+  rebaixaBehavior?: RebaixaProductBehavior;
+  rebaixaRecords?: RebaixaRecord[];
+  snapshots?: ValidadeSnapshot[];
 }
 
 export const PainelValidadeItemDetailContent: React.FC<PainelValidadeItemDetailContentProps> = ({
@@ -51,9 +60,19 @@ export const PainelValidadeItemDetailContent: React.FC<PainelValidadeItemDetailC
   onOpenEncarteEditor,
   onPrintLote,
   defaultShowAdvanced = false,
+  rebaixaBehavior,
+  rebaixaRecords = [],
+  snapshots = [],
 }) => {
   const [showAdvanced, setShowAdvanced] = React.useState(defaultShowAdvanced);
   const diagnostico = gerarDiagnosticoSobraCompleto(lote);
+  const snapshotVelocity = React.useMemo(
+    () =>
+      snapshots.length >= 2 && rebaixaRecords.length > 0
+        ? getRebaixaVelocityFromSnapshots(lote.codprod, snapshots, rebaixaRecords)
+        : null,
+    [lote.codprod, snapshots, rebaixaRecords]
+  );
 
   // Encontra o maior valor entre os 4 meses para dimensionar as barras do gráfico
   const maxVenda = Math.max(
@@ -767,6 +786,88 @@ export const PainelValidadeItemDetailContent: React.FC<PainelValidadeItemDetailC
         </div>
       </div>
     </div>
+
+    {rebaixaBehavior && (
+      <section className="p-4 rounded-2xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/50 dark:bg-amber-950/20 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h4 className="text-xs font-extrabold uppercase tracking-wider text-amber-900 dark:text-amber-300 flex items-center gap-1.5">
+            <History className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+            <span>Comportamento Histórico em Rebaixas</span>
+          </h4>
+          <span
+            className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+              rebaixaBehavior.classification === "excesso_compra"
+                ? "bg-rose-100 text-rose-800"
+                : rebaixaBehavior.classification === "encalhe_preco"
+                ? "bg-amber-100 text-amber-800"
+                : "bg-slate-100 text-slate-700"
+            }`}
+          >
+            {rebaixaBehavior.classification === "excesso_compra"
+              ? `Reincidente (${rebaixaBehavior.distinctLotsCount} lotes)`
+              : rebaixaBehavior.classification === "encalhe_preco"
+              ? "Histórico de Ajuste de Preço"
+              : "Entrada Pontual"}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+          <div className="bg-white dark:bg-slate-900 rounded-xl p-2.5 border border-amber-100 dark:border-slate-800">
+            <div className="text-[10px] text-neutral-500">Aparições</div>
+            <div className="font-black text-neutral-900 dark:text-white">
+              {rebaixaBehavior.totalEntries}x ({rebaixaBehavior.distinctLotsCount} lotes)
+            </div>
+          </div>
+          <div className="bg-white dark:bg-slate-900 rounded-xl p-2.5 border border-amber-100 dark:border-slate-800">
+            <div className="text-[10px] text-neutral-500">Tempo médio p/ sair</div>
+            <div className="font-black text-neutral-900 dark:text-white">
+              {rebaixaBehavior.avgDaysInRebaixa} dias / lote
+            </div>
+          </div>
+          <div className="bg-white dark:bg-slate-900 rounded-xl p-2.5 border border-amber-100 dark:border-slate-800">
+            <div className="text-[10px] text-neutral-500">Último preço que saiu</div>
+            <div className="font-black text-emerald-700 dark:text-emerald-400">
+              {rebaixaBehavior.lastClearingPriceStr
+                ? `R$ ${rebaixaBehavior.lastClearingPriceStr}`
+                : "Sem registro"}
+            </div>
+          </div>
+          <div className="bg-white dark:bg-slate-900 rounded-xl p-2.5 border border-amber-100 dark:border-slate-800">
+            <div className="text-[10px] text-neutral-500">Aceleração em rebaixa</div>
+            <div className="font-black text-blue-700 dark:text-blue-400">
+              {snapshotVelocity?.accelerationFactor
+                ? `${snapshotVelocity.accelerationFactor}x mais rápido`
+                : snapshotVelocity
+                ? `${snapshotVelocity.avgDailySalesInRebaixa} un/dia`
+                : "Acumulando snapshots"}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {rebaixaBehavior.timeline.slice(-5).map((pt) => (
+            <span
+              key={pt.id}
+              className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-amber-200/70 dark:border-slate-800 text-[11px] font-medium text-neutral-700 dark:text-neutral-300"
+            >
+              {formatIsoDateBR(pt.dataInicio).slice(0, 5)}:{" "}
+              <strong>{pt.precoNum > 0 ? `R$ ${pt.precoStr}` : pt.precoStr}</strong>{" "}
+              <span
+                className={
+                  pt.outcome === "travou"
+                    ? "text-rose-600 font-bold"
+                    : pt.outcome === "escoou" || pt.outcome === "unico"
+                    ? "text-emerald-600 font-bold"
+                    : "text-slate-500"
+                }
+              >
+                ({pt.outcome === "travou" ? "travou" : pt.outcome === "ativo" ? "ativo" : "saiu"})
+              </span>
+            </span>
+          ))}
+        </div>
+      </section>
+    )}
   </div>
   );
 };
@@ -779,6 +880,9 @@ export interface PainelValidadeItemDetailModalProps {
   onToggleEncarte?: (lote: ValidadeLoteCalculado) => void;
   onOpenEncarteEditor?: () => void;
   onPrintLote?: (lote: ValidadeLoteCalculado) => void;
+  rebaixaBehavior?: RebaixaProductBehavior;
+  rebaixaRecords?: RebaixaRecord[];
+  snapshots?: ValidadeSnapshot[];
 }
 
 export const PainelValidadeItemDetailModal: React.FC<PainelValidadeItemDetailModalProps> = ({
@@ -789,6 +893,9 @@ export const PainelValidadeItemDetailModal: React.FC<PainelValidadeItemDetailMod
   onToggleEncarte,
   onOpenEncarteEditor,
   onPrintLote,
+  rebaixaBehavior,
+  rebaixaRecords,
+  snapshots,
 }) => {
   if (!lote) return null;
 
@@ -805,6 +912,9 @@ export const PainelValidadeItemDetailModal: React.FC<PainelValidadeItemDetailMod
           onToggleEncarte={onToggleEncarte}
           onOpenEncarteEditor={onOpenEncarteEditor}
           onPrintLote={onPrintLote}
+          rebaixaBehavior={rebaixaBehavior}
+          rebaixaRecords={rebaixaRecords}
+          snapshots={snapshots}
         />
       </DialogContent>
     </Dialog>

@@ -19,6 +19,11 @@ import {
 } from "@/lib/rebaixa-history";
 import { buildRebaixaReportPrintHtml } from "@/lib/rebaixa-print";
 import {
+  buildRebaixaProductBehaviors,
+  getTopRebaixaProducts,
+  getMonthlyRebaixaVolume,
+} from "@/lib/rebaixa-analytics";
+import {
   createSnapshotFromRaw,
   getStorage,
   SNAPSHOTS_STORAGE_KEY,
@@ -1701,5 +1706,99 @@ describe("Painel de Validade (Visualização Interna do Gestor e Comprador)", ()
     expect(byNoAccent).toHaveLength(1);
     expect(byNoAccent[0].codprod).toBe("18921");
     expect(byNoAccent[0].precoRebaixaNum).toBe(12.9);
+  });
+
+  it("Analytics de Rebaixas: identifica preço que travou vs escoou, excesso de compra e volume mensal", () => {
+    const sampleRecords = [
+      {
+        id: "r1",
+        codprod: "23331",
+        descricao: "LAVA ROUPAS PO ESPUMIL",
+        unit: "CX",
+        precoRebaixa: "29,97",
+        precoRebaixaNum: 29.97,
+        validadeLote: "01/05/2026",
+        dataInicio: "2026-02-27",
+        dataFim: "2026-02-27",
+        ativoNoEncarte: false,
+        origem: "legado_canva" as const,
+        updatedAt: "2026-02-27T10:00:00Z",
+      },
+      {
+        id: "r2",
+        codprod: "23331",
+        descricao: "LAVA ROUPAS PO ESPUMIL",
+        unit: "UND",
+        precoRebaixa: "22,97",
+        precoRebaixaNum: 22.97,
+        validadeLote: "01/05/2026",
+        dataInicio: "2026-03-13",
+        dataFim: "2026-03-13",
+        ativoNoEncarte: false,
+        origem: "legado_canva" as const,
+        updatedAt: "2026-03-13T10:00:00Z",
+      },
+      {
+        id: "r3",
+        codprod: "14569",
+        descricao: "PRODUTO REINCIDENTE",
+        unit: "UND",
+        precoRebaixa: "5,00",
+        precoRebaixaNum: 5,
+        validadeLote: "10/04/2026",
+        dataInicio: "2026-03-01",
+        dataFim: "2026-03-05",
+        ativoNoEncarte: false,
+        origem: "legado_canva" as const,
+        updatedAt: "2026-03-05T10:00:00Z",
+      },
+      {
+        id: "r4",
+        codprod: "14569",
+        descricao: "PRODUTO REINCIDENTE",
+        unit: "UND",
+        precoRebaixa: "4,50",
+        precoRebaixaNum: 4.5,
+        validadeLote: "20/05/2026",
+        dataInicio: "2026-04-01",
+        dataFim: "2026-04-03",
+        ativoNoEncarte: false,
+        origem: "legado_canva" as const,
+        updatedAt: "2026-04-03T10:00:00Z",
+      },
+      {
+        id: "r5",
+        codprod: "14569",
+        descricao: "PRODUTO REINCIDENTE",
+        unit: "UND",
+        precoRebaixa: "4,00",
+        precoRebaixaNum: 4,
+        validadeLote: "30/06/2026",
+        dataInicio: "2026-05-01",
+        dataFim: "2026-05-02",
+        ativoNoEncarte: false,
+        origem: "legado_canva" as const,
+        updatedAt: "2026-05-02T10:00:00Z",
+      },
+    ];
+
+    const behaviors = buildRebaixaProductBehaviors(sampleRecords);
+    const b23331 = behaviors.get("23331")!;
+    expect(b23331.stalledPricesCount).toBe(1);
+    expect(b23331.timeline[0].outcome).toBe("travou");
+    expect(b23331.timeline[1].outcome).toBe("escoou");
+    expect(b23331.lastClearingPrice).toBe(22.97);
+    expect(b23331.priceDropPercent).toBe(23);
+
+    const b14569 = behaviors.get("14569")!;
+    expect(b14569.distinctLotsCount).toBe(3);
+    expect(b14569.classification).toBe("excesso_compra");
+
+    const topReinc = getTopRebaixaProducts(behaviors, "reincidencia", 5);
+    expect(topReinc[0].codprod).toBe("14569");
+
+    const monthly = getMonthlyRebaixaVolume(sampleRecords);
+    expect(monthly.length).toBeGreaterThanOrEqual(4);
+    expect(monthly[0].month).toBe("2026-02");
   });
 });

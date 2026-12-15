@@ -12,8 +12,13 @@ import {
   Printer,
   AlertTriangle,
   Loader2,
+  Activity,
 } from "lucide-react";
 import { printRebaixaReport } from "@/lib/rebaixa-print";
+import {
+  buildRebaixaProductBehaviors,
+} from "@/lib/rebaixa-analytics";
+import { RebaixasAnalyticsPanel } from "./RebaixasAnalyticsPanel";
 import {
   loadRebaixaHistory,
   preloadLegacyRebaixaHistory,
@@ -43,8 +48,10 @@ export const RebaixasHistoryWorkspace: React.FC<RebaixasHistoryWorkspaceProps> =
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [visibleLimit, setVisibleLimit] = useState(120);
   const [popupBlocked, setPopupBlocked] = useState(false);
+  const [selectedChartCode, setSelectedChartCode] = useState<string | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const chartSectionRef = useRef<HTMLDivElement | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -116,6 +123,14 @@ export const RebaixasHistoryWorkspace: React.FC<RebaixasHistoryWorkspaceProps> =
       .filter((y) => /^\d{4}$/.test(y))
       .sort((a, b) => b.localeCompare(a));
   }, [records]);
+
+  const behaviors = useMemo(() => buildRebaixaProductBehaviors(records), [records]);
+
+  const effectiveSelectedChartCode = useMemo(() => {
+    const trimmed = normalizeRebaixaCode(query);
+    if (trimmed && behaviors.has(trimmed)) return trimmed;
+    return selectedChartCode;
+  }, [query, behaviors, selectedChartCode]);
 
   const countByNormalizedCode = useMemo(() => {
     const counts = new Map<string, number>();
@@ -445,6 +460,17 @@ export const RebaixasHistoryWorkspace: React.FC<RebaixasHistoryWorkspaceProps> =
           </div>
         </div>
 
+        {/* Painel de Inteligência & Comportamento */}
+        <div ref={chartSectionRef}>
+          <RebaixasAnalyticsPanel
+            records={records}
+            behaviors={behaviors}
+            selectedProductCode={effectiveSelectedChartCode}
+            onSelectProduct={(code) => setSelectedChartCode(code)}
+            onFilterByProduct={(code) => setQuery(code)}
+          />
+        </div>
+
         {/* Lista de Resultados */}
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
           {filtered.length === 0 ? (
@@ -571,6 +597,19 @@ export const RebaixasHistoryWorkspace: React.FC<RebaixasHistoryWorkspaceProps> =
                             )}
                           </button>
                         )}
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedChartCode(normCode);
+                            chartSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                          }}
+                          className="ux-pressable shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                          title={`Ver gráfico e comportamento de ${rec.codprod}`}
+                        >
+                          <Activity className="h-3.5 w-3.5 text-blue-500" />
+                          <span>Gráfico</span>
+                        </button>
 
                         <button
                           type="button"
