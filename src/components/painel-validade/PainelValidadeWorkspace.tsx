@@ -12,7 +12,19 @@ import {
   Printer,
   CheckSquare,
   Square,
+  Search,
+  History,
+  Copy,
+  Check,
 } from "lucide-react";
+import {
+  loadRebaixaHistory,
+  searchRebaixaHistory,
+  syncRebaixaHistoryFromFlyer,
+  formatIsoDateBR,
+  formatRebaixaSummaryForCommercial,
+  type RebaixaRecord,
+} from "@/lib/rebaixa-history";
 import type {
   ValidadeFilterParams,
   ValidadeLoteCalculado,
@@ -77,6 +89,32 @@ export function PainelValidadeWorkspace({
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [selectedLote, setSelectedLote] = useState<ValidadeLoteCalculado | null>(null);
   const [selectedForPrintIds, setSelectedForPrintIds] = useState<Set<string>>(() => new Set());
+  const [rebaixaHistory, setRebaixaHistory] = useState<RebaixaRecord[]>([]);
+  const [rebaixaQuery, setRebaixaQuery] = useState("");
+  const [rebaixaOpen, setRebaixaOpen] = useState(false);
+  const [copiedRebaixaId, setCopiedRebaixaId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = localStorage.getItem("encarte-products-v2");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setRebaixaHistory(syncRebaixaHistoryFromFlyer(parsed, "encarte_validade"));
+          return;
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+    setRebaixaHistory(loadRebaixaHistory());
+  }, []);
+
+  const rebaixaResults = useMemo(
+    () => searchRebaixaHistory(rebaixaQuery, rebaixaHistory),
+    [rebaixaQuery, rebaixaHistory]
+  );
   const [toastNotice, setToastNotice] = useState<{
     show: boolean;
     message: string;
@@ -398,6 +436,152 @@ export function PainelValidadeWorkspace({
 
       {/* Main Content Area */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+        {/* Consulta de Histórico de Rebaixas (Comercial) */}
+        <section
+          aria-label="Consulta de Histórico de Rebaixas"
+          className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs p-4 space-y-3"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="h-9 w-9 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                <History className="h-4 w-4" />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <span>Consultar Histórico de Rebaixas (Comercial)</span>
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                    {rebaixaHistory.length} {rebaixaHistory.length === 1 ? "registro" : "registros"}
+                  </span>
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Pesquise por código ou descrição para confirmar se o produto entrou no encarte de validade, o período e o valor.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-80">
+                <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={rebaixaQuery}
+                  onChange={(e) => {
+                    setRebaixaQuery(e.target.value);
+                    if (e.target.value.trim()) setRebaixaOpen(true);
+                  }}
+                  placeholder="Buscar código ou produto em rebaixa..."
+                  data-testid="input-search-rebaixa"
+                  className="w-full h-9 pl-9 pr-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/40"
+                />
+                {rebaixaQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setRebaixaQuery("")}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                    title="Limpar busca"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setRebaixaOpen((v) => !v)}
+                className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 shrink-0 cursor-pointer ux-pressable"
+              >
+                {rebaixaOpen ? "Ocultar" : "Ver todos"}
+              </button>
+            </div>
+          </div>
+
+          {(rebaixaOpen || rebaixaQuery.trim().length > 0) && (
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+              {rebaixaResults.length === 0 ? (
+                <div className="py-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                  {rebaixaQuery.trim()
+                    ? `Nenhum registro de rebaixa encontrado para "${rebaixaQuery.trim()}" — este produto não entrou no encarte de validade.`
+                    : "Ainda não há registros de rebaixa salvos. Assim que produtos com preço entrarem no Encarte de Validade, eles aparecerão aqui automaticamente."}
+                </div>
+              ) : (
+                <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                  {rebaixaResults.slice(0, 40).map((rec) => {
+                    const periodoLabel =
+                      rec.dataInicio === rec.dataFim
+                        ? formatIsoDateBR(rec.dataInicio)
+                        : `${formatIsoDateBR(rec.dataInicio)} até ${formatIsoDateBR(rec.dataFim)}`;
+                    return (
+                      <div
+                        key={rec.id}
+                        className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono font-bold text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
+                              {rec.codprod}
+                            </span>
+                            <span className="font-bold text-slate-800 dark:text-slate-100 truncate">
+                              {rec.descricao}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                rec.ativoNoEncarte
+                                  ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                                  : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                              }`}
+                            >
+                              {rec.ativoNoEncarte ? "Em rebaixa ativa" : "Rebaixa anterior"}
+                            </span>
+                          </div>
+                          <div className="text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                            <span>
+                              Período: <strong className="text-slate-700 dark:text-slate-200">{periodoLabel}</strong>
+                            </span>
+                            <span>
+                              Valor: <strong className="text-emerald-700 dark:text-emerald-400">R$ {rec.precoRebaixa}</strong>
+                              {rec.unit ? ` / ${rec.unit}` : ""}
+                            </span>
+                            {rec.validadeLote && (
+                              <span>
+                                Validade lote: <strong className="text-slate-700 dark:text-slate-200">{rec.validadeLote}</strong>
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const text = formatRebaixaSummaryForCommercial(rec);
+                            if (typeof navigator !== "undefined" && navigator.clipboard) {
+                              void navigator.clipboard.writeText(text);
+                            }
+                            setCopiedRebaixaId(rec.id);
+                            setTimeout(() => setCopiedRebaixaId(null), 2000);
+                          }}
+                          className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer ux-pressable"
+                          title="Copiar resposta pronta para o comercial"
+                        >
+                          {copiedRebaixaId === rec.id ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-emerald-500" />
+                              <span className="text-emerald-600 dark:text-emerald-400">Copiado!</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" />
+                              <span>Copiar p/ Comercial</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+
         {/* Empty State when no snapshot is loaded */}
         {!snapshot || lotes.length === 0 ? (
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-8 sm:p-14 shadow-lg border border-slate-200 dark:border-slate-800 text-center space-y-6 max-w-2xl mx-auto my-12">

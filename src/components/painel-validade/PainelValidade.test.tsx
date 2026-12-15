@@ -10,6 +10,12 @@ import { PainelValidadeHeader } from "./PainelValidadeHeader";
 import { PainelValidadeItemDetailContent } from "./PainelValidadeItemDetailModal";
 import { PainelValidadeImportModal } from "./PainelValidadeImportModal";
 import {
+  syncRebaixaHistoryFromFlyer,
+  searchRebaixaHistory,
+  formatRebaixaSummaryForCommercial,
+  REBAIXA_HISTORY_STORAGE_KEY,
+} from "@/lib/rebaixa-history";
+import {
   createSnapshotFromRaw,
   getStorage,
   SNAPSHOTS_STORAGE_KEY,
@@ -1561,5 +1567,89 @@ describe("Painel de Validade (Visualização Interna do Gestor e Comprador)", ()
     expect(clean).toContain('aria-label="Selecionar 26380 para impressão"');
     expect(clean).toContain('aria-label="Imprimir produto 26380"');
     expect(clean).toContain("ring-2 ring-blue-500");
+  });
+
+  it("Histórico de Rebaixas: registra entrada, estende período, cria novo registro ao mudar preço e busca p/ comercial", () => {
+    localStorage.removeItem(REBAIXA_HISTORY_STORAGE_KEY);
+
+    const day1 = new Date("2026-12-10T10:00:00");
+    const day2 = new Date("2026-12-15T10:00:00");
+
+    // Dia 1: produto 26380 entra em rebaixa por R$ 2,00
+    syncRebaixaHistoryFromFlyer(
+      [
+        {
+          id: "p1",
+          code: "26380",
+          name: "BATATA PALHA NA MESA EXTRA FINA",
+          packaging: "1X90 GR",
+          validity: "21/12/2026",
+          price: "2,00",
+          unit: "UND",
+          badge: "nenhum",
+          image: "",
+          included: true,
+        },
+      ],
+      "encarte_validade",
+      day1
+    );
+
+    // Dia 2: mesmo preço estende período (2026-12-10 até 2026-12-15)
+    syncRebaixaHistoryFromFlyer(
+      [
+        {
+          id: "p1",
+          code: "26380",
+          name: "BATATA PALHA NA MESA EXTRA FINA",
+          packaging: "1X90 GR",
+          validity: "21/12/2026",
+          price: "2,00",
+          unit: "UND",
+          badge: "nenhum",
+          image: "",
+          included: true,
+        },
+      ],
+      "exportacao",
+      day2
+    );
+
+    let found = searchRebaixaHistory("26380");
+    expect(found).toHaveLength(1);
+    expect(found[0].dataInicio).toBe("2026-12-10");
+    expect(found[0].dataFim).toBe("2026-12-15");
+    expect(found[0].ativoNoEncarte).toBe(true);
+    expect(formatRebaixaSummaryForCommercial(found[0])).toContain("de 10/12/2026 a 15/12/2026 por R$ 2,00/UND");
+
+    // Preço muda para R$ 1,50: cria segundo registro e marca o anterior como inativo
+    syncRebaixaHistoryFromFlyer(
+      [
+        {
+          id: "p1",
+          code: "26380",
+          name: "BATATA PALHA NA MESA EXTRA FINA",
+          packaging: "1X90 GR",
+          validity: "21/12/2026",
+          price: "1,50",
+          unit: "UND",
+          badge: "nenhum",
+          image: "",
+          included: true,
+        },
+      ],
+      "encarte_validade",
+      day2
+    );
+
+    found = searchRebaixaHistory("BATATA PALHA");
+    expect(found).toHaveLength(2);
+    expect(found[0].precoRebaixa).toBe("1,50");
+    expect(found[0].ativoNoEncarte).toBe(true);
+    expect(found[1].precoRebaixa).toBe("2,00");
+    expect(found[1].ativoNoEncarte).toBe(false);
+
+    // Produto não encontrado
+    expect(searchRebaixaHistory("99999")).toHaveLength(0);
   });
 });

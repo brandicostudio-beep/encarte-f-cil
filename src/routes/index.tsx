@@ -88,6 +88,7 @@ import {
 } from "@/lib/project-sync-manager";
 import { loadProjectLocal } from "@/lib/project-indexeddb";
 import { checkDriveStatusFn } from "@/lib/project.functions";
+import { syncRebaixaHistoryFromFlyer } from "@/lib/rebaixa-history";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -473,6 +474,7 @@ function EncarteApp() {
           });
 
           setProducts(sanitized);
+          syncRebaixaHistoryFromFlyer(sanitized, "encarte_validade");
 
           // A antiga etapa de origem deixa de existir; recargas válidas continuam onde estavam.
           let stepToSet: EditorStep = "precos";
@@ -517,6 +519,7 @@ function EncarteApp() {
     }
     setProducts(updated);
     saveProductsLastValues(updated);
+    syncRebaixaHistoryFromFlyer(updated, "encarte_validade");
 
     // Salvar no localStorage de forma resiliente contra QuotaExceededError
     try {
@@ -1875,6 +1878,7 @@ function EncarteApp() {
       return;
     }
 
+    syncRebaixaHistoryFromFlyer(products, "exportacao");
     exportAction();
   };
 
