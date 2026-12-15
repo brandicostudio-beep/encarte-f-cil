@@ -49,7 +49,16 @@ export const RebaixasHistoryWorkspace: React.FC<RebaixasHistoryWorkspaceProps> =
     setRecords(loadRebaixaHistory());
   }, []);
 
+  const hasExplicitFilter =
+    query.trim().length > 0 || statusFilter !== "todas" || yearFilter !== "todos";
+
   const filtered = useMemo(() => {
+    if (!hasExplicitFilter) {
+      // Sem busca: exibe apenas as rebaixas ativas/recentes para manter a tela leve
+      const actives = records.filter((r) => r.ativoNoEncarte);
+      if (actives.length > 0) return actives;
+      return records.filter((r) => r.origem !== "legado_canva").slice(0, 20);
+    }
     const byQuery = searchRebaixaHistory(query, records);
     return byQuery.filter((r) => {
       if (statusFilter === "ativas" && !r.ativoNoEncarte) return false;
@@ -58,7 +67,7 @@ export const RebaixasHistoryWorkspace: React.FC<RebaixasHistoryWorkspaceProps> =
       if (yearFilter === "2025" && !r.dataInicio.startsWith("2025")) return false;
       return true;
     });
-  }, [query, records, statusFilter, yearFilter]);
+  }, [query, records, statusFilter, yearFilter, hasExplicitFilter]);
 
   const go = (path: string) => {
     if (onNavigate) {
@@ -212,8 +221,17 @@ export const RebaixasHistoryWorkspace: React.FC<RebaixasHistoryWorkspaceProps> =
             </div>
 
             <span className="text-slate-500 dark:text-slate-400 font-medium">
-              Exibindo <strong className="text-slate-800 dark:text-white">{filtered.length}</strong>{" "}
-              {filtered.length === 1 ? "resultado" : "resultados"}
+              {hasExplicitFilter ? (
+                <>
+                  Exibindo <strong className="text-slate-800 dark:text-white">{filtered.length}</strong>{" "}
+                  {filtered.length === 1 ? "resultado" : "resultados"}
+                </>
+              ) : (
+                <>
+                  Mostrando <strong className="text-slate-800 dark:text-white">{filtered.length}</strong>{" "}
+                  ativas recentes · Digite acima para buscar nos <strong>{records.length}</strong> registros
+                </>
+              )}
             </span>
           </div>
         </div>
