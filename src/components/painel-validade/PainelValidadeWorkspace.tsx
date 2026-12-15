@@ -668,7 +668,10 @@ export function PainelValidadeWorkspace({
         onClose={() => setSelectedLote(null)}
         onToggleEncarte={handleToggleEncarte}
         onOpenEncarteEditor={() => {
-          if (typeof window !== "undefined") window.location.href = "/";
+          if (typeof window !== "undefined") {
+            const q = selectedLote?.codprod ? `?code=${encodeURIComponent(selectedLote.codprod)}` : "";
+            window.location.href = `/${q}`;
+          }
         }}
         onPrintLote={(l) => {
           const encarteInfo = getActiveEncarteInfo();

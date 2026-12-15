@@ -195,6 +195,7 @@ export interface EncarteProduct {
   stock?: string | undefined;          // Estoque opcional (ex: "50 UND")
   badge: BadgeType;        // Selo opcional
   image: string;           // Data URL ou URL remota
+  originalImage?: string | undefined; // Backup da imagem original antes de recortes
   imageScale?: number | undefined;     // Escala / zoom óptico da foto (padrão: 1.0)
   included: boolean;       // Marcado para entrar no encarte
   productUrl?: string | undefined;     // URL da página do produto (se disponível)

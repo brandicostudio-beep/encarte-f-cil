@@ -449,7 +449,7 @@ describe("Encarte de Coleções - Regras de Negócio e Testes Obrigatórios", ()
       // O processador removeWhiteBackground trata imagens e gera PNG transparente
       const processed = await removeWhiteBackground("https://cescom.agilecdn.com.br/teste.jpg");
       expect(processed).toBeDefined();
-    });
+    }, 15000);
 
     it("Teste 4: Confirmar que Lava Roupas Pó Primavera (20600) aparece como pendência, não como card vazio", () => {
       const { displayProducts, pendingProducts } = categorizeAndGroupColecaoProducts(exportRealProducts);

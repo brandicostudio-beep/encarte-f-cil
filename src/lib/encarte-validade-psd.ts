@@ -205,10 +205,12 @@ export async function exportEncarteValidadePageAsPsd(params: {
 
   // 2. Grade da área de produtos
   const area = campaign.template916Area || DEFAULT_TEMPLATE_9_16_AREA;
-  const areaX = Math.round((area.leftPct / 100) * width);
-  const areaY = Math.round((area.topPct / 100) * height);
-  const areaW = Math.round((area.widthPct / 100) * width);
-  const areaH = Math.round((area.heightPct / 100) * height);
+  const baseCanvasW = area.canvasWidth || 1080;
+  const baseCanvasH = area.canvasHeight || 1920;
+  const areaX = Math.round((area.x / baseCanvasW) * width);
+  const areaY = Math.round((area.y / baseCanvasH) * height);
+  const areaW = Math.round((area.width / baseCanvasW) * width);
+  const areaH = Math.round((area.height / baseCanvasH) * height);
 
   const count = Math.max(1, pageProducts.length);
   const cols = count <= 2 ? count : count <= 4 ? 2 : count <= 6 ? 2 : 2;
@@ -233,7 +235,7 @@ export async function exportEncarteValidadePageAsPsd(params: {
     cardCanvas.height = cellH;
     const cCtx = cardCanvas.getContext("2d");
     if (cCtx) {
-      cCtx.fillStyle = cs.cardBgColor || "#FFFFFF";
+      cCtx.fillStyle = cs.boxBgColor || "#FFFFFF";
       roundRect(cCtx, 0, 0, cellW, cellH, 16);
       cCtx.fill();
     }
@@ -300,8 +302,8 @@ export async function exportEncarteValidadePageAsPsd(params: {
     // Pílula de Preço + Texto Preço
     const pillW = Math.round(cellW * 0.42);
     const pillH = 58;
-    const pillX = Math.round(cx + cellW - pillW - 14 + (cs.pillOffsetX || 0));
-    const pillY = Math.round(cy + cellH - pillH - 28 + (cs.pillOffsetY || 0));
+    const pillX = Math.round(cx + cellW - pillW - 14 + (cs.priceOffsetX || 0));
+    const pillY = Math.round(cy + cellH - pillH - 28 + (cs.priceOffsetY || 0));
     const pillCanvas = document.createElement("canvas");
     pillCanvas.width = pillW;
     pillCanvas.height = pillH;
@@ -319,7 +321,7 @@ export async function exportEncarteValidadePageAsPsd(params: {
         x: pillX + pillW / 2,
         y: pillY + pillH / 2 + 11,
         fontSize: cs.priceFontSize || 32,
-        colorHex: cs.priceTextColor || "#FFFFFF",
+        colorHex: cs.pillTextColor || "#FFFFFF",
         justification: "center",
       })
     );

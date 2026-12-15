@@ -646,12 +646,12 @@ describe("Correções de Edição Visual e Recursos Novos (Figma/Canva/Illustrat
       })
     );
 
-    // O container da foto deve permanecer estritamente fixo com overflow oculto (140px para 8 produtos)
-    expect(html8).toContain("width:140px");
-    expect(html8).toContain("min-width:140px");
-    expect(html8).toContain("max-width:140px");
-    expect(html8).toContain("height:140px");
-    expect(html8).toContain("overflow-hidden");
+    // O container da foto mantém largura/altura máximas sem cortar na ampliação
+    expect(html8).toContain("width:165px");
+    expect(html8).toContain("min-width:165px");
+    expect(html8).toContain("max-width:165px");
+    expect(html8).toContain("max-height:165px");
+    expect(html8).toContain("overflow-visible");
 
     // A imagem interna recebe a escala e o deslocamento via transform CSS
     expect(html8).toContain("scale(1.75)");
@@ -667,9 +667,9 @@ describe("Correções de Edição Visual e Recursos Novos (Figma/Canva/Illustrat
         perPage: 10,
       })
     );
-    expect(html10).toContain("width:110px");
-    expect(html10).toContain("height:110px");
-    expect(html10).toContain("overflow-hidden");
+    expect(html10).toContain("width:132px");
+    expect(html10).toContain("max-height:132px");
+    expect(html10).toContain("overflow-visible");
     expect(html10).toContain("scale(1.75)");
   });
 

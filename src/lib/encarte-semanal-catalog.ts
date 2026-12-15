@@ -13,10 +13,12 @@ import { getActiveSnapshot, loadSnapshotsList } from "./painel-validade-storage"
 import { correctPortugueseSpelling } from "./pt-br-spellcheck";
 import { findKnownPhotoForCode, getLocalPalmPhotoApiUrl } from "./encarte-semanal-photos";
 import { extractGenericBaseName } from "./colecoes-similarity";
+import { PHOTOCRAFT_AUTO_HIGHLIGHT } from "./photocraft-styles";
 import {
   expandWinthorSearchAliases,
   getMasterCatalogCount,
   lookupMasterProduct,
+  lookupPrincipalGroup,
   preloadMasterCatalog,
   searchMasterCatalog,
 } from "./cescom-master-catalog";
@@ -790,6 +792,18 @@ export function createSemanalProductFromSuggestion(
     originalCode: isSameCode ? (existingProduct?.originalCode || suggestion.code) : suggestion.code,
     originalDescription: isSameCode ? (existingProduct?.originalDescription || suggestion.description) : suggestion.description,
     originalImage: isSameCode ? (existingProduct?.originalImage || image) : image,
+    ...(existingProduct
+      ? {
+          photoDropShadow: existingProduct.photoDropShadow,
+          photoOuterGlow: existingProduct.photoOuterGlow,
+          photoOuterGlowColor: existingProduct.photoOuterGlowColor,
+          photoStrokeWidth: existingProduct.photoStrokeWidth,
+          photoStrokeColor: existingProduct.photoStrokeColor,
+          photoBrightness: existingProduct.photoBrightness,
+          photoContrast: existingProduct.photoContrast,
+          photoSaturate: existingProduct.photoSaturate,
+        }
+      : PHOTOCRAFT_AUTO_HIGHLIGHT),
   };
 }
 
@@ -804,7 +818,12 @@ export function createSemanalProductFromSuggestion(
  */
 export function cleanPrincipalDescription(raw: string): string {
   if (!raw) return "";
-  let s = raw.trim();
+  let s = raw
+    .trim()
+    .replace(/\bLIM\?O\b/gi, "LIMÃO")
+    .replace(/\bSAB\?O\b/gi, "SABÃO")
+    .replace(/\bFEIJ\?O\b/gi, "FEIJÃO")
+    .replace(/\bMA\?\?\b/gi, "MAÇÃ");
 
   // Remove multiplicadores e formatos de caixa / fardo / embalagem como:
   // - 12X1 LT, 1X500 ML, 6X2 LT, 24X100G, 12X1L, CX, FD, UNID
@@ -858,11 +877,50 @@ export function findSemanalVariations(
   targetCode?: string,
   catalogProducts?: Array<{ code: string; description: string; image?: string }>
 ): Array<{ code: string; description: string; image?: string }> {
+  const cleanTargetCode = (targetCode || "").trim().replace(/^0+/, "") || (targetCode || "").trim();
+  const masterTarget = cleanTargetCode ? lookupMasterProduct(cleanTargetCode) : undefined;
+  const targetVol = getNormalizedVolumeAmount(
+    targetDescription || masterTarget?.packaging || masterTarget?.description || ""
+  );
+
+  // 1) Prioridade máxima: irmãos de CODPRODPRINC no catálogo mestre (já filtrados por ESTOQUE > 0)
+  if (cleanTargetCode) {
+    const principalGroup = lookupPrincipalGroup(cleanTargetCode);
+    if (principalGroup.length > 0) {
+      const catalogImgByCode = new Map<string, string>();
+      if (catalogProducts) {
+        for (const cp of catalogProducts) {
+          const c = (cp.code || "").trim();
+          if (c && cp.image) catalogImgByCode.set(c, cp.image);
+        }
+      }
+      const siblings = principalGroup
+        .filter((sib) => {
+          const sc = sib.code.trim().replace(/^0+/, "") || sib.code.trim();
+          return sc && sc !== cleanTargetCode;
+        })
+        .map((sib) => {
+          const vol = getNormalizedVolumeAmount(sib.packaging || sib.description);
+          const image = catalogImgByCode.get(sib.code) || findKnownPhotoForCode(sib.code);
+          return {
+            code: sib.code,
+            description: sib.description,
+            image,
+            sameVol: targetVol > 0 && vol > 0 && vol === targetVol ? 1 : 0,
+          };
+        })
+        .sort((a, b) => b.sameVol - a.sameVol || (b.image ? 1 : 0) - (a.image ? 1 : 0));
+
+      if (siblings.length > 0) {
+        return siblings.slice(0, 8).map(({ code, description, image }) => ({ code, description, image }));
+      }
+    }
+  }
+
   if (!targetDescription) return [];
   const baseTarget = cleanPrincipalDescription(targetDescription);
   if (!baseTarget || baseTarget.length < 4) return [];
   const targetFirstWord = baseTarget.split(" ")[0] || "";
-  const targetVol = getNormalizedVolumeAmount(targetDescription);
 
   const stripAccents = (v: string) =>
     v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
@@ -956,6 +1014,28 @@ export async function findBestPrincipalVariationOnline(
     return null;
   }
 
+  await preloadMasterCatalog();
+
+  if (origCode) {
+    const group = lookupPrincipalGroup(origCode);
+    const cleanOrig = origCode.trim().replace(/^0+/, "") || origCode.trim();
+    const hasSiblings = group.some((g) => (g.code.trim().replace(/^0+/, "") || g.code.trim()) !== cleanOrig);
+    if (hasSiblings) {
+      const normalizedExtra = extraCatalog
+        .filter((c): c is { code: string; description: string; image?: string } => Boolean(c.code && c.description));
+      const localVars = findSemanalVariations(origDesc, origCode, normalizedExtra);
+      if (localVars.length > 0) {
+        const best = localVars[0];
+        return {
+          code: best.code,
+          description: best.description,
+          image: best.image,
+          commonDescription: buildPrincipalDescriptionFromGroup(origDesc, origCode),
+        };
+      }
+    }
+  }
+
   const cleanDesc = cleanPrincipalDescription(origDesc);
   if (!cleanDesc || cleanDesc.length < 3 || /^PRODUTO(?:\s+\d+)?$/i.test(cleanDesc)) {
     return null;
@@ -992,11 +1072,19 @@ export async function findBestPrincipalVariationOnline(
     image: p.image,
   }));
 
-  const candidates = findSemanalVariations(effectiveDesc, origCode, [
+  const normalizedPool = [
     ...extraCatalog,
     ...prefilteredCatalog,
     ...onlineLists.flat(),
-  ]).filter((c) => c.code.trim() && c.code.trim() !== origCode.trim());
+  ].map((c) => ({
+    code: c.code || "",
+    description: c.description || "",
+    image: c.image,
+  }));
+
+  const candidates = findSemanalVariations(effectiveDesc, origCode, normalizedPool).filter(
+    (c) => c.code.trim() && c.code.trim() !== origCode.trim()
+  );
 
   if (candidates.length === 0) return null;
 
@@ -1176,4 +1264,103 @@ export function buildPrincipalDescriptionWithVolumes(
   if (!base) return uniqueVols.join("/");
   if (uniqueVols.length === 0) return base;
   return `${base} ${uniqueVols.join("/")}`;
+}
+
+/**
+ * Monta descrição limpa de produto Principal removendo automaticamente palavras de
+ * fragrância/sabor/variação que diferem entre os produtos do mesmo CODPRODPRINC.
+ */
+export function buildPrincipalDescriptionFromGroup(
+  rawDesc: string,
+  targetCode?: string,
+  volumes: Array<string | null> = []
+): string {
+  const code = (targetCode || "").trim();
+  let effectiveRaw = (rawDesc || "")
+    .replace(/\bLIM\?O\b/gi, "LIMÃO")
+    .replace(/\bSAB\?O\b/gi, "SABÃO")
+    .replace(/\bFEIJ\?O\b/gi, "FEIJÃO")
+    .replace(/\bMA\?\?\b/gi, "MAÇÃ");
+
+  if (code) {
+    const group = lookupPrincipalGroup(code, { onlyInStock: false });
+    if (group.length >= 2) {
+      const normToken = (t: string) =>
+        t
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toUpperCase()
+          .replace(/[^A-Z0-9?]/g, "");
+      const stop = new Set(["DE", "DA", "DO", "DAS", "DOS", "E", "COM", "SEM", "PARA", "EM"]);
+      const tokenCounts = new Map<string, number>();
+
+      for (const entry of group) {
+        const seenInEntry = new Set<string>();
+        for (const part of entry.description.split(/[\s./\-–—]+/)) {
+          const nt = normToken(part);
+          if (!nt || nt.length < 2 || /^\d+$/.test(nt) || stop.has(nt)) continue;
+          if (!seenInEntry.has(nt)) {
+            seenInEntry.add(nt);
+            tokenCounts.set(nt, (tokenCounts.get(nt) ?? 0) + 1);
+          }
+        }
+      }
+
+      const commonThreshold = Math.ceil(group.length * 0.6);
+      const varyingTokens = new Set<string>();
+      for (const [tok, count] of tokenCounts.entries()) {
+        if (count < commonThreshold) {
+          varyingTokens.add(tok);
+        }
+      }
+
+      if (varyingTokens.size > 0) {
+        const matchesVarying = (word: string) => {
+          const nw = normToken(word);
+          if (!nw) return false;
+          if (varyingTokens.has(nw)) return true;
+          if (nw.includes("?")) {
+            const re = new RegExp(`^${nw.replace(/\?/g, ".")}$`);
+            for (const vt of varyingTokens) {
+              if (re.test(vt)) return true;
+            }
+          }
+          return false;
+        };
+
+        // Preserva separadores como "." em "CR.TRAT.SKALA CERAMIDAS"
+        const filtered = effectiveRaw
+          .split(/\s+/)
+          .map((token) => {
+            if (token.includes(".")) {
+              const subParts = token.split(".").filter((sp) => sp && !matchesVarying(sp));
+              return subParts.join(".");
+            }
+            return matchesVarying(token) ? "" : token;
+          })
+          .filter(Boolean)
+          .join(" ")
+          .trim();
+
+        if (filtered.length >= 3) {
+          effectiveRaw = filtered;
+        }
+      }
+    }
+  }
+
+  const hasExplicitVol = volumes.some((v) => Boolean(v && v.trim()));
+  let effectiveVolumes = volumes;
+  if (!hasExplicitVol) {
+    const descVol = extractSingleUnitVolumeLabel(effectiveRaw);
+    const masterVol = code
+      ? extractSingleUnitVolumeLabel(lookupMasterProduct(code)?.packaging || "")
+      : null;
+    const resolvedVol = descVol || masterVol;
+    if (resolvedVol) {
+      effectiveVolumes = [resolvedVol];
+    }
+  }
+
+  return buildPrincipalDescriptionWithVolumes(effectiveRaw, effectiveVolumes);
 }

@@ -815,11 +815,11 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
       if (!isResizing && snapToGuides) {
         if (Math.abs(newCenterX - 540) <= 10) {
           newCenterX = 540;
-          guides.push({ type: "vertical", position: 540, label: "Centro H" });
+          guides.push({ orientation: "vertical", position: 540, start: 0, end: 1920, label: "Centro H" });
         }
         if (Math.abs(newCenterY - 960) <= 10) {
           newCenterY = 960;
-          guides.push({ type: "horizontal", position: 960, label: "Centro V" });
+          guides.push({ orientation: "horizontal", position: 960, start: 0, end: 1080, label: "Centro V" });
         }
       }
       setSmartGuides(guides);
@@ -898,11 +898,11 @@ export const FinalEditor: React.FC<FinalEditorProps> = ({
         const nextCenterY = baseBox.y + dy + baseBox.height / 2;
         if (Math.abs(nextCenterX - 540) <= 10) {
           dx += Math.round(540 - nextCenterX);
-          guides.push({ type: "vertical", position: 540, label: "Centro H" });
+          guides.push({ orientation: "vertical", position: 540, start: 0, end: 1920, label: "Centro H" });
         }
         if (Math.abs(nextCenterY - 960) <= 10) {
           dy += Math.round(960 - nextCenterY);
-          guides.push({ type: "horizontal", position: 960, label: "Centro V" });
+          guides.push({ orientation: "horizontal", position: 960, start: 0, end: 1080, label: "Centro V" });
         }
       }
       setSmartGuides(guides);

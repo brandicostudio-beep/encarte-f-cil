@@ -603,7 +603,7 @@ describe("Modo de Encarte 9:16 (1080 × 1920 px) com Template PNG", () => {
       // Sem overflow ou filtros de sombra nas fotos
       expect(html).not.toContain("drop-shadow");
       expect(html).toContain("object-contain");
-      expect(html).toContain("w-[85%]");
+      expect(html).toContain("min-w-[72%]");
     });
 
     it("Última página com 3 produtos em grade de 2 colunas: primeira linha com 2 cards, segunda linha com 1 card centralizado", () => {
