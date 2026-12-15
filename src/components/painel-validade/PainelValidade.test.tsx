@@ -14,6 +14,7 @@ import {
   syncRebaixaHistoryFromFlyer,
   searchRebaixaHistory,
   formatRebaixaSummaryForCommercial,
+  formatFullProductRebaixaSummaryForCommercial,
   REBAIXA_HISTORY_STORAGE_KEY,
 } from "@/lib/rebaixa-history";
 import { buildRebaixaReportPrintHtml } from "@/lib/rebaixa-print";
@@ -1666,5 +1667,39 @@ describe("Painel de Validade (Visualização Interna do Gestor e Comprador)", ()
     expect(printHtml).toContain("26380");
     expect(printHtml).toContain("R$ 1,50");
     expect(printHtml).toContain("Produto 26380 - BATATA PALHA NA MESA EXTRA FINA");
+
+    // Resumo completo com todos os períodos do produto
+    const fullSummary = formatFullProductRebaixaSummaryForCommercial(runtimeRecords);
+    expect(fullSummary).toContain("2 registros de rebaixa");
+    expect(fullSummary).toContain("R$ 1,50/UND");
+    expect(fullSummary).toContain("R$ 2,00/UND");
+  });
+
+  it("Histórico de Rebaixas: aceita preço com ponto decimal e busca ignorando acentos", () => {
+    localStorage.removeItem(REBAIXA_HISTORY_STORAGE_KEY);
+    const day = new Date("2026-12-15T10:00:00");
+    syncRebaixaHistoryFromFlyer(
+      [
+        {
+          id: "p-acento",
+          code: "018921",
+          name: "SUCO DE MAÇÃ INTEGRAL",
+          packaging: "1X1 LT",
+          validity: "30/12/2026",
+          price: "12.90",
+          unit: "UND",
+          badge: "nenhum",
+          image: "",
+          included: true,
+        },
+      ],
+      "encarte_validade",
+      day
+    );
+
+    const byNoAccent = searchRebaixaHistory("MACA").filter((r) => r.origem !== "legado_canva");
+    expect(byNoAccent).toHaveLength(1);
+    expect(byNoAccent[0].codprod).toBe("18921");
+    expect(byNoAccent[0].precoRebaixaNum).toBe(12.9);
   });
 });

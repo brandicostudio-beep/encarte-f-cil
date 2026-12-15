@@ -21,18 +21,51 @@ export interface RebaixaRecord {
   updatedAt: string;  // ISO timestamp
 }
 
-function normalizeCode(code: string): string {
+export function normalizeRebaixaCode(code: string): string {
   const clean = String(code ?? "").split("-")[0].trim();
   return clean.replace(/^0+/, "") || clean;
 }
 
+function normalizeCode(code: string): string {
+  return normalizeRebaixaCode(code);
+}
+
+function normalizeSearchText(text: string): string {
+  return String(text ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
 function parsePriceNumber(priceStr?: string | null): number {
   if (!priceStr) return 0;
-  const cleaned = String(priceStr)
-    .replace(/[^\d.,]/g, "")
-    .replace(/\./g, "")
-    .replace(",", ".");
-  const n = Number(cleaned);
+  const raw = String(priceStr).replace(/[^\d.,]/g, "").trim();
+  if (!raw) return 0;
+
+  let normalized = raw;
+  const hasComma = raw.includes(",");
+  const hasDot = raw.includes(".");
+
+  if (hasComma && hasDot) {
+    // Usa o último separador como decimal
+    if (raw.lastIndexOf(",") > raw.lastIndexOf(".")) {
+      normalized = raw.replace(/\./g, "").replace(",", ".");
+    } else {
+      normalized = raw.replace(/,/g, "");
+    }
+  } else if (hasComma) {
+    normalized = raw.replace(/\./g, "").replace(",", ".");
+  } else if (hasDot) {
+    const dotParts = raw.split(".");
+    // Se houver apenas um ponto com 1 ou 2 casas decimais (ex: "12.90"), é decimal
+    if (dotParts.length === 2 && dotParts[1].length <= 2) {
+      normalized = raw;
+    } else {
+      normalized = raw.replace(/\./g, "");
+    }
+  }
+
+  const n = Number(normalized);
   return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
 }
 
@@ -217,12 +250,12 @@ export function searchRebaixaHistory(
   query: string,
   records: RebaixaRecord[] = loadRebaixaHistory()
 ): RebaixaRecord[] {
-  const q = query.trim().toLowerCase();
+  const q = normalizeSearchText(query).trim();
   if (!q) return records;
   const cleanCodeQuery = q.replace(/^0+/, "");
   return records.filter((r) => {
     const code = normalizeCode(r.codprod).toLowerCase();
-    const desc = (r.descricao || "").toLowerCase();
+    const desc = normalizeSearchText(r.descricao || "");
     return (
       code.includes(q) ||
       (cleanCodeQuery.length > 0 && code.includes(cleanCodeQuery)) ||
@@ -247,4 +280,23 @@ export function formatRebaixaSummaryForCommercial(rec: RebaixaRecord): string {
   const unitPart = rec.precoRebaixaNum > 0 && rec.unit ? `/${rec.unit}` : "";
   const pricePart = rec.precoRebaixaNum > 0 ? `por R$ ${rec.precoRebaixa}${unitPart}` : `(${rec.precoRebaixa})`;
   return `Produto ${rec.codprod} - ${rec.descricao} ${status} ${periodo} ${pricePart}${valPart}.`;
+}
+
+export function formatFullProductRebaixaSummaryForCommercial(records: RebaixaRecord[]): string {
+  if (!records || records.length === 0) return "";
+  if (records.length === 1) return formatRebaixaSummaryForCommercial(records[0]);
+  const head = records[0];
+  const sorted = [...records].sort((a, b) => b.dataFim.localeCompare(a.dataFim));
+  const lines = sorted.map((rec) => {
+    const periodo =
+      rec.dataInicio === rec.dataFim
+        ? `em ${formatIsoDateBR(rec.dataInicio)}`
+        : `de ${formatIsoDateBR(rec.dataInicio)} a ${formatIsoDateBR(rec.dataFim)}`;
+    const status = rec.ativoNoEncarte ? "ATIVA" : "anterior";
+    const unitPart = rec.precoRebaixaNum > 0 && rec.unit ? `/${rec.unit}` : "";
+    const pricePart = rec.precoRebaixaNum > 0 ? `R$ ${rec.precoRebaixa}${unitPart}` : rec.precoRebaixa;
+    const valPart = rec.validadeLote ? ` (Val. ${rec.validadeLote})` : "";
+    return `• ${periodo}: ${pricePart} [${status}]${valPart}`;
+  });
+  return `Produto ${head.codprod} - ${head.descricao} (${sorted.length} registros de rebaixa):\n${lines.join("\n")}`;
 }
