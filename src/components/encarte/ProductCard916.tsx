@@ -383,7 +383,10 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
           <div
             data-element-type="image"
             onClick={(e) => handleSubElementClick("image", e)}
-            className={`w-[400px] min-w-[400px] max-w-[400px] h-[400px] bg-transparent flex items-center justify-center p-1 shrink-0 overflow-hidden relative ${getSubElementActiveClasses("image")}`}
+            style={{ zIndex: cs.photoZIndex }}
+            className={`w-[400px] min-w-[400px] max-w-[400px] h-[400px] bg-transparent flex items-center justify-center p-1 shrink-0 ${
+              (cs.photoFit || cs.imageFit || "contain") === "cover" ? "overflow-hidden" : "overflow-visible"
+            } relative ${getSubElementActiveClasses("image")}`}
           >
             {effectiveImage ? (
               <img
@@ -581,7 +584,7 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
 
       {/* 3. CORPO DO CARD: Duas Colunas com Alturas Alinhadas */}
       <div className="w-full flex-1 flex items-center justify-between gap-2.5 min-h-0 pt-0.5">
-        {/* Coluna Esquerda: Área quadrada fixa para foto do produto */}
+        {/* Coluna Esquerda: Área para foto do produto (limitada à altura disponível do card para não cortar no topo) */}
         <div
           data-element-type="image"
           onClick={(e) => handleSubElementClick("image", e)}
@@ -589,11 +592,13 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
             width: `${photoBoxSizePx}px`,
             minWidth: `${photoBoxSizePx}px`,
             maxWidth: `${photoBoxSizePx}px`,
-            height: `${photoBoxSizePx}px`,
-            minHeight: `${photoBoxSizePx}px`,
+            height: "100%",
             maxHeight: `${photoBoxSizePx}px`,
+            zIndex: cs.photoZIndex,
           }}
-          className={`bg-transparent flex items-center justify-center p-0.5 shrink-0 overflow-hidden relative ${getSubElementActiveClasses("image")}`}
+          className={`bg-transparent flex items-center justify-center p-0.5 shrink-0 ${
+            (cs.photoFit || cs.imageFit || "contain") === "cover" ? "overflow-hidden" : "overflow-visible"
+          } relative ${getSubElementActiveClasses("image")}`}
         >
           {effectiveImage ? (
             <img
@@ -626,7 +631,7 @@ export const ProductCard916: React.FC<ProductCard916Props> = ({
         </div>
 
         {/* Coluna Direita: Preço, Validade e Estoque */}
-        <div className="flex-1 min-w-0 flex flex-col justify-center space-y-2">
+        <div className="flex-1 min-w-0 flex flex-col justify-center space-y-2 relative z-10">
           {/* Faixa de Preço (Pílula com hierarquia R$ / Inteiro / Centavos) */}
           {rawPrice ? (
             <div

@@ -102,4 +102,37 @@ describe("Testes de Regressão Obrigatórios - Encarte de Validade", () => {
     expect(isDateExpired("01/01/2020")).toBe(true);
     expect(isDateExpired("01/01/2099")).toBe(false);
   });
+
+  it("7. ProductCard916 não força minHeight fixo na foto e permite overflow-visible em zoom 120% sem cortar na área limitadora", () => {
+    const html100 = renderToString(
+      React.createElement(ProductCard916, {
+        product: {
+          ...mockValidityProduct,
+          image: "https://example.com/gelatina.png",
+        },
+        index: 0,
+        store: DEFAULT_STORE,
+        perPage: 8,
+      })
+    );
+    expect(html100).toContain("height:100%");
+    expect(html100).toContain("max-height:165px");
+    expect(html100).not.toContain("min-height:165px");
+
+    const html120 = renderToString(
+      React.createElement(ProductCard916, {
+        product: {
+          ...mockValidityProduct,
+          image: "https://example.com/gelatina.png",
+        },
+        index: 0,
+        store: DEFAULT_STORE,
+        perPage: 8,
+        customStyle: { imageScale: 1.2, photoScale: 1.2, photoFit: "contain" },
+      })
+    );
+    expect(html120).toContain("overflow-visible");
+    expect(html120).toContain("scale(1.2)");
+    expect(html120).toContain("z-10");
+  });
 });

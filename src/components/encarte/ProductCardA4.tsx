@@ -102,7 +102,7 @@ export const ProductCardA4: React.FC<ProductCardA4Props> = ({
         </h2>
 
         {/* Bloco Central da Foto Ampliada */}
-        <div className="relative flex flex-1 w-full items-center justify-center p-2 overflow-hidden bg-white max-h-[400px]">
+        <div className="relative flex flex-1 w-full items-center justify-center p-2 overflow-visible bg-white max-h-[400px]">
           {product.image ? (
             <img
               src={product.image}
