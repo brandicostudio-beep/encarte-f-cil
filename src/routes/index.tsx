@@ -31,7 +31,11 @@ import {
   applySavedLastValuesFallback,
 } from "@/lib/encarte-helpers";
 import { formatPrice, deriveSaleUnit, evaluateStockExpression, syncStockUnitWithSaleUnit, parsePackaging } from "@/lib/parse-product";
-import { lookupMasterPackaging, preloadMasterCatalog } from "@/lib/cescom-master-catalog";
+import {
+  lookupMasterPackaging,
+  lookupMasterSaleUnit,
+  preloadMasterCatalog,
+} from "@/lib/cescom-master-catalog";
 import { syncSemanalPhotosFromLocalPalmEndpoint } from "@/lib/encarte-semanal-photos";
 import { DESIGN_TOKENS } from "@/lib/design-tokens";
 import { autoTrimImageWhitespace } from "@/lib/image-normalizer";
@@ -1005,43 +1009,64 @@ function EncarteApp() {
     void (async () => {
       await preloadMasterCatalog();
       const results = new Map<string, ReturnType<typeof parsePackaging>>();
+      const masterSaleUnits = new Map<string, string>();
       const batchItems: Array<{ code: string; productUrl?: string }> = [];
 
       for (const code of uniqueCodes) {
         const masterPack = lookupMasterPackaging(code);
+        const masterSaleUnit = lookupMasterSaleUnit(code);
+        if (masterSaleUnit) {
+          masterSaleUnits.set(code, masterSaleUnit);
+        }
         const parsedMaster = masterPack ? parsePackaging(masterPack) : null;
         if (parsedMaster) {
           results.set(code, parsedMaster);
         }
-        if (!parsedMaster || !parsedMaster.tipo) {
+        if ((!parsedMaster || !parsedMaster.tipo) && !masterSaleUnit) {
           batchItems.push({ code, productUrl: urlByCode.get(code) });
         }
       }
 
-      // Aplica imediatamente a gramatura da planilha Winthor em qualquer item sem embalagem (não espera a rede!)
-      if (results.size > 0 && !cancelled) {
+      // Aplica imediatamente a gramatura e a UNIDADE_VENDA da planilha Winthor (não espera a rede!)
+      if ((results.size > 0 || masterSaleUnits.size > 0) && !cancelled) {
         setProducts((prev) => {
           let changed = false;
           const next = prev.map((p) => {
-            if (p.packaging && p.packaging.trim()) return p;
             const cleanCode = String(p.code || "").split("-")[0].trim();
             const parsed = results.get(cleanCode);
-            if (!parsed) return p;
+            const masterSaleUnit = masterSaleUnits.get(cleanCode);
+            const needsPackaging = (!p.packaging || !p.packaging.trim()) && Boolean(parsed);
+            const needsUnitSync = Boolean(masterSaleUnit) && !p.unitConfirmed && p.unit !== masterSaleUnit;
+
+            if (!needsPackaging && !needsUnitSync) return p;
+
             changed = true;
-            const derived = deriveSaleUnit(parsed.label, undefined, p.name);
-            const nextUnit = !p.unitConfirmed || p.unit === "UND" ? derived.unit : p.unit;
+            const derived = parsed ? deriveSaleUnit(parsed.label, undefined, p.name) : null;
+            const nextUnit = !p.unitConfirmed
+              ? (masterSaleUnit || (p.unit === "UND" && derived ? derived.unit : p.unit))
+              : p.unit;
             const shouldSyncStock =
               Boolean(p.stock) &&
               (!p.unitConfirmed || (nextUnit !== "UND" && /\bUND\b/i.test(p.stock || "")));
+            const nextStock = shouldSyncStock ? syncStockUnitWithSaleUnit(p.stock, nextUnit) : p.stock;
+
+            if (needsPackaging && parsed) {
+              return {
+                ...p,
+                packaging: parsed.label,
+                packagingType: parsed.tipo,
+                packagingQuantity: parsed.quantidade,
+                packagingUnit: parsed.unidadeMedida,
+                packagingWeight: parsed.gramatura,
+                unit: nextUnit,
+                stock: nextStock,
+              };
+            }
+
             return {
               ...p,
-              packaging: parsed.label,
-              packagingType: parsed.tipo,
-              packagingQuantity: parsed.quantidade,
-              packagingUnit: parsed.unidadeMedida,
-              packagingWeight: parsed.gramatura,
               unit: nextUnit,
-              stock: shouldSyncStock ? syncStockUnitWithSaleUnit(p.stock, nextUnit) : p.stock,
+              stock: nextStock,
             };
           });
           if (!changed) return prev;
@@ -1084,8 +1109,11 @@ function EncarteApp() {
           if (!missingPack && !canUpgradeType) return p;
 
           changed = true;
+          const masterSaleUnit = masterSaleUnits.get(cleanCode);
           const derived = deriveSaleUnit(parsed.label, undefined, p.name);
-          const nextUnit = !p.unitConfirmed || p.unit === "UND" ? derived.unit : p.unit;
+          const nextUnit = !p.unitConfirmed
+            ? (masterSaleUnit || (p.unit === "UND" ? derived.unit : p.unit))
+            : p.unit;
           const shouldSyncStock =
             Boolean(p.stock) &&
             (!p.unitConfirmed || (nextUnit !== "UND" && /\bUND\b/i.test(p.stock || "")));
@@ -1455,7 +1483,13 @@ function EncarteApp() {
 
       const name = product.name ? product.name.trim().toUpperCase() : newProd.name;
       const packaging = product.packaging || newProd.packaging || "1 UN";
-      const derivedUnit = deriveSaleUnit(packaging, newProd.unit, name);
+      const masterSaleUnit = inferredCode ? lookupMasterSaleUnit(inferredCode) : "";
+      const derivedUnit = deriveSaleUnit(
+        packaging,
+        masterSaleUnit || newProd.unit,
+        name,
+        Boolean(masterSaleUnit)
+      );
       const price = product.price ? formatPrice(product.price) : newProd.price;
       const image = product.image || newProd.image;
 

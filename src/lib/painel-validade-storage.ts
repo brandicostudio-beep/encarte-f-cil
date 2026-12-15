@@ -28,6 +28,7 @@ import {
   saveProjectUnified,
 } from "./project-sync-manager";
 import { deriveSaleUnit, getThumbnailFallbackUrl } from "./parse-product";
+import { lookupMasterSaleUnit } from "./cescom-master-catalog";
 
 export const SNAPSHOTS_STORAGE_KEY = "painel_validade_snapshots_v1";
 export const ACTIVE_SNAPSHOT_ID_KEY = "painel_validade_active_snapshot_id_v1";
@@ -584,11 +585,13 @@ export function addLoteToEncarte(lote: ValidadeLoteCalculado): {
     getThumbnailFallbackUrl(cleanCode) ||
     "";
 
-  const derivedUnit = deriveSaleUnit(
-    lote.embalagem,
-    undefined,
-    lote.descricao
-  ).unit;
+  const derivedUnit =
+    lookupMasterSaleUnit(cleanCode) ||
+    deriveSaleUnit(
+      lote.embalagem,
+      undefined,
+      lote.descricao
+    ).unit;
 
   const formattedPrice =
     lote.precoVenda > 0

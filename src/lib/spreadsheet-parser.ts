@@ -1,6 +1,7 @@
 import type { EncarteProduct } from "@/types/encarte";
 import { formatPrice, deriveSaleUnit } from "./parse-product";
 import { sortProductsByValidityAsc } from "./encarte-helpers";
+import { lookupMasterSaleUnit } from "./cescom-master-catalog";
 
 export interface SpreadsheetValidationResult {
   success: boolean;
@@ -300,7 +301,13 @@ export async function parseSpreadsheetFile(file: File): Promise<SpreadsheetValid
     const rawPrice = priceKey ? formatPrice(row[priceKey]) : "";
 
     const rawUnit = unitKey ? String(row[unitKey] || "").trim() : undefined;
-    const derived = deriveSaleUnit(packaging, rawUnit, name);
+    const masterSaleUnit = lookupMasterSaleUnit(code);
+    const derived = deriveSaleUnit(
+      packaging,
+      rawUnit || masterSaleUnit || undefined,
+      name,
+      Boolean(rawUnit || masterSaleUnit)
+    );
 
     validProducts.push({
       id: `prod-${code}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,

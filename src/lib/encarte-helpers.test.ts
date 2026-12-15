@@ -8,7 +8,12 @@ import {
   VALIDADE_LAST_VALUES_STORAGE_KEY,
 } from "./encarte-helpers";
 import { parsePackaging, deriveSaleUnit, syncStockUnitWithSaleUnit } from "./parse-product";
-import { lookupMasterPackaging, preloadMasterCatalog } from "./cescom-master-catalog";
+import {
+  lookupMasterPackaging,
+  lookupMasterSaleUnit,
+  normalizeWinthorSaleUnit,
+  preloadMasterCatalog,
+} from "./cescom-master-catalog";
 import type { EncarteProduct } from "@/types/encarte";
 
 function makeProduct(overrides: Partial<EncarteProduct>): EncarteProduct {
@@ -208,5 +213,24 @@ describe("mergeValiditySiteRefresh", () => {
     expect(formatStandardHeaderPackaging("20X500 GR", "FD")).toBe("FARDO 20X500 GR");
     expect(formatStandardHeaderPackaging("1X25 GR", "UND")).toBe("UNIDADE 1X25 GR");
     expect(formatStandardHeaderPackaging("10X5X180 GR", "CX")).toBe("CAIXA 10X5X180 GR");
+  });
+
+  it("lê UNIDADE_VENDA diretamente do catálogo mestre atualizado sem depender do site", async () => {
+    await preloadMasterCatalog();
+
+    expect(lookupMasterSaleUnit("25037")).toBe("DISP");
+    expect(lookupMasterSaleUnit("25810")).toBe("PCT");
+    expect(lookupMasterSaleUnit("26380")).toBe("UND");
+    expect(lookupMasterSaleUnit("306")).toBe("EMB");
+    expect(lookupMasterSaleUnit("1442")).toBe("BLD");
+
+    expect(normalizeWinthorSaleUnit("UN")).toBe("UND");
+    expect(normalizeWinthorSaleUnit("DP")).toBe("DISP");
+    expect(normalizeWinthorSaleUnit("PC")).toBe("PCT");
+    expect(normalizeWinthorSaleUnit("FD")).toBe("FD");
+    expect(normalizeWinthorSaleUnit("CX")).toBe("CX");
+    expect(normalizeWinthorSaleUnit("EB")).toBe("EMB");
+    expect(normalizeWinthorSaleUnit("BD")).toBe("BLD");
+    expect(normalizeWinthorSaleUnit("DZ")).toBe("DZ");
   });
 });
