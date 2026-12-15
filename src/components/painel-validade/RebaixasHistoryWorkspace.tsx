@@ -9,7 +9,9 @@ import {
   CalendarClock,
   Sparkles,
   LayoutGrid,
+  Printer,
 } from "lucide-react";
+import { printRebaixaReport } from "@/lib/rebaixa-print";
 import {
   loadRebaixaHistory,
   searchRebaixaHistory,
@@ -220,19 +222,42 @@ export const RebaixasHistoryWorkspace: React.FC<RebaixasHistoryWorkspaceProps> =
               ))}
             </div>
 
-            <span className="text-slate-500 dark:text-slate-400 font-medium">
-              {hasExplicitFilter ? (
-                <>
-                  Exibindo <strong className="text-slate-800 dark:text-white">{filtered.length}</strong>{" "}
-                  {filtered.length === 1 ? "resultado" : "resultados"}
-                </>
-              ) : (
-                <>
-                  Mostrando <strong className="text-slate-800 dark:text-white">{filtered.length}</strong>{" "}
-                  ativas recentes · Digite acima para buscar nos <strong>{records.length}</strong> registros
-                </>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="text-slate-500 dark:text-slate-400 font-medium">
+                {hasExplicitFilter ? (
+                  <>
+                    Exibindo <strong className="text-slate-800 dark:text-white">{filtered.length}</strong>{" "}
+                    {filtered.length === 1 ? "resultado" : "resultados"}
+                  </>
+                ) : (
+                  <>
+                    Mostrando <strong className="text-slate-800 dark:text-white">{filtered.length}</strong>{" "}
+                    ativas recentes · Digite acima para buscar nos <strong>{records.length}</strong> registros
+                  </>
+                )}
+              </span>
+
+              {filtered.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const labelParts: string[] = [];
+                    if (query.trim()) labelParts.push(`Busca "${query.trim()}"`);
+                    if (statusFilter !== "todas") labelParts.push(statusFilter);
+                    if (yearFilter !== "todos") labelParts.push(yearFilter);
+                    printRebaixaReport({
+                      records: filtered,
+                      queryLabel: labelParts.join(" • ") || "Rebaixas Ativas Recentes",
+                    });
+                  }}
+                  className="ux-pressable inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-amber-500 text-white dark:text-neutral-950 font-bold text-xs cursor-pointer shadow-xs"
+                  title="Imprimir relatório A4 dos resultados exibidos"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  <span>Imprimir Relatório ({filtered.length})</span>
+                </button>
               )}
-            </span>
+            </div>
           </div>
         </div>
 
@@ -306,6 +331,7 @@ export const RebaixasHistoryWorkspace: React.FC<RebaixasHistoryWorkspaceProps> =
                       </div>
                     </div>
 
+                    <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => {
@@ -331,6 +357,25 @@ export const RebaixasHistoryWorkspace: React.FC<RebaixasHistoryWorkspaceProps> =
                         </>
                       )}
                     </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const productRecords = records.filter(
+                          (item) => item.codprod === rec.codprod
+                        );
+                        printRebaixaReport({
+                          records: productRecords.length > 0 ? productRecords : [rec],
+                          queryLabel: `Produto ${rec.codprod} - ${rec.descricao}`,
+                        });
+                      }}
+                      className="ux-pressable shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                      title={`Imprimir histórico completo do produto ${rec.codprod}`}
+                    >
+                      <Printer className="h-3.5 w-3.5 text-amber-500" />
+                      <span>Imprimir</span>
+                    </button>
+                    </div>
                   </div>
                 );
               })}

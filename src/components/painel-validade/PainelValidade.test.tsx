@@ -15,6 +15,7 @@ import {
   formatRebaixaSummaryForCommercial,
   REBAIXA_HISTORY_STORAGE_KEY,
 } from "@/lib/rebaixa-history";
+import { buildRebaixaReportPrintHtml } from "@/lib/rebaixa-print";
 import {
   createSnapshotFromRaw,
   getStorage,
@@ -1653,5 +1654,15 @@ describe("Painel de Validade (Visualização Interna do Gestor e Comprador)", ()
 
     // Produto não encontrado
     expect(searchRebaixaHistory("99999")).toHaveLength(0);
+
+    // Impressão A4 por produto
+    const printHtml = buildRebaixaReportPrintHtml({
+      records: runtimeRecords,
+      queryLabel: "Produto 26380 - BATATA PALHA NA MESA EXTRA FINA",
+    });
+    expect(printHtml).toContain("Relatório de Histórico de Rebaixas");
+    expect(printHtml).toContain("26380");
+    expect(printHtml).toContain("R$ 1,50");
+    expect(printHtml).toContain("Produto 26380 - BATATA PALHA NA MESA EXTRA FINA");
   });
 });
