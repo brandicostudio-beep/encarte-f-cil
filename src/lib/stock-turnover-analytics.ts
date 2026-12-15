@@ -4,7 +4,7 @@ import { evaluateStockExpression, formatPrice } from "./parse-product";
 export interface StockHistoryEntry {
   date: string;
   quantity: number;
-  source: "cadastro" | "pdf" | "manual";
+  source: "cadastro" | "pdf" | "manual" | "planilha";
   obs?: string;
 }
 

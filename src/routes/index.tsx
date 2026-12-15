@@ -50,6 +50,11 @@ import { A4Page } from "@/components/encarte/A4Page";
 import { StoryPage916 } from "@/components/encarte/StoryPage916";
 import { TemplateAreaAdjuster } from "@/components/encarte/TemplateAreaAdjuster";
 import { SpreadsheetModal } from "@/components/encarte/SpreadsheetModal";
+import { SpreadsheetStockModal } from "@/components/encarte/SpreadsheetStockModal";
+import {
+  applyValidadeStockMatches,
+  type StockSpreadsheetMatch,
+} from "@/lib/validade-stock-spreadsheet";
 import { PdfStockModal } from "@/components/encarte/PdfStockModal";
 import { PdfPriceModal } from "@/components/encarte/PdfPriceModal";
 import { StockTurnoverAdminModal } from "@/components/encarte/StockTurnoverAdminModal";
@@ -235,6 +240,7 @@ function EncarteApp() {
 
   // Modais
   const [spreadsheetOpen, setSpreadsheetOpen] = useState(false);
+  const [spreadsheetStockOpen, setSpreadsheetStockOpen] = useState(false);
   const [pdfStockOpen, setPdfStockOpen] = useState(false);
   const [pdfPriceOpen, setPdfPriceOpen] = useState(false);
   const [stockTurnoverOpen, setStockTurnoverOpen] = useState(false);
@@ -1286,6 +1292,18 @@ function EncarteApp() {
     updateProductsState(finalList);
     setSavedNotice(
       `Estoque de ${updatedCount} produto(s) preenchido automaticamente pelo PDF!`
+    );
+  };
+
+  // Atualização em massa de estoque disponível (QTEST_WINTHOR) por planilha CSV/XLSX
+  const handleApplySpreadsheetStock = (selectedMatches: StockSpreadsheetMatch[]) => {
+    const { updatedProducts, updatedCount } = applyValidadeStockMatches(
+      products,
+      selectedMatches
+    );
+    updateProductsState(updatedProducts);
+    setSavedNotice(
+      `Estoque (QTEST_WINTHOR) de ${updatedCount} produto(s) atualizado pela planilha!`
     );
   };
 
@@ -2344,6 +2362,17 @@ function EncarteApp() {
                       <Button
                         size="sm"
                         variant="outline"
+                        onClick={() => setSpreadsheetStockOpen(true)}
+                        className="min-h-[44px] text-xs font-bold text-emerald-800 bg-emerald-50 border-emerald-300 hover:bg-emerald-100"
+                        title="Suba a planilha Winthor (.csv ou .xlsx) para atualizar a quantidade disponível (QTEST_WINTHOR) de cada código correspondente"
+                      >
+                        <FileSpreadsheet className="h-4 w-4 mr-1.5 text-emerald-600" />
+                        Subir Planilha Estoque
+                      </Button>
+
+                      <Button
+                        size="sm"
+                        variant="outline"
                         onClick={() => setPdfStockOpen(true)}
                         className="min-h-[44px] text-xs font-bold text-red-800 bg-red-50 border-red-300 hover:bg-red-100"
                         title="Suba o relatório escaneado em PDF para associar o estoque a cada código automaticamente"
@@ -2948,6 +2977,14 @@ function EncarteApp() {
         onOpenChange={setPdfStockOpen}
         products={products}
         onApplyStock={handleApplyPdfStock}
+      />
+
+      {/* 1b-2. Atualização de Estoque Disponível (QTEST_WINTHOR) por Planilha CSV/XLSX */}
+      <SpreadsheetStockModal
+        open={spreadsheetStockOpen}
+        onOpenChange={setSpreadsheetStockOpen}
+        products={products}
+        onApplyMatches={handleApplySpreadsheetStock}
       />
 
       {/* 1c. Atualização Automática de Preços por Relatório PDF */}

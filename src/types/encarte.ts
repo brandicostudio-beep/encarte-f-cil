@@ -233,7 +233,7 @@ export interface EncarteProduct {
   stockHistory?: {
     date: string;
     quantity: number;
-    source: "cadastro" | "pdf" | "manual";
+    source: "cadastro" | "pdf" | "manual" | "planilha";
     obs?: string;
   }[] | undefined;
 }
