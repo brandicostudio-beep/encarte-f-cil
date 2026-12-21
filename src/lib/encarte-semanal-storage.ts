@@ -303,6 +303,20 @@ export interface RecentSemanalFlyer {
   gridConfig: EncarteSemanalGridConfig;
 }
 
+export type RecentSemanalFlyerMeta = Pick<
+  RecentSemanalFlyer,
+  "id" | "name" | "savedAt" | "productCount"
+>;
+
+export function toRecentSemanalFlyerMeta({
+  id,
+  name,
+  savedAt,
+  productCount,
+}: RecentSemanalFlyer): RecentSemanalFlyerMeta {
+  return { id, name, savedAt, productCount };
+}
+
 const RECENT_DB_NAME = "encarte_semanal_recents_db";
 const RECENT_STORE_NAME = "recent_flyers";
 
@@ -343,6 +357,26 @@ export async function listRecentSemanalFlyers(): Promise<RecentSemanalFlyer[]> {
       resolve([]);
     }
   });
+}
+
+export async function listRecentSemanalFlyerMetas(): Promise<RecentSemanalFlyerMeta[]> {
+  return (await listRecentSemanalFlyers()).map(toRecentSemanalFlyerMeta);
+}
+
+export async function getRecentSemanalFlyerById(id: string): Promise<RecentSemanalFlyer | null> {
+  const db = await openRecentFlyersDb();
+  if (!db) return null;
+  try {
+    return await new Promise((resolve) => {
+      const request = db.transaction(RECENT_STORE_NAME).objectStore(RECENT_STORE_NAME).get(id);
+      request.onsuccess = () => resolve(request.result ?? null);
+      request.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  } finally {
+    db.close();
+  }
 }
 
 export async function saveRecentSemanalFlyer(

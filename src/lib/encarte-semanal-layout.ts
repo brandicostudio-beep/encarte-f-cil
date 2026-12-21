@@ -190,6 +190,53 @@ export function getSemanalPageStartOffset(
   return offset;
 }
 
+export function fitProductsToNewGrid(
+  products: EncarteSemanalProduct[],
+  previousGrid: EncarteSemanalGridConfig,
+  nextGrid: EncarteSemanalGridConfig,
+  pageNumber: number
+): EncarteSemanalProduct[] {
+  const previous = getSemanalPageGridConfig(previousGrid, pageNumber);
+  const next = getSemanalPageGridConfig(nextGrid, pageNumber);
+  const previousCells = calculateEncarteSemanalGridCells(previous);
+  const nextCells = calculateEncarteSemanalGridCells(next);
+  const visibleSlots = (grid: EncarteSemanalGridConfig, count: number) =>
+    resolveSemanalPageSlotProducts(
+      products,
+      grid,
+      pageNumber,
+      paginateEncarteSemanalProducts(products, grid.itemsPerPage).pages[pageNumber - 1] ?? [],
+      count
+    );
+  const previousSlots = visibleSlots(previousGrid, previousCells.length);
+  const previousById = new Map(
+    previousSlots.flatMap((product, index) => product ? [[product.id, previousCells[index]] as const] : [])
+  );
+  const adjusted = new Map<string, EncarteSemanalProduct>();
+  visibleSlots(nextGrid, nextCells.length).forEach((product, index) => {
+    if (!product) return;
+    const from = previousById.get(product.id);
+    const to = nextCells[index];
+    if (!from || from.width <= 0 || from.photoAreaHeight <= 0) return;
+    const xRatio = to.width / from.width;
+    const yRatio = to.photoAreaHeight / from.photoAreaHeight;
+    if (xRatio === 1 && yRatio === 1) return;
+    adjusted.set(product.id, {
+      ...product,
+      offsetX: product.offsetX === undefined ? undefined : product.offsetX * xRatio,
+      offsetY: product.offsetY === undefined ? undefined : product.offsetY * yRatio,
+      offsetX2: product.offsetX2 === undefined ? undefined : product.offsetX2 * xRatio,
+      offsetY2: product.offsetY2 === undefined ? undefined : product.offsetY2 * yRatio,
+      photoTransforms: product.photoTransforms?.map(({ x, y, scale }) => ({
+        x: x * xRatio,
+        y: y * yRatio,
+        scale,
+      })),
+    });
+  });
+  return adjusted.size ? products.map((product) => adjusted.get(product.id) ?? product) : products;
+}
+
 export interface SemanalPhotosResolution {
   photo1: string;
   photo2: string;

@@ -228,6 +228,7 @@ export async function renderEncarteSemanalPageToCanvas(
 
     // A. DESENHAR FOTO(S) (mantendo 100% da proporção original e sem deformar embalagens)
     const { photo1, photo2, hasTwoPhotos } = resolveSemanalCellPhotos(product);
+    const isGroupBox = Boolean(product.boxKind && product.groupItems?.length);
     const photoFilter = buildPhotoCraftFilter({
       brightness: product.photoBrightness,
       contrast: product.photoContrast,
@@ -267,7 +268,6 @@ export async function renderEncarteSemanalPageToCanvas(
     const availableW = barW;
     const availableH = cell.photoAreaHeight - 16;
 
-    const isGroupBox = Boolean(product.boxKind && product.groupItems?.length);
     if (isGroupBox) {
       const items = product.groupItems || [];
       const imgs = await Promise.all(items.map((it) => (it.image ? loadImage(it.image).catch(() => null) : Promise.resolve(null))));

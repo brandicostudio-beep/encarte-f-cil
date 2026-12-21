@@ -14,10 +14,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Sliders, RotateCcw, Check } from "lucide-react";
 import { saveEncarteSemanalGridConfig } from "@/lib/encarte-semanal-storage";
+import type { KvPalettePreset } from "@/lib/encarte-semanal-styles";
 
 interface EncarteSemanalGridConfigModalProps {
   gridConfig: EncarteSemanalGridConfig;
   currentPage?: number;
+  palettePresets?: KvPalettePreset[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSave: (updated: EncarteSemanalGridConfig) => void;
@@ -26,6 +28,7 @@ interface EncarteSemanalGridConfigModalProps {
 export const EncarteSemanalGridConfigModal: React.FC<EncarteSemanalGridConfigModalProps> = ({
   gridConfig,
   currentPage = 1,
+  palettePresets = [],
   open,
   onOpenChange,
   onSave,
@@ -73,6 +76,22 @@ export const EncarteSemanalGridConfigModal: React.FC<EncarteSemanalGridConfigMod
         </DialogHeader>
 
         <div className="space-y-4 my-2 text-xs">
+          {palettePresets.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Label>Paletas da arte</Label>
+              {palettePresets.map(({ label, barColor, barTextColor, backdropColor, barFontFamily }) => (
+                <button
+                  key={label}
+                  type="button"
+                  className="rounded px-2 py-1"
+                  style={{ backgroundColor: barColor, color: barTextColor }}
+                  onClick={() => setForm((current) => ({ ...current, barColor, barTextColor, backdropColor, barFontFamily }))}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           {/* Quantidade Total de Produtos nesta Página (ajuste individual da página atual) */}
           <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg space-y-1.5">
             <Label className="text-amber-300 font-bold flex items-center justify-between">

@@ -23,6 +23,7 @@ export interface EncarteSemanalCellProps {
   interactive?: boolean;
   isSelected?: boolean;
   previewZoom?: number;
+  defaultShadowOpacity?: number;
   onUpdateProduct?: (updated: EncarteSemanalProduct) => void;
   onEdit?: (product: EncarteSemanalProduct) => void;
   onClickSlot?: () => void;
@@ -36,6 +37,7 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
   interactive = true,
   isSelected = false,
   previewZoom = 0.38,
+  defaultShadowOpacity = 100,
   onUpdateProduct,
   onEdit,
   onClickSlot,
@@ -50,12 +52,14 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
     gridConfig?.barTextColor ||
     (isBarTransparent ? "#FFFFFF" : "#7A0D12");
   const effectiveFontFamily = gridConfig?.barFontFamily;
+  const shadowOpacity = Math.min(100, Math.max(0, product?.photoShadowOpacity ?? defaultShadowOpacity)) / 100;
   const photoFilter = product
     ? buildPhotoCraftFilter({
         brightness: product.photoBrightness,
         contrast: product.photoContrast,
         saturate: product.photoSaturate,
         dropShadow: product.photoDropShadow,
+        shadowOpacity,
         outerGlow: product.photoOuterGlow,
         outerGlowColor: product.photoOuterGlowColor,
         strokeWidth: product.photoStrokeWidth,
@@ -584,6 +588,7 @@ export const EncarteSemanalCell: React.FC<EncarteSemanalCellProps> = ({
               bottom: "-4px",
               width: hasTwoPhotos || isGroupBox ? "82%" : "68%",
               height: "22px",
+              opacity: shadowOpacity,
               background:
                 "radial-gradient(ellipse at center, rgba(0,0,0,0.68) 0%, rgba(0,0,0,0.34) 48%, rgba(0,0,0,0) 78%)",
               zIndex: 9,

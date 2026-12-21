@@ -7,6 +7,7 @@ export interface PhotoCraftFilterOptions {
   contrast?: number;   // 100 = padrão
   saturate?: number;   // 100 = padrão
   dropShadow?: boolean;
+  shadowOpacity?: number;
   outerGlow?: boolean;
   outerGlowColor?: string;
   strokeWidth?: number;
@@ -44,11 +45,12 @@ export function buildPhotoCraftFilter(opts?: PhotoCraftFilterOptions): string | 
     parts.push(`drop-shadow(0 0 10px ${gc})`);
   }
 
-  if (opts.dropShadow) {
+  const shadowOpacity = Math.max(0, Math.min(1, opts.shadowOpacity ?? 1));
+  if (opts.dropShadow && shadowOpacity > 0) {
     parts.push(
-      "drop-shadow(0 6px 12px rgba(0, 0, 0, 0.45))",
-      "drop-shadow(0 12px 22px rgba(0, 0, 0, 0.75))",
-      "drop-shadow(-4px 4px 10px rgba(0, 0, 0, 0.55))"
+      `drop-shadow(0 6px 12px rgba(0, 0, 0, ${0.45 * shadowOpacity}))`,
+      `drop-shadow(0 12px 22px rgba(0, 0, 0, ${0.75 * shadowOpacity}))`,
+      `drop-shadow(-4px 4px 10px rgba(0, 0, 0, ${0.55 * shadowOpacity}))`
     );
   }
 

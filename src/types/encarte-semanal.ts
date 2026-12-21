@@ -50,6 +50,8 @@ export interface EncarteSemanalProduct {
   isLocked?: boolean;            // Bloqueia o box contra alterações acidentais
   isHidden?: boolean;            // Oculta o box na pré-visualização e exportação
   photoDropShadow?: boolean;     // Sombra projetada estilo PhotoCraft
+  photoShadowOpacity?: number;
+  fanEffect?: boolean;
   photoOuterGlow?: boolean;      // Brilho externo para destacar sobre fundo escuro
   photoOuterGlowColor?: string;  // Cor do brilho externo
   photoStrokeWidth?: number;     // Contorno na foto recortada (0-8 px)
@@ -58,6 +60,7 @@ export interface EncarteSemanalProduct {
   photoContrast?: number;        // Contraste % (padrão 100)
   photoSaturate?: number;        // Saturação % (padrão 100)
   barColor?: string;             // Cor personalizada da barra de descrição deste box
+  barStyle?: "classic" | "double_pill" | "floating_tag";
   barTextColor?: string;         // Cor personalizada do texto da barra deste box
   barTextAlign?: "left" | "center" | "right"; // Alinhamento do texto na barra
   barFontSize?: number;          // Tamanho personalizado da fonte da descrição (px)
@@ -90,6 +93,8 @@ export interface EncarteSemanalGridConfig {
   boxBgColor?: string;           // Cor personalizada do box de fundo (undefined = padrão bordô da arte)
   backdropEnabled?: boolean;     // Ativa camada retangular personalizável atrás dos boxes
   backdropColor?: string;        // Cor do retângulo de fundo (padrão "#3D060E" vinho)
+  backdropStyle?: "solid" | "radial_free";
+  footerStyle?: "classic" | "pill";
   backdropOpacity?: number;      // Opacidade do retângulo (0.1 a 1)
   backdropRadius?: number;       // Arredondamento dos cantos do retângulo em px (padrão 24)
   backdropAutoFit?: boolean;     // Calcula área exata do retângulo pela quantidade de boxes

@@ -92,14 +92,14 @@ import { EncarteSemanalCell } from "./EncarteSemanalCell";
 import { EncarteSemanalProductModal } from "./EncarteSemanalProductModal";
 import { SemanalBrandBoxSuggestions } from "./SemanalBrandBoxSuggestions";
 import { buildSemanalBrandFields } from "@/lib/encarte-semanal-groups";
+import { PHOTOCRAFT_AUTO_HIGHLIGHT } from "@/lib/photocraft-styles";
 import {
-  PHOTOCRAFT_AUTO_HIGHLIGHT,
   analyzeKvPaletteFromImage,
   analyzeKvPaletteOptionsFromImage,
   computeAdaptiveShadowFactor,
   sampleImageAreaLuminance,
   type KvPalettePreset,
-} from "@/lib/photocraft-styles";
+} from "@/lib/encarte-semanal-styles";
 import { ProductContextMenu, launchPhotoCraftSmartObject } from "@/components/encarte/editor/ProductContextMenu";
 import { EncarteSemanalGridConfigModal } from "./EncarteSemanalGridConfigModal";
 import { EncarteSemanalSourceModal } from "./EncarteSemanalSourceModal";

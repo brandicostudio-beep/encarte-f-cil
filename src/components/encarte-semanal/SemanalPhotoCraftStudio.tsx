@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import type { EncarteSemanalGridConfig, EncarteSemanalProduct } from "@/types/encarte-semanal";
 import { pickColorWithEyeDropper } from "@/lib/photocraft-styles";
+import type { KvPalettePreset } from "@/lib/encarte-semanal-styles";
 import {
   Move,
   BoxSelect,
@@ -643,6 +644,9 @@ interface LayersPanelProps {
   onToggleLockSlot?: (idx: number) => void;
   gridConfig?: EncarteSemanalGridConfig;
   onUpdateBackdrop?: (patch: Partial<EncarteSemanalGridConfig>) => void;
+  onSuggestPaletteFromKv?: () => void;
+  palettePresets?: KvPalettePreset[];
+  onApplyPalettePreset?: (preset: KvPalettePreset) => void;
   onOpenChangeBackground?: () => void;
   onClose: () => void;
 }
@@ -658,6 +662,9 @@ export const SemanalPhotoCraftLayersPanel: React.FC<LayersPanelProps> = ({
   onToggleLockSlot,
   gridConfig,
   onUpdateBackdrop,
+  onSuggestPaletteFromKv,
+  palettePresets = [],
+  onApplyPalettePreset,
   onOpenChangeBackground,
   onClose,
 }) => {
@@ -723,6 +730,24 @@ export const SemanalPhotoCraftLayersPanel: React.FC<LayersPanelProps> = ({
       {/* Camadas Fixas de Fundo e Barra (sempre visíveis no topo sem precisar rolar) */}
       {onUpdateBackdrop && (
         <div className="space-y-1.5 text-[11px] shrink-0">
+          <div className="flex flex-wrap gap-1">
+            {onSuggestPaletteFromKv && (
+              <button type="button" className="rounded border border-neutral-700 px-2 py-1" onClick={onSuggestPaletteFromKv}>
+                Sugerir paleta da arte
+              </button>
+            )}
+            {onApplyPalettePreset && palettePresets.map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                className="rounded px-2 py-1"
+                style={{ backgroundColor: preset.barColor, color: preset.barTextColor }}
+                onClick={() => onApplyPalettePreset(preset)}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
           <div
             data-testid="semanal-layer-backdrop"
             className={`px-2 py-1.5 rounded border space-y-1.5 ${
