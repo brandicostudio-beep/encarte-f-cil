@@ -45,6 +45,7 @@ import { PainelValidadeProductImage } from "./PainelValidadeProductImage";
 
 export interface PainelValidadeItemDetailContentProps {
   lote: ValidadeLoteCalculado;
+  encartePhotos?: ReadonlyMap<string, string>;
   onToggleEncarte?: (lote: ValidadeLoteCalculado) => void;
   onOpenEncarteEditor?: () => void;
   onPrintLote?: (lote: ValidadeLoteCalculado) => void;
@@ -56,6 +57,7 @@ export interface PainelValidadeItemDetailContentProps {
 
 export const PainelValidadeItemDetailContent: React.FC<PainelValidadeItemDetailContentProps> = ({
   lote,
+  encartePhotos,
   onToggleEncarte,
   onOpenEncarteEditor,
   onPrintLote,
@@ -89,6 +91,7 @@ export const PainelValidadeItemDetailContent: React.FC<PainelValidadeItemDetailC
         <div className="flex items-start gap-4">
           <PainelValidadeProductImage
             src={lote.foto}
+            encartePhotos={encartePhotos}
             alt={lote.descricao}
             codprod={lote.codprod}
             size="lg"
@@ -874,6 +877,7 @@ export const PainelValidadeItemDetailContent: React.FC<PainelValidadeItemDetailC
 
 export interface PainelValidadeItemDetailModalProps {
   lote: ValidadeLoteCalculado | null;
+  encartePhotos?: ReadonlyMap<string, string>;
   open: boolean;
   onOpenChange?: (open: boolean) => void;
   onClose?: () => void;
@@ -887,6 +891,7 @@ export interface PainelValidadeItemDetailModalProps {
 
 export const PainelValidadeItemDetailModal: React.FC<PainelValidadeItemDetailModalProps> = ({
   lote,
+  encartePhotos,
   open,
   onOpenChange,
   onClose,
@@ -909,6 +914,7 @@ export const PainelValidadeItemDetailModal: React.FC<PainelValidadeItemDetailMod
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto p-6 bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-neutral-200 dark:border-slate-800">
         <PainelValidadeItemDetailContent
           lote={lote}
+          encartePhotos={encartePhotos}
           onToggleEncarte={onToggleEncarte}
           onOpenEncarteEditor={onOpenEncarteEditor}
           onPrintLote={onPrintLote}

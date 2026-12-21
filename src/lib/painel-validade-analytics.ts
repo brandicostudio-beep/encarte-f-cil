@@ -54,41 +54,34 @@ export function normalizeProductCode(code: string | number | undefined | null): 
 export function resolverFotoProduto(
   codprod: string,
   rawFoto?: string,
-  encartePhotoMap?: Map<string, string>
+  encartePhotoMap?: ReadonlyMap<string, string>
 ): string | undefined {
-  if (rawFoto && typeof rawFoto === "string" && rawFoto.trim()) {
-    return rawFoto.trim();
-  }
+  return listarFontesFotoProduto(codprod, rawFoto, encartePhotoMap)[0];
+}
 
+export function listarFontesFotoProduto(
+  codprod: string,
+  rawFoto?: string,
+  encartePhotoMap?: ReadonlyMap<string, string>
+): string[] {
   const clean = (codprod || "").trim();
-  if (!clean) return undefined;
   const normalized = normalizeProductCode(clean);
-
-  // 1. Foto do último encarte feito
-  if (encartePhotoMap) {
-    const encartePhoto = encartePhotoMap.get(clean) || encartePhotoMap.get(normalized);
-    if (encartePhoto && encartePhoto.trim()) {
-      return encartePhoto.trim();
-    }
-  }
-
-  // 2. Cache local do Google Drive / Nuvem
-  try {
-    const driveCached = getCachedPhoto(clean) || getCachedPhoto(normalized);
-    if (driveCached?.dataUrl) {
-      return driveCached.dataUrl;
-    }
-  } catch {}
-
-  // 3. Fallback do CDN Cescom AgileCDN
-  try {
-    const cdnUrl = getThumbnailFallbackUrl(clean);
-    if (cdnUrl) {
-      return cdnUrl;
-    }
-  } catch {}
-
-  return undefined;
+  const storedPhoto = typeof rawFoto === "string" ? rawFoto.trim() : "";
+  const isCdnPhoto = /^https?:\/\/cescom\.agilecdn\.com\.br\//i.test(storedPhoto);
+  const safeImage = /^(?:https?:\/\/|\/(?!\/|\\)|blob:|data:image\/(?:png|jpe?g|webp|gif|avif);base64,)/i;
+  const sources = [
+    isCdnPhoto ? "" : storedPhoto,
+    encartePhotoMap?.get(clean),
+    encartePhotoMap?.get(normalized),
+    getCachedPhoto(clean)?.dataUrl,
+    getCachedPhoto(normalized)?.dataUrl,
+    getThumbnailFallbackUrl(normalized),
+    getThumbnailFallbackUrl(clean),
+    isCdnPhoto ? storedPhoto : "",
+  ];
+  return [...new Set(sources.map((source) => source?.trim()).filter((source): source is string =>
+    Boolean(source && safeImage.test(source))
+  ))];
 }
 
 /**

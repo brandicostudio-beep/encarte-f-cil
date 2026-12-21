@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { fireEvent, render } from "@testing-library/react";
 import React from "react";
 import { renderToString } from "react-dom/server";
 import { PainelValidadeWorkspace } from "./PainelValidadeWorkspace";
@@ -36,7 +37,8 @@ import {
   gerarExplicacaoSobraLinha,
   gerarDiagnosticoSobraCompleto,
 } from "@/lib/painel-validade-analytics";
-import { buildPainelValidadePrintHtml } from "@/lib/painel-validade-print";
+import { buildPainelValidadePrintHtml, preparePainelValidadePrintPhotos } from "@/lib/painel-validade-print";
+import { PainelValidadeProductImage } from "./PainelValidadeProductImage";
 import type { ValidadeLoteCalculado, ValidadeLoteRaw, ValidadeSnapshot } from "@/types/painel-validade";
 
 describe("Painel de Validade (Visualização Interna do Gestor e Comprador)", () => {
@@ -1507,10 +1509,19 @@ describe("Painel de Validade (Visualização Interna do Gestor e Comprador)", ()
     expect(htmlMulti).toContain("26380");
     expect(htmlMulti).toContain("BATATA PALHA NA MESA EXTRA FINA");
     expect(htmlMulti).toContain("JOAO SILVA");
-    expect(htmlMulti).toContain("84 / 63 / 238");
-    expect(htmlMulti).toContain("Meta/dia:");
+    const report = new DOMParser().parseFromString(htmlMulti, "text/html");
+    expect(report.querySelectorAll(".lot-card")).toHaveLength(2);
+    expect(report.querySelectorAll(".lot-pair")).toHaveLength(1);
+    expect(report.querySelector(".product-photo img")?.getAttribute("src"))
+      .toBe("https://cescom.agilecdn.com.br/26380_thumb_1.jpg");
+    expect(report.querySelector("table")).toBeNull();
+    expect(report.body.textContent).not.toMatch(/anotaç/i);
+    expect(htmlMulti).toContain("12pt/1.27");
+    expect(htmlMulti).toContain("set 84 · out 63 · nov 238");
+    expect(htmlMulti).toContain("Meta diária");
+    expect(htmlMulti).toContain("14/12/2026");
     expect(htmlMulti).not.toContain("Acelerar");
-    expect(htmlMulti).toContain("CRÍTICO / QUEIMA");
+    expect(htmlMulti).toContain("Prioridade alta");
     expect(htmlMulti).not.toContain("VENDA IRREGULAR");
     expect(htmlMulti).toContain("14298");
     expect(htmlMulti).toContain("OLEO COMPOSTO SINHA");
@@ -1522,8 +1533,51 @@ describe("Painel de Validade (Visualização Interna do Gestor e Comprador)", ()
       lotes: [baseLote],
       encartePrices,
     });
-    expect(htmlSingle).toContain("Itens: <strong>1</strong>");
+    expect(htmlSingle).toContain("Lotes no relatório <strong>1</strong>");
     expect(htmlSingle).toContain("26380");
+  });
+
+  it("testa outra fonte quando a foto original do painel falha", () => {
+    const view = render(
+      <PainelValidadeProductImage
+        src="/foto-antiga.png"
+        alt="Gelatina"
+        codprod="026535"
+        encartePhotos={new Map([["26535", "/foto-do-encarte.png"]])}
+      />
+    );
+    try {
+      const image = () => view.getByRole("img", { name: "Gelatina" });
+      expect(image()).toHaveAttribute("src", "/foto-antiga.png");
+      fireEvent.error(image());
+      expect(image()).toHaveAttribute("src", "/foto-do-encarte.png");
+      fireEvent.error(image());
+      expect(image()).toHaveAttribute("src", "https://cescom.agilecdn.com.br/26535_thumb_1.jpg");
+    } finally {
+      view.unmount();
+    }
+  });
+
+  it("aguarda a foto alternativa na impressão e substitui imagens indisponíveis", async () => {
+    const doc = document.implementation.createHTMLDocument();
+    const recoverable = doc.createElement("img");
+    recoverable.src = "/foto-antiga.png";
+    recoverable.dataset["photoAlternatives"] = JSON.stringify(["/foto-nova.png"]);
+    Object.defineProperty(recoverable, "decode", {
+      value: vi.fn().mockRejectedValueOnce(new Error("foto ausente")).mockResolvedValue(undefined),
+    });
+    Object.defineProperty(recoverable, "naturalWidth", { get: () => 120 });
+    const unavailable = doc.createElement("img");
+    unavailable.dataset["photoAlternatives"] = "[]";
+    Object.defineProperty(unavailable, "decode", {
+      value: vi.fn().mockRejectedValue(new Error("foto ausente")),
+    });
+    doc.body.append(recoverable, unavailable);
+
+    await preparePainelValidadePrintPhotos(doc);
+    expect(recoverable.getAttribute("src")).toBe("/foto-nova.png");
+    expect(doc.body.contains(unavailable)).toBe(false);
+    expect(doc.body.textContent).toBe("Sem foto");
   });
 
   it("PainelValidadeCard: renderiza checkbox de seleção e botão de impressão individual quando habilitados", () => {

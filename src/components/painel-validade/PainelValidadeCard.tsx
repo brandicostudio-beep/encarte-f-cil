@@ -24,6 +24,7 @@ import { PainelValidadeProductImage } from "./PainelValidadeProductImage";
 
 interface PainelValidadeCardProps {
   lote: ValidadeLoteCalculado;
+  encartePhotos?: ReadonlyMap<string, string>;
   modoMedia?: "fechada_3m" | "ponderada_atual";
   rebaixaBehavior?: RebaixaProductBehavior;
   onOpenDetail?: (lote: ValidadeLoteCalculado) => void;
@@ -36,6 +37,7 @@ interface PainelValidadeCardProps {
 
 export const PainelValidadeCard: React.FC<PainelValidadeCardProps> = ({
   lote,
+  encartePhotos,
   modoMedia = "fechada_3m",
   rebaixaBehavior,
   onOpenDetail,
@@ -225,6 +227,7 @@ export const PainelValidadeCard: React.FC<PainelValidadeCardProps> = ({
             <div className="flex items-start gap-3 sm:gap-4">
               <PainelValidadeProductImage
                 src={lote.foto}
+                encartePhotos={encartePhotos}
                 alt={lote.descricao}
                 codprod={lote.codprod}
                 size="md"

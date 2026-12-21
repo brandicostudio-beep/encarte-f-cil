@@ -3,6 +3,7 @@ import {
   formatRitmoBR,
   formatarPrecoBR,
   getMetricasPorModo,
+  listarFontesFotoProduto,
   normalizeProductCode,
 } from "./painel-validade-analytics";
 
@@ -12,6 +13,7 @@ export interface PrintPainelValidadeParams {
   referenceDate?: string;
   modoMedia?: "fechada_3m" | "ponderada_atual";
   encartePrices?: Map<string, number>;
+  encartePhotos?: ReadonlyMap<string, string>;
 }
 
 function escapeHtml(text: string): string {
@@ -22,9 +24,22 @@ function escapeHtml(text: string): string {
     .replace(/"/g, "&quot;");
 }
 
+const quantity = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
+
+function describeQuantity(value: number): string {
+  return `${quantity.format(value)} ${value === 1 ? "unidade" : "unidades"}`;
+}
+
+function readReferenceDate(value?: string): Date | null {
+  if (!value) return null;
+  const brazilian = value.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  const dateOnly = brazilian ? `${brazilian[3]}-${brazilian[2]}-${brazilian[1]}` : value;
+  const parsed = new Date(/^\d{4}-\d{2}-\d{2}$/.test(dateOnly) ? `${dateOnly}T12:00:00` : dateOnly);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
 /**
- * Gera documento HTML otimizado para impressão em folha A4 (preto/cinza alto contraste),
- * organizado em tabela com repetição de cabeçalho por página e coluna de anotações.
+ * Gera um relatório A4 em fichas que podem ser lidas separadamente.
  */
 export function buildPainelValidadePrintHtml({
   lotes,
@@ -32,367 +47,257 @@ export function buildPainelValidadePrintHtml({
   referenceDate,
   modoMedia = "ponderada_atual",
   encartePrices,
+  encartePhotos,
 }: PrintPainelValidadeParams): string {
-  const issuedAt = new Date().toLocaleString("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-
-  const refDt = referenceDate ? new Date(referenceDate) : new Date();
-  const safeRefDt = Number.isNaN(refDt.getTime()) ? new Date() : refDt;
-  const refFormatted = referenceDate ? safeRefDt.toLocaleDateString("pt-BR") : "";
-
-  const MONTH_SHORT = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
-  const mIdx = safeRefDt.getMonth();
-  const m1Name = MONTH_SHORT[(mIdx + 11) % 12];
-  const m2Name = MONTH_SHORT[(mIdx + 10) % 12];
-  const m3Name = MONTH_SHORT[(mIdx + 9) % 12];
-  const prev3MonthsLabel = `${m3Name}/${m2Name}/${m1Name}`;
+  const now = new Date();
+  const issuedAt = now.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+  const reference = readReferenceDate(referenceDate);
+  const salesDate = reference ?? now;
+  const monthFormat = new Intl.DateTimeFormat("pt-BR", { month: "short" });
+  const monthName = (offset: number) =>
+    monthFormat
+      .format(new Date(salesDate.getFullYear(), salesDate.getMonth() - offset, 1))
+      .replace(/\.$/, "");
 
   let totalEstoqueLivre = 0;
   let totalSobraUn = 0;
   let totalValorSobra = 0;
+  let hasSurplusWithoutPrice = false;
 
-  const rowsHtml = lotes
-    .map((lote, idx) => {
-      const m = getMetricasPorModo(lote, modoMedia);
-      const normCode = normalizeProductCode(lote.codprod);
-      const encPrice =
-        encartePrices?.get(String(lote.codprod).trim()) ??
-        (normCode ? encartePrices?.get(normCode) : undefined);
-      const effectivePrice = encPrice && encPrice > 0 ? encPrice : lote.precoVenda;
+  const cards = lotes.map((lote, index) => {
+    const m = getMetricasPorModo(lote, modoMedia);
+    const normCode = normalizeProductCode(lote.codprod);
+    const encartePrice =
+      encartePrices?.get(String(lote.codprod).trim()) ??
+      (normCode ? encartePrices?.get(normCode) : undefined);
+    const hasEncartePrice = encartePrice !== undefined && encartePrice > 0;
+    const effectivePrice = hasEncartePrice ? encartePrice : lote.precoVenda;
+    const sobraUn = Math.max(0, Math.round(m.sobraPrevistaUnidades));
+    const projectedValue = sobraUn * (effectivePrice > 0 ? effectivePrice : 0);
 
-      totalEstoqueLivre += Math.max(0, lote.estoque);
-      totalSobraUn += Math.max(0, m.sobraPrevistaUnidades);
-      totalValorSobra += Math.max(0, m.sobraPrevistaUnidades) * (effectivePrice || 0);
+    totalEstoqueLivre += Math.max(0, lote.estoque);
+    totalSobraUn += sobraUn;
+    totalValorSobra += projectedValue;
+    hasSurplusWithoutPrice ||= sobraUn > 0 && !(effectivePrice > 0);
 
-      const diasAbs = Math.abs(lote.diasParaVencer);
-      const diasLabel = lote.isVencido
-        ? `Venceu há ${diasAbs} ${diasAbs === 1 ? "dia" : "dias"}`
-        : lote.diasParaVencer === 0
+    const days = Math.abs(lote.diasParaVencer);
+    const daysLabel = `${days} ${days === 1 ? "dia" : "dias"}`;
+    const expiryStatus = lote.isVencido
+      ? `Venceu há ${daysLabel}`
+      : days === 0
         ? "Vence hoje"
-        : `Faltam ${lote.diasParaVencer} ${lote.diasParaVencer === 1 ? "dia" : "dias"}`;
+        : `Faltam ${daysLabel}`;
 
-      const estoqueInfo =
-        (lote.qtreserv ?? 0) > 0
-          ? `<strong>${lote.estoque} un</strong><br/><span class="muted nowrap">Físico: ${lote.estoqueFisico ?? lote.qtdisp_wms ?? lote.estoque} | Res: ${lote.qtreserv}</span>`
-          : `<strong>${lote.estoque} un</strong>`;
-
-      const precoInfo =
-        encPrice && encPrice > 0
-          ? `<strong>${formatarPrecoBR(encPrice)}</strong> <span class="tag-encarte">ENCARTE</span>${
-              lote.precoVenda > 0 && Math.abs(lote.precoVenda - encPrice) > 0.001
-                ? `<br/><span class="muted">Tabela: ${formatarPrecoBR(lote.precoVenda)}</span>`
-                : ""
-            }`
-          : lote.precoVenda > 0
-          ? `<strong>${formatarPrecoBR(lote.precoVenda)}</strong>`
-          : `<span class="muted">—</span>`;
-
-      const sobraUn = Math.max(0, Math.round(m.sobraPrevistaUnidades));
-      const valorSobraItem = sobraUn * (effectivePrice || 0);
-
-      const sobraInfo = lote.isTotalmenteReservado
-        ? `<span class="muted">Reservado</span>`
-        : lote.estoque <= 0
-        ? `<span class="muted">Sem estoque</span>`
-        : sobraUn > 0
-        ? `<strong class="warn">${sobraUn} un</strong><br/><span class="warn-sub">${formatarPrecoBR(valorSobraItem)}</span><br/><span class="muted">Vende ~${Math.round(m.escoaTempoPercent)}%</span>`
-        : `<strong class="ok">0 un</strong><br/><span class="muted">Vende 100%</span>`;
-
-      const compradorLabel = lote.nomeComprador
+    const buyer =
+      lote.nomeComprador && lote.nomeComprador !== "Não informado"
         ? escapeHtml(lote.nomeComprador)
         : lote.codcomprador
-        ? `Cód. ${escapeHtml(lote.codcomprador)}`
-        : "";
+          ? `Código ${escapeHtml(lote.codcomprador)}`
+          : "";
 
-      const mult =
-        m.ritmoAtualDia > 0 && lote.ritmoNecessarioDia > m.ritmoAtualDia
-          ? Math.round((lote.ritmoNecessarioDia / m.ritmoAtualDia) * 10) / 10
-          : lote.multiplicadorEsforco && lote.multiplicadorEsforco > 1
-          ? lote.multiplicadorEsforco
-          : null;
+    const ratio =
+      m.ritmoAtualDia > 0 && lote.ritmoNecessarioDia > m.ritmoAtualDia
+        ? lote.ritmoNecessarioDia / m.ritmoAtualDia
+        : (lote.multiplicadorEsforco ?? 0);
+    const urgent = lote.nivelEsforco === "critico_queima" || Math.round(ratio * 10) / 10 >= 3;
+    const needsAction =
+      !lote.isVencido &&
+      lote.estoque > 0 &&
+      (urgent || lote.nivelEsforco === "atencao" || sobraUn > 0);
+    const reserved = lote.qtreserv ?? 0;
+    const physicalStock = lote.estoqueFisico ?? lote.qtdisp_wms;
 
-      const ritmoInfo = lote.isVencido
-        ? `<span class="warn">Vencido</span>`
-        : lote.estoque <= 0
-        ? `<span class="muted">—</span>`
-        : `Venda/dia: <strong>${formatRitmoBR(m.ritmoAtualDia)}</strong><br/>Meta/dia: <strong>${formatRitmoBR(lote.ritmoNecessarioDia)}</strong>${
-            sobraUn === 0
-              ? `<br/><span class="ok-sub">Dentro da meta</span>`
-              : ""
-          }`;
+    const price = hasEncartePrice
+      ? `Encarte <strong>${formatarPrecoBR(encartePrice)}</strong>${
+          lote.precoVenda > 0 && Math.abs(lote.precoVenda - encartePrice) > 0.001
+            ? `<div>Tabela <strong>${formatarPrecoBR(lote.precoVenda)}</strong></div>`
+            : ""
+        }`
+      : effectivePrice > 0
+        ? `Tabela <strong>${formatarPrecoBR(effectivePrice)}</strong>`
+        : "Sem preço informado";
 
-      const acaoBadge = lote.isVencido
-        ? `<span class="tag-crit">VENCIDO</span>`
-        : lote.nivelEsforco === "critico_queima" || (mult && mult >= 3)
-        ? `<span class="tag-crit">CRÍTICO / QUEIMA</span>`
-        : lote.nivelEsforco === "atencao" || sobraUn > 0
-        ? `<span class="tag-warn">ATENÇÃO</span>`
-        : "";
+    const dailySales =
+      lote.isVencido || lote.isTotalmenteReservado || lote.estoque <= 0
+        ? "Sem meta aplicável"
+        : `Atual <strong>${formatRitmoBR(m.ritmoAtualDia)}</strong> · Meta <strong>${formatRitmoBR(lote.ritmoNecessarioDia)}</strong>`;
 
-      const statusTag = lote.noEncarte ? `<span class="badge">NO ENCARTE</span>` : "";
-      const tagsHtml = [statusTag, acaoBadge].filter(Boolean).join(" ");
+    const surplus = lote.isTotalmenteReservado
+      ? "Estoque reservado"
+      : lote.estoque <= 0
+        ? "Sem estoque disponível"
+        : sobraUn > 0
+          ? `<strong>${describeQuantity(sobraUn)}</strong><div>${
+              effectivePrice > 0 ? formatarPrecoBR(projectedValue) : "Sem valor calculado"
+            }</div>`
+          : "Sem sobra prevista";
 
-      return `
-        <tr>
-          <td class="center mono">${idx + 1}</td>
-          <td class="mono bold nowrap">${escapeHtml(lote.codprod)}</td>
-          <td>
-            <div class="prod-name">${escapeHtml(lote.descricao)}</div>
-            <div class="muted">
-              ${escapeHtml(lote.embalagem || "")}${compradorLabel ? ` • <strong>Comprador:</strong> ${compradorLabel}` : ""}
+    const photos = listarFontesFotoProduto(lote.codprod, lote.foto, encartePhotos);
+    const thumbnail = photos.length
+      ? `<img src="${escapeHtml(photos[0])}" data-photo-alternatives="${escapeHtml(JSON.stringify(photos.slice(1)))}" alt="" />`
+      : '<span class="no-photo">Sem foto</span>';
+
+    return `
+        <article class="lot-card" aria-labelledby="lote-${index + 1}">
+          <div class="lot-heading">
+            <div class="product-photo">${thumbnail}</div>
+            <div class="product">
+              <p class="product-meta">Código ${escapeHtml(lote.codprod)}${lote.noEncarte ? " · No encarte" : ""}${needsAction ? ` · <strong>${urgent ? "Prioridade alta" : "Atenção"}</strong>` : ""}</p>
+              <h2 id="lote-${index + 1}">${escapeHtml(lote.descricao)}</h2>
+              ${lote.embalagem || buyer ? `<p>${escapeHtml(lote.embalagem || "")}${lote.embalagem && buyer ? " · " : ""}${buyer ? `Comprador: ${buyer}` : ""}</p>` : ""}
             </div>
-            ${tagsHtml ? `<div class="tags-row">${tagsHtml}</div>` : ""}
-          </td>
-          <td class="center mono nowrap">
-            <strong>${escapeHtml(lote.dtval)}</strong><br/>
-            <span class="${lote.isVencido || lote.diasParaVencer <= 7 ? "warn" : "muted"}">${diasLabel}</span>
-          </td>
-          <td class="right mono">${estoqueInfo}</td>
-          <td class="right mono">
-            <div>Este mês: <strong>${lote.vendaMesAtual}</strong> • Média: <strong>${formatRitmoBR(m.mediaMensal).replace("/mês", "")}</strong>/mês</div>
-            <div class="muted nowrap">${prev3MonthsLabel}: ${lote.vendaM3} / ${lote.vendaM2} / ${lote.vendaM1}</div>
-          </td>
-          <td class="right mono nowrap">${ritmoInfo}</td>
-          <td class="right mono">${sobraInfo}</td>
-          <td class="right mono nowrap">${precoInfo}</td>
-          <td class="notes-col"></td>
-        </tr>
-      `;
-    })
-    .join("");
+          </div>
+
+          <div class="key-data">
+            <div>
+              <h3>Vencimento</h3>
+              <strong class="key-value">${escapeHtml(lote.dtval)}</strong>
+              <p>${expiryStatus}</p>
+            </div>
+            <div>
+              <h3>Estoque disponível</h3>
+              <strong class="key-value">${describeQuantity(lote.estoque)}</strong>
+              ${reserved > 0 ? `<p>Reserva ${quantity.format(reserved)}${physicalStock !== undefined ? ` · Total ${quantity.format(physicalStock)}` : ""}</p>` : ""}
+            </div>
+            <div class="surplus">
+              <h3>Sobra estimada</h3>
+              ${surplus}
+            </div>
+          </div>
+
+          <div class="details">
+            <div>
+              <h3>Vendas por dia</h3>
+              ${dailySales}
+            </div>
+            <div>
+              <h3>Preço</h3>
+              ${price}
+            </div>
+          </div>
+          <p class="sales-history">
+            <strong>Vendas mensais</strong> · Este mês ${quantity.format(lote.vendaMesAtual)} · Média ${formatRitmoBR(m.mediaMensal)} ·
+            ${monthName(3)} ${quantity.format(lote.vendaM3)} · ${monthName(2)} ${quantity.format(lote.vendaM2)} · ${monthName(1)} ${quantity.format(lote.vendaM1)}
+          </p>
+        </article>`;
+  });
+
+  const pairs = [];
+  for (let index = 0; index < cards.length; index += 2) {
+    pairs.push(`<div class="lot-pair">${cards.slice(index, index + 2).join("")}</div>`);
+  }
 
   return `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
-  <title>Acompanhamento de Validade — Impressão</title>
+  <title>Relatório de Acompanhamento de Validade</title>
   <style>
     @page {
       size: A4 landscape;
-      margin: 8mm;
+      margin: 9mm 10mm 12mm;
+      @bottom-left { content: "Cescom Distribuidor  |  Acompanhamento de Validade"; font: 9pt Arial; color: #333; }
+      @bottom-right { content: "Página " counter(page) " de " counter(pages); font: 9pt Arial; color: #333; }
     }
-    * {
-      box-sizing: border-box;
+    * { box-sizing: border-box; }
+    body { font: 12pt/1.27 Arial, Helvetica, sans-serif; color: #171717; background: #fff; margin: 0; }
+    h1, h2, h3, p { margin: 0; }
+    header { break-inside: avoid; }
+    header h1 { font-size: 24pt; line-height: 1.05; margin: 0 0 5pt; }
+    .report-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 10pt; flex-wrap: wrap; font-size: 11pt; overflow-wrap: anywhere; }
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 9pt;
+      padding: 5pt 0;
+      border-block: 1pt solid #333;
+      margin: 5pt 0 4pt;
     }
-    body {
-      font-family: Arial, Helvetica, sans-serif;
-      color: #111827;
-      background: #ffffff;
-      margin: 0;
-      padding: 0;
-      font-size: 9.5px;
-      line-height: 1.3;
-    }
-    .header {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-end;
-      border-bottom: 2px solid #111827;
-      padding-bottom: 8px;
-      margin-bottom: 10px;
-      gap: 12px;
-    }
-    .header h1 {
-      margin: 0;
-      font-size: 16px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.3px;
-    }
-    .header-meta {
-      font-size: 10px;
-      color: #374151;
-      margin-top: 2px;
-    }
-    .summary-strip {
-      display: flex;
-      gap: 12px;
-      margin-bottom: 10px;
-      flex-wrap: wrap;
-    }
-    .summary-box {
-      border: 1px solid #d1d5db;
-      border-radius: 4px;
-      padding: 5px 10px;
-      background: #f9fafb;
-      font-size: 10px;
-    }
-    .summary-box strong {
-      font-size: 12px;
-      color: #111827;
-    }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      table-layout: fixed;
-    }
-    thead {
-      display: table-header-group;
-    }
-    tr {
-      break-inside: avoid;
-      page-break-inside: avoid;
-    }
-    th {
-      background: #f3f4f6;
-      color: #111827;
-      font-weight: 700;
-      text-transform: uppercase;
-      font-size: 9px;
-      padding: 6px 5px;
-      border: 1px solid #9ca3af;
-      text-align: left;
-    }
-    td {
-      padding: 5px;
-      border: 1px solid #d1d5db;
-      vertical-align: top;
-      word-wrap: break-word;
-    }
-    .center { text-align: center; }
-    .right { text-align: right; }
-    .nowrap { white-space: nowrap; }
-    .mono { font-family: Consolas, "Courier New", monospace; }
-    .bold { font-weight: 700; }
-    .prod-name { font-weight: 700; font-size: 10px; color: #111827; }
-    .muted { color: #4b5563; font-size: 8.5px; }
-    .warn { color: #991b1b; font-weight: 700; }
-    .warn-sub { color: #991b1b; font-size: 8.5px; font-weight: 700; }
-    .ok { color: #065f46; font-weight: 700; }
-    .ok-sub { color: #065f46; font-size: 8px; font-weight: 700; }
-    .tags-row { margin-top: 2px; display: flex; gap: 3px; flex-wrap: wrap; }
-    .badge {
-      display: inline-block;
-      border: 1px solid #92400e;
-      background: #fef3c7;
-      color: #78350f;
-      font-size: 7.5px;
-      font-weight: 700;
-      padding: 0 3px;
-      border-radius: 2px;
-      margin-left: 3px;
-      vertical-align: middle;
-    }
-    .tag-encarte {
-      display: inline-block;
-      font-size: 7px;
-      font-weight: 700;
-      border: 1px solid #065f46;
-      padding: 0 2px;
-      border-radius: 2px;
-      color: #065f46;
-    }
-    .tag-mult {
-      display: inline-block;
-      font-size: 7.5px;
-      font-weight: 700;
-      border: 1px solid #991b1b;
-      background: #fef2f2;
-      color: #991b1b;
-      padding: 0 3px;
-      border-radius: 2px;
-      margin-top: 1px;
-    }
-    .tag-crit {
-      display: inline-block;
-      font-size: 7px;
-      font-weight: 700;
-      border: 1px solid #991b1b;
-      background: #fee2e2;
-      color: #991b1b;
-      padding: 0 3px;
-      border-radius: 2px;
-    }
-    .tag-warn {
-      display: inline-block;
-      font-size: 7px;
-      font-weight: 700;
-      border: 1px solid #b45309;
-      background: #fef3c7;
-      color: #92400e;
-      padding: 0 3px;
-      border-radius: 2px;
-    }
-    .tag-irreg {
-      display: inline-block;
-      font-size: 7px;
-      font-weight: 700;
-      border: 1px solid #4b5563;
-      background: #f3f4f6;
-      color: #374151;
-      padding: 0 3px;
-      border-radius: 2px;
-    }
-    .notes-col {
-      background: #ffffff;
-    }
-    .footer-note {
-      margin-top: 8px;
-      font-size: 9px;
-      color: #6b7280;
-      text-align: right;
-    }
-    @media print {
-      body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .summary strong { display: block; font-size: 16pt; line-height: 1.15; }
+    .guide { margin-bottom: 5pt; font-size: 11pt; }
+    .calculation-note { break-inside: avoid; font-size: 11pt; }
+    .lot-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8pt; margin-bottom: 7pt; break-inside: avoid; }
+    .lot-card { min-width: 0; border: 1pt solid #777; border-top: 2pt solid #272727; padding: 6pt 9pt; break-inside: avoid; overflow-wrap: anywhere; }
+    .lot-heading { display: flex; align-items: flex-start; gap: 8pt; margin-bottom: 6pt; }
+    .product-photo { display: grid; place-items: center; flex: 0 0 49pt; min-height: 49pt; text-align: center; }
+    .product-photo img { display: block; width: 49pt; height: 49pt; object-fit: contain; }
+    .product { min-width: 0; }
+    .product-meta, .product p, .sales-history, .no-photo { font-size: 11pt; }
+    .product h2 { font-size: 15pt; line-height: 1.1; margin: 2pt 0; }
+    .key-data { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7pt; padding: 5pt 0; border-block: 1pt solid #b6b6b6; }
+    h3 { font-size: 12pt; font-weight: 700; }
+    .key-data strong { display: block; font-size: 15pt; line-height: 1.2; margin-top: 1pt; }
+    .key-data p, .surplus div { font-size: 11pt; }
+    .details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7pt; margin: 5pt 0; }
+    .sales-history { padding-top: 4pt; border-top: 1pt solid #ccc; }
+    @media screen and (max-width: 620px) {
+      .lot-pair, .summary { grid-template-columns: 1fr; }
     }
   </style>
 </head>
 <body>
-  <div class="header">
-    <div>
-      <h1>Relatório de Acompanhamento de Validade</h1>
-      <div class="header-meta">
-        ${snapshotName ? `Arquivo: <strong>${escapeHtml(snapshotName)}</strong>` : "Relatório Ativo"}
-        ${refFormatted ? ` • Ref.: <strong>${escapeHtml(refFormatted)}</strong>` : ""}
-        • Ritmo: <strong>${modoMedia === "ponderada_atual" ? "Incluindo este mês" : "Só 3 meses anteriores"}</strong>
-      </div>
+  <header>
+    <h1>Acompanhamento de Validade</h1>
+    <div class="report-meta">
+      <span>${reference ? `Dados de <strong>${reference.toLocaleDateString("pt-BR")}</strong>` : ""}${reference && snapshotName ? " · " : ""}${snapshotName ? escapeHtml(snapshotName) : ""}</span>
+      <span>Emissão ${issuedAt}</span>
     </div>
-    <div class="header-meta right">
-      Impresso em: <strong>${escapeHtml(issuedAt)}</strong>
+    <section class="summary" aria-label="Resumo dos lotes">
+      <div>Lotes no relatório <strong>${quantity.format(lotes.length)}</strong></div>
+      <div>Disponível para venda <strong>${describeQuantity(totalEstoqueLivre)}</strong></div>
+      <div>Sobra estimada <strong>${describeQuantity(totalSobraUn)}</strong></div>
+      <div>Valor estimado da sobra <strong>${formatarPrecoBR(totalValorSobra)}</strong></div>
+    </section>
+    <div class="guide">
+      <p><strong>Disponível</strong> desconta as reservas. <strong>Sobra</strong> é o que pode restar ao vencer. <strong>Meta diária</strong> é quanto vender por dia para zerar o lote.</p>
+      ${hasSurplusWithoutPrice ? "<p>O total em reais considera os lotes com preço informado.</p>" : ""}
     </div>
-  </div>
+  </header>
 
-  <div class="summary-strip">
-    <div class="summary-box">Itens: <strong>${lotes.length}</strong></div>
-    <div class="summary-box">Estoque Livre Total: <strong>${totalEstoqueLivre} un</strong></div>
-    <div class="summary-box">Sobra Prevista Total: <strong>${Math.round(totalSobraUn)} un</strong></div>
-    <div class="summary-box">Valor Sobra Estimado: <strong>${formatarPrecoBR(totalValorSobra)}</strong></div>
-  </div>
-
-  <div class="muted" style="margin-bottom: 6px;">
-    <strong>Como ler:</strong> <strong>Estoque Livre</strong> = disponível para venda (descontando reservas) • <strong>Ritmo Diário</strong> = venda atual por dia vs. meta diária para zerar antes de vencer • <strong>Sobra Prevista</strong> = estimativa do que não será vendido até a validade.
-  </div>
-
-  <table>
-    <thead>
-      <tr>
-        <th style="width: 2.5%;" class="center">#</th>
-        <th style="width: 5%;">Cód.</th>
-        <th style="width: 23.5%;">Produto e Comprador</th>
-        <th style="width: 8.5%;" class="center">Validade</th>
-        <th style="width: 10%;" class="right">Estoque Livre</th>
-        <th style="width: 14.5%;" class="right">Histórico de Vendas</th>
-        <th style="width: 10.5%;" class="right">Ritmo Diário</th>
-        <th style="width: 10%;" class="right">Sobra Prevista</th>
-        <th style="width: 8.5%;" class="right">Preço</th>
-        <th style="width: 7%;">Anotação</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${rowsHtml}
-    </tbody>
-  </table>
-
-  <div class="footer-note">
-    Controle de Validade • Cescom Distribuidor
-  </div>
+  <main aria-label="Fichas dos lotes">${pairs.join("")}</main>
+  <p class="calculation-note">A estimativa usa ${modoMedia === "ponderada_atual" ? "as vendas deste mês e dos três anteriores." : "as vendas dos três meses completos anteriores."}</p>
 </body>
 </html>`;
+}
+
+function decodePrintImage(img: HTMLImageElement, waitMs: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), waitMs);
+    img.decode().then(
+      () => {
+        clearTimeout(timer);
+        resolve(img.naturalWidth > 0);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(false);
+      },
+    );
+  });
+}
+
+export async function preparePainelValidadePrintPhotos(doc: Document): Promise<void> {
+  const deadline = Date.now() + 6500;
+  await Promise.all(
+    Array.from(
+      doc.querySelectorAll<HTMLImageElement>("img[data-photo-alternatives]"),
+      async (img) => {
+        const alternatives: string[] = JSON.parse(img.dataset["photoAlternatives"] ?? "[]");
+        if (await decodePrintImage(img, 2500)) return;
+
+        for (const url of alternatives) {
+          const available = deadline - Date.now();
+          if (available <= 0) break;
+          img.src = url;
+          if (await decodePrintImage(img, Math.min(available, 1800))) return;
+        }
+        const empty = doc.createElement("span");
+        empty.className = "no-photo";
+        empty.textContent = "Sem foto";
+        img.replaceWith(empty);
+      },
+    ),
+  );
 }
 
 /**
@@ -416,21 +321,31 @@ export function printPainelValidadeLotes(params: PrintPainelValidadeParams): voi
     iframe.setAttribute("aria-hidden", "true");
     document.body.appendChild(iframe);
 
-    const doc = iframe.contentWindow?.document;
-    if (doc) {
+    const frame = iframe.contentWindow;
+    if (frame) {
+      const doc = frame.document;
       doc.open();
       doc.write(html);
       doc.close();
-      setTimeout(() => {
+      void preparePainelValidadePrintPhotos(doc).then(() => {
+        const removeFrame = () => iframe.remove();
+        const cleanupTimer = setTimeout(removeFrame, 120_000);
+        frame.addEventListener(
+          "afterprint",
+          () => {
+            clearTimeout(cleanupTimer);
+            removeFrame();
+          },
+          { once: true },
+        );
         try {
-          iframe.contentWindow?.focus();
-          iframe.contentWindow?.print();
-        } finally {
-          setTimeout(() => {
-            iframe.remove();
-          }, 1500);
+          frame.focus();
+          frame.print();
+        } catch {
+          clearTimeout(cleanupTimer);
+          removeFrame();
         }
-      }, 150);
+      });
       return;
     }
     iframe.remove();
@@ -443,7 +358,10 @@ export function printPainelValidadeLotes(params: PrintPainelValidadeParams): voi
     win.document.open();
     win.document.write(html);
     win.document.close();
-    win.focus();
-    setTimeout(() => win.print(), 200);
+    void preparePainelValidadePrintPhotos(win.document).then(() => {
+      if (win.closed) return;
+      win.focus();
+      win.print();
+    });
   }
 }

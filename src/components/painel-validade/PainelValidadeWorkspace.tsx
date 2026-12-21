@@ -336,6 +336,7 @@ export function PainelValidadeWorkspace({
   };
 
   const lotes = snapshot ? snapshot.lotes : [];
+  const encartePhotos = useMemo(() => snapshot ? getActiveEncarteInfo().photoByCode : undefined, [snapshot]);
 
   // Cálculos de métricas e filtros
   const lotesFiltrados = useMemo(() => {
@@ -563,6 +564,7 @@ export function PainelValidadeWorkspace({
                           referenceDate: snapshot?.referenceDate,
                           modoMedia: filters.modoMedia ?? "ponderada_atual",
                           encartePrices: encarteInfo.priceByCode,
+                          encartePhotos: encarteInfo.photoByCode,
                         });
                       }}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-blue-600 dark:hover:bg-blue-500 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
@@ -646,6 +648,7 @@ export function PainelValidadeWorkspace({
                     >
                       <PainelValidadeCard
                         lote={lote}
+                        encartePhotos={encartePhotos}
                         modoMedia={filters.modoMedia ?? "ponderada_atual"}
                         rebaixaBehavior={rebaixaBehaviors.get(normalizeRebaixaCode(lote.codprod))}
                         onClick={() => setSelectedLote(lote)}
@@ -670,6 +673,7 @@ export function PainelValidadeWorkspace({
                             referenceDate: snapshot?.referenceDate,
                             modoMedia: filters.modoMedia ?? "ponderada_atual",
                             encartePrices: encarteInfo.priceByCode,
+                            encartePhotos: encarteInfo.photoByCode,
                           });
                         }}
                       />
@@ -692,6 +696,7 @@ export function PainelValidadeWorkspace({
       {/* Item Detail Modal */}
       <PainelValidadeItemDetailModal
         lote={selectedLote}
+        encartePhotos={encartePhotos}
         open={Boolean(selectedLote)}
         onClose={() => setSelectedLote(null)}
         onToggleEncarte={handleToggleEncarte}
@@ -716,6 +721,7 @@ export function PainelValidadeWorkspace({
             referenceDate: snapshot?.referenceDate,
             modoMedia: filters.modoMedia ?? "ponderada_atual",
             encartePrices: encarteInfo.priceByCode,
+            encartePhotos: encarteInfo.photoByCode,
           });
         }}
       />
